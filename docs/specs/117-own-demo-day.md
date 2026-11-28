@@ -1,6 +1,6 @@
 # 117 Each visitor's own demo day
 
-**Status:** Built, storage not yet set up on the hosted copy · **Owner:** danikadelacroix · **Depends on:** 002, 116 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 002, 116 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`
 
 ## Why
 
@@ -40,10 +40,12 @@ different server copies and see different days. With three role views open at on
 A1 to A5 pass, with a stand-in for storage. Locally in Chrome: two browser profiles got different ids and
 separate days, a technician's report reached the same browser's manager tab but not the other browser, a
 reset in one left the other alone, and the browser kept the version. A new server copy builds one seeded
-template (about 3 s) and copies it for each new visitor (about 5 ms). On the hosted copy, storage needs a
-private Vercel Blob store connected to the project (`BLOB_READ_WRITE_TOKEN`); without it each server copy
-keeps visitors' days on its own disk, which still separates visitors but not server copies. M1 is checked
-once the store exists.
+template (about 3 s) and copies it for each new visitor (about 5 ms). On the hosted copy, a private Vercel Blob store is connected to the project (`BLOB_READ_WRITE_TOKEN`).
+Checked there on 29 Nov 2026 (M1): one day was changed three times (version 3, clock 11:00, the RO-1013
+stall open) while another visitor's day stayed at 10:30 with no stall, and a bad id was refused. The same
+commit was then redeployed, so every server copy started with an empty disk; reading the day with version
+3 brought back the 11:00 clock and the open stall in under a second. The two-browser check also passed
+on the hosted copy.
 
 ## Out of scope
 
