@@ -87,8 +87,42 @@ def _set_home_stock(conn, plan):
         conn.execute("UPDATE stock SET on_hand = ? WHERE store_id = 'home' AND part_id = ?", (on_hand, r["part_id"]))
 
 
+def _stock_counts(rng, pid):
+    home = 0 if pid in ("WTR-GSK", "TMG-TNS") else rng.randint(2, 6)
+    north = 1 if pid == "WTR-GSK" else rng.randint(0, 4)
+    east = 6 if pid == "WTR-GSK" else rng.randint(1, 6)
+    return (("home", home), ("north", north), ("east", east))
+
+
+def _work_orders(rng, n_orders):
+    weights = [jt[6] for jt in JOB_TYPES]
+    for i in range(n_orders):
+        job_type = rng.choices(JOB_TYPES, weights)[0]
+        minutes = job_type[2]
+        release = 0 if i < n_orders // 3 else rng.randrange(0, 331, 15)
+        promise = release + minutes + rng.randrange(60, 241, 15)
+        rid = f"RO-{1001 + i}"
+        vehicle = f"{rng.randint(2016, 2024)} {rng.choice(VEHICLES)}"
+        yield rid, vehicle, job_type, release, promise
+
+
+def restore_legacy_readiness(conn, seed_value):
+    """Recover seeded vehicle readiness from days saved before supplier ETAs were separate."""
+    rng = random.Random(seed_value)
+    for pid, _, _ in PARTS:
+        _stock_counts(rng, pid)
+    count = conn.execute("SELECT COUNT(*) FROM repair_orders").fetchone()[0]
+    for rid, vehicle, job_type, release, _ in _work_orders(rng, count):
+        conn.execute("""
+            UPDATE repair_orders SET release_min = ?
+            WHERE id = ? AND vehicle = ? AND job_code = ? AND release_min > ?
+              AND EXISTS (SELECT 1 FROM sourced WHERE ro_id = repair_orders.id)
+        """, (release, rid, vehicle, job_type[0], release))
+
+
 def build(conn, seed=DEFAULT_SEED, n_orders=40):
     rng = random.Random(seed)
+    plan_version = db.get_meta(conn, "plan_version", 0) + 1
     db.wipe(conn)
     ex = conn.execute
     ex("INSERT INTO stores VALUES ('home', 'Main Street', 1, 0)")
@@ -107,11 +141,7 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
     series = _series_ids(len(PARTS))
     for (pid, name, cost), sid in zip(PARTS, series):
         ex("INSERT INTO parts VALUES (?, ?, ?, ?)", (pid, name, cost, sid))
-        # Home store is mostly stocked; two parts are deliberately out so the nightly check has something to find.
-        home = 0 if pid in ("WTR-GSK", "TMG-TNS") else rng.randint(2, 6)
-        north = 1 if pid == "WTR-GSK" else rng.randint(0, 4)
-        east = 6 if pid == "WTR-GSK" else rng.randint(1, 6)
-        for store, qty in (("home", home), ("north", north), ("east", east)):
+        for store, qty in _stock_counts(rng, pid):
             ex("INSERT INTO stock VALUES (?, ?, ?)", (store, pid, qty))
     for code, desc, minutes, skill, kinds, kit, _w in JOB_TYPES:
         roll_out, set_up = MOVABLE.get(code, (None, 0))
@@ -120,13 +150,8 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
             ex("INSERT INTO job_type_parts VALUES (?, ?, ?)", (code, pid, qty))
 
     jobs = []
-    weights = [jt[6] for jt in JOB_TYPES]
-    for i in range(n_orders):
-        code, desc, minutes, skill, kinds, kit, _w = rng.choices(JOB_TYPES, weights)[0]
-        release = 0 if i < n_orders // 3 else rng.randrange(0, 331, 15)
-        promise = release + minutes + rng.randrange(60, 241, 15)
-        rid = f"RO-{1001 + i}"
-        vehicle = f"{rng.randint(2016, 2024)} {rng.choice(VEHICLES)}"
+    for rid, vehicle, jt, release, promise in _work_orders(rng, n_orders):
+        code, desc, minutes, skill, kinds, kit, _w = jt
         roll_out, set_up = MOVABLE.get(code, (None, 0))
         ex("INSERT INTO repair_orders VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
            (rid, vehicle, code, desc, minutes, skill, json.dumps(kinds), release, promise, roll_out, set_up))
@@ -144,10 +169,11 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
         ex("INSERT INTO assignments VALUES (?, ?, ?, ?, ?)", (rid, a.start, a.end, a.tech, a.bay))
     _set_home_stock(conn, plan)
     conn.commit()
+    db.set_meta(conn, "separate_readiness", True)
     db.set_meta(conn, "seed", seed)
     db.set_meta(conn, "now_min", START_CLOCK)
     db.set_meta(conn, "stock_counted_min", START_CLOCK)  # the shelf holds what jobs open at this time still need
-    db.set_meta(conn, "plan_version", 1)
+    db.set_meta(conn, "plan_version", plan_version)
     m = metrics(jobs, plan)
     ex("INSERT INTO audit_log (at_min, kind, detail) VALUES (0, 'morning_plan', ?)",
        (json.dumps({"orders": len(jobs), "missed_promises": m["late"], "built_by": source}),))

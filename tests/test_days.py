@@ -37,7 +37,8 @@ class StandInStore:
         self.blobs, self.puts, self.gets = {}, 0, 0
 
     def put(self, key, data):
-        assert key not in self.blobs, f"{key} was saved twice"
+        if key in self.blobs:
+            raise days.StoreConflict(key)
         self.blobs[key] = bytes(data)
         self.puts += 1
 
@@ -103,8 +104,48 @@ def test_a_server_copy_that_is_behind_catches_up(store):
     v1 = version(client.post("/api/reset", headers=visitor(day)))
     v2 = version(client.post("/api/clock", json={"now_min": 180}, headers=visitor(day, v1)))
     days.forget_local()
-    assert client.get("/api/day", headers=visitor(day, v1)).json()["now_min"] == 150  # this copy now holds version 1
-    gets = store.gets
-    assert client.get("/api/day", headers=visitor(day, v1)).json()["now_min"] == 150 and store.gets == gets, "up to date: no storage read"
-    caught_up = client.get("/api/day", headers=visitor(day, v2))
+    caught_up = client.get("/api/day", headers=visitor(day, v1))
     assert caught_up.json()["now_min"] == 180 and version(caught_up) == v2
+    assert version(client.get("/api/day", headers=visitor(day))) == v2
+    stale = client.post("/api/clock", json={"now_min": 220}, headers=visitor(day, v1))
+    assert stale.status_code == 409 and version(stale) == v2
+    assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 180
+
+
+def test_storage_conflict_restores_local_state_and_next_read_loads_winner(store, monkeypatch):
+    day = "a7" * 16
+    put = store.put
+    base = client.post("/api/clock", json={"now_min": 160}, headers=visitor(day, 0))
+    assert base.status_code == 200
+    path = days._key(day, 2)
+    winner = client.post("/api/clock", json={"now_min": 180}, headers=visitor(day, 1))
+    assert winner.status_code == 200
+    winning_snapshot = store.blobs.pop(path)
+    days.forget_local()
+
+    def race(key, data):
+        put(key, winning_snapshot)
+        put(key, data)
+
+    monkeypatch.setattr(store, "put", race)
+    loser = client.post("/api/clock", json={"now_min": 200}, headers=visitor(day, 1))
+    assert loser.status_code == 409
+    assert days.version_of(day) == 1
+    read = client.get("/api/day", headers=visitor(day))
+    assert version(read) == 2 and read.json()["now_min"] == 180
+
+
+def test_failed_storage_write_leaves_warm_and_cold_workers_at_last_saved_revision(store, monkeypatch):
+    day = "b7" * 16
+    base = client.post("/api/clock", json={"now_min": 160}, headers=visitor(day, 0))
+    assert base.status_code == 200
+
+    def unavailable(key, data):
+        raise OSError("storage unavailable")
+
+    monkeypatch.setattr(store, "put", unavailable)
+    failed = client.post("/api/clock", json={"now_min": 220}, headers=visitor(day, 1))
+    assert failed.status_code == 503
+    assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 160
+    days.forget_local()
+    assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 160

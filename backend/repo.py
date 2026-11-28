@@ -14,14 +14,25 @@ def clock(minutes):
     return f"{8 + minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def load_engine(conn):
+def _active_arrivals(sourced, replacing=None):
+    arrivals = {}
+    for row in sourced:
+        if row["state"] == "received":
+            continue
+        if (row["ro_id"], row["part_id"]) != replacing:
+            arrivals[row["ro_id"]] = max(arrivals.get(row["ro_id"], 0), row["arrives_min"])
+    return arrivals
+
+
+def load_engine(conn, replacing=None):
     """Shop, jobs and the current plan, as the solver expects them, plus what must stay put:
     the remaining work of cars waiting in their bay (pinned), the bays they are blocking, and
     the bay and technician still busy rolling a car out. A car that was rolled out is an
     ordinary job again: it can go in any suitable bay once its part is here."""
     techs = tuple(Tech(r["id"], frozenset(json.loads(r["skills"]))) for r in conn.execute("SELECT * FROM technicians ORDER BY rowid"))
     bays = tuple(Bay(r["id"], r["kind"]) for r in conn.execute("SELECT * FROM bays ORDER BY rowid"))
-    jobs = [Job(r["id"], r["description"], r["minutes"], r["skill"], tuple(json.loads(r["bay_kinds"])), due=r["promise_min"], release=r["release_min"],
+    arrivals = _active_arrivals(conn.execute("SELECT * FROM sourced"), replacing)
+    jobs = [Job(r["id"], r["description"], r["minutes"], r["skill"], tuple(json.loads(r["bay_kinds"])), due=r["promise_min"], release=max(r["release_min"], arrivals.get(r["id"], 0)),
                 roll_out=r["roll_out_min"], set_up=r["set_up_min"])
             for r in conn.execute("SELECT * FROM repair_orders ORDER BY id")]
     assign = {r["ro_id"]: Assign(r["start_min"], r["end_min"], r["tech_id"], r["bay_id"]) for r in conn.execute("SELECT * FROM assignments")}
@@ -40,7 +51,7 @@ def status_of(start, end, now):
     return "scheduled"
 
 
-def peg(conn, now):
+def peg(conn, now, planned=None, covered=None):
     """Hand out the home store's stock to the jobs that were open when it was counted, in the
     order they start. Jobs that have finished since still used their parts, so they count against
     the shelf, but only jobs still open now are flagged.
@@ -51,15 +62,23 @@ def peg(conn, now):
     shelf = {r["part_id"]: r["on_hand"] for r in conn.execute("SELECT part_id, on_hand FROM stock WHERE store_id = (SELECT id FROM stores WHERE is_home = 1)")}
     start_stock = dict(shelf)
     ordered = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM sourced")}
+    if covered:
+        ordered.add(covered)
+    reported = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT * FROM reported_shortages")}
     short = {}
     rows = conn.execute("""SELECT p.ro_id, p.part_id, p.qty FROM ro_parts p JOIN assignments a ON a.ro_id = p.ro_id
                            WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),))
     finished = {r["ro_id"] for r in conn.execute("SELECT ro_id FROM assignments WHERE end_min <= ?", (now,))}
+    if planned is not None:
+        rows = sorted(rows, key=lambda r: (planned[r["ro_id"]]["start_min"], r["ro_id"], r["part_id"]))
     for r in rows:
         key = (r["ro_id"], r["part_id"])
         if key in ordered:
             continue
-        if shelf.get(r["part_id"], 0) >= r["qty"]:
+        if key in reported:
+            if r["ro_id"] not in finished:
+                short[key] = "reported_missing"
+        elif shelf.get(r["part_id"], 0) >= r["qty"]:
             shelf[r["part_id"]] -= r["qty"]
         elif r["ro_id"] not in finished:
             short[key] = "out_of_stock" if start_stock.get(r["part_id"], 0) < r["qty"] else "claimed_by_earlier_jobs"
@@ -73,6 +92,7 @@ def day(conn):
     stock = {(r["store_id"], r["part_id"]): r["on_hand"] for r in conn.execute("SELECT * FROM stock")}
     part_name = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM parts")}
     sourced = {(r["ro_id"], r["part_id"]): r for r in conn.execute("SELECT * FROM sourced")}
+    arrivals = _active_arrivals(sourced.values())
     segments = [{"ro_id": r["ro_id"], "kind": r["kind"], "start_min": r["start_min"], "end_min": r["end_min"], "technician": r["tech_id"], "bay": r["bay_id"]}
                 for r in conn.execute("SELECT * FROM segments ORDER BY id")]
     stalled = {s["ro_id"] for s in segments}  # taken apart, then stopped for a part (waiting in the bay, or rolled out)
@@ -91,7 +111,8 @@ def day(conn):
         a = assign.get(r["id"])
         orders.append({
             "id": r["id"], "vehicle": r["vehicle"], "description": r["description"], "minutes": r["minutes"], "skill": r["skill"],
-            "release_min": r["release_min"], "promise_min": r["promise_min"], "parts": needs.get(r["id"], []),
+            "release_min": max(r["release_min"], arrivals.get(r["id"], 0)), "vehicle_ready_min": r["release_min"],
+            "promise_min": r["promise_min"], "parts": needs.get(r["id"], []),
             "roll_out_min": r["roll_out_min"], "set_up_min": r["set_up_min"],
             "start_min": a["start_min"] if a else None, "end_min": a["end_min"] if a else None,
             "technician": a["tech_id"] if a else None, "bay": a["bay_id"] if a else None,

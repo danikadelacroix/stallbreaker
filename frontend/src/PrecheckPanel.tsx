@@ -5,7 +5,7 @@ interface Props { check: Precheck; busy: boolean; onOrder: () => void; onDecide:
   /** False for a role that does not decide plans: shortfalls that need a decision are shown as waiting for the manager. */
   canDecide?: boolean }
 
-const WHY = { out_of_stock: 'none on the shelf', claimed_by_earlier_jobs: 'earlier jobs will use the stock' }
+const WHY = { out_of_stock: 'none on the shelf', reported_missing: 'reported missing', claimed_by_earlier_jobs: 'earlier jobs will use the stock' }
 
 /** The parts check: jobs that will run short of a part, found before anyone takes the car apart. */
 export function PrecheckPanel({ check, busy, onOrder, onDecide, canDecide = true }: Props) {

@@ -27,10 +27,10 @@ function buildView(day: Day | null, proposal: Proposal | null, option: PlanOptio
     if (!a) return o
     const waiting = o.id === proposal.ro_id && proposal.in_progress
     return { ...o, start_min: a.start_min, end_min: a.end_min, technician: a.technician, bay: a.bay, late: a.end_min > o.promise_min,
-      status: waiting ? 'waiting_for_part' : o.status, short_of_parts: o.id === proposal.ro_id ? false : o.short_of_parts }
+      status: waiting ? 'waiting_for_part' : o.status, short_of_parts: option.unresolved_parts?.some((part) => part.ro_id === o.id) ?? o.short_of_parts }
   })
   const moved = new Set(option.changes.map((c) => c.ro_id))
-  if (proposal.kind === 'late_part') {
+  if (proposal.kind === 'late_part' || proposal.retiming_hold) {
     // The car is already waiting: its blocked bay just lasts until the new restart time.
     const segments = day.segments.map((s) => (s.ro_id === proposal.ro_id && s.kind === 'hold' ? { ...s, end_min: option.stalled_job.start_min } : s))
     return { orders, segments, moved }
@@ -119,7 +119,7 @@ export default function App() {
   const approve = (key: string) => run(async () => {
     if (!proposal) return
     const chosen = proposal.options.find((o) => o.key === key)
-    setDay(await approveProposal(proposal.id, key))
+    setDay(await approveProposal(proposal, key))
     await refreshSide()
     setNotice(proposal.kind !== 'late_part'
       ? `Plan approved for ${proposal.ro_id}: ${proposal.part_name} from ${chosen?.source_name}. The decision is in the log below.`

@@ -253,7 +253,7 @@ def replan(shop, jobs, prev, now, stall=None, force_source=None, allow_unsafe=Fa
         j = by[stall.job]
         a = prev.assign[j.id]
         rem = a.end - now
-        rs = m.new_int_var(now, H - rem, "rs")
+        rs = m.new_int_var(max(now, j.release), H - rem, "rs")
         m.add(rs >= now + eta_expr)
         hold = m.new_int_var(rem, H, "hold_size")
         m.add(hold == rs + rem - now)
@@ -380,7 +380,7 @@ def right_shift(shop, jobs, prev, now, stall=None, source=None, pinned=frozenset
     if stall:
         a = prev.assign[stall.job]
         rem = a.end - now
-        rs = now + source.eta
+        rs = max(by[stall.job].release, now + source.eta)
         out[stall.job] = Assign(rs, rs + rem, a.tech, a.bay)
         tech_free[a.tech] = bay_free[a.bay] = rs + rem
         plan.extra = [Seg(stall.job, a.start, now, a.tech, a.bay, "done"),
@@ -423,7 +423,7 @@ def dispatch_edd(shop, jobs, prev, now, stall=None, source=None, pinned=frozense
         ts, _ = _elig(shop, j)
         held = a.bay
         bay_free[held] = INF
-        pend.append(dict(id=j.id, dur=rem, ts=ts, bs=[held], rel=now + source.eta, due=j.due, a=a, rem=True))
+        pend.append(dict(id=j.id, dur=rem, ts=ts, bs=[held], rel=max(j.release, now + source.eta), due=j.due, a=a, rem=True))
         plan.extra = [Seg(j.id, a.start, now, a.tech, a.bay, "done")]
         plan.source = source
     t = now
@@ -505,6 +505,7 @@ def validate(shop, jobs, plan, now=0, prev=None, stall=None, pinned=frozenset(),
     if stall:
         a = plan.assign[stall.job]
         assert plan.source is not None and a.start >= now + plan.source.eta, "work starts before the part arrives"
+        assert a.start >= by[stall.job].release, "stalled job starts before release"
         if in_progress:
             assert a.bay == prev.assign[stall.job].bay, "dismantled car changed bay"
     for name, d in (("technician", tsegs), ("bay", bsegs)):
@@ -536,7 +537,7 @@ def _rolled_out_case(jobs, prev, now, stall):
     out_at = now + job.roll_out
     before = f"{job.id}~before"
     up_to_roll_out = replace(job, id=before, dur=out_at - a.start, due=H, release=0)
-    rest = replace(job, dur=(a.end - now) + job.set_up, release=out_at)
+    rest = replace(job, dur=(a.end - now) + job.set_up, release=max(job.release, out_at))
     assign = {k: v for k, v in prev.assign.items() if k != job.id}
     assign[before] = Assign(a.start, out_at, a.tech, a.bay)
     return [rest if j.id == job.id else j for j in jobs] + [up_to_roll_out], Plan(assign=assign), before

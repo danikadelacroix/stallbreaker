@@ -18,14 +18,14 @@ export interface PartNeed {
   part_id: string; name: string; qty: number; on_hand_home: number; sourced_from: string | null; arrives_min: number | null
   request: PartRequest | null
   /** Why this job will not get the part from the shelf, if it will not. */
-  shortfall: 'out_of_stock' | 'claimed_by_earlier_jobs' | null
+  shortfall: 'out_of_stock' | 'claimed_by_earlier_jobs' | 'reported_missing' | null
 }
 
 export type OrderStatus = 'done' | 'in_progress' | 'scheduled' | 'waiting_for_part' | 'unplanned'
 
 export interface Order {
   id: string; vehicle: string; description: string; minutes: number; skill: string
-  release_min: number; promise_min: number; parts: PartNeed[]
+  release_min: number; vehicle_ready_min: number; promise_min: number; parts: PartNeed[]
   start_min: number | null; end_min: number | null; technician: string | null; bay: string | null
   /** Technician minutes to make the car movable part-way through the job. Null: it cannot be moved while apart. */
   roll_out_min: number | null; set_up_min: number
@@ -75,11 +75,12 @@ export interface PlanOption extends WayBack {
   bay_decision: 'hold' | 'roll_out' | null; bay_note: string | null; rolled_out_until: number | null
   changes: { ro_id: string; description: string; before: Slot; after: Slot }[]
   late_orders: { ro_id: string; vehicle: string; description: string; promise_min: number; end_min: number; late_before: boolean }[]
+  unresolved_parts?: { ro_id: string; part_id: string }[]
   assignments: Record<string, Slot>
 }
 
 export interface Proposal {
-  id: number; status: string; plan_version: number
+  id: number; status: string; plan_version: number; retiming_hold?: boolean
   /** A part that is missing, or a part already on its way that will arrive at a new time. */
   kind: 'missing_part' | 'late_part'; old_arrives_min?: number; new_arrives_min?: number | null
   /** For a part on its way: why its source is being planned again, and which source it was. */
@@ -97,7 +98,7 @@ export interface LogEntry {
 
 export interface PrecheckItem {
   ro_id: string; vehicle: string; description: string; start_min: number; promise_min: number
-  part_id: string; part_name: string; qty: number; reason: 'out_of_stock' | 'claimed_by_earlier_jobs'; already_started: boolean
+  part_id: string; part_name: string; qty: number; reason: 'out_of_stock' | 'claimed_by_earlier_jobs' | 'reported_missing'; already_started: boolean
   /** A safe source that can deliver before the job starts, if there is one. */
   fix: { source_id: string; source_name: string; arrives_min: number; cost: number } | null
 }

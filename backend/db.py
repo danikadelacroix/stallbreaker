@@ -32,12 +32,13 @@ CREATE TABLE IF NOT EXISTS segments (id INTEGER PRIMARY KEY AUTOINCREMENT, ro_id
   start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, tech_id TEXT, bay_id TEXT NOT NULL);
 -- A part that has been ordered. state: 'requested', then 'confirmed' by the source, then 'received' here.
 -- requested_min: when it was ordered. moved_from: the source this request was moved away from, which is not offered as its backup.
+CREATE TABLE IF NOT EXISTS reported_shortages (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, PRIMARY KEY (ro_id, part_id));
 CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL,
   arrives_min INTEGER NOT NULL, cost REAL NOT NULL, state TEXT NOT NULL DEFAULT 'requested', requested_min INTEGER NOT NULL DEFAULT 0,
   moved_from TEXT, PRIMARY KEY (ro_id, part_id));
 """
 TABLES = ["stores", "suppliers", "technicians", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages"]
 
 
 def connect(path=None):
@@ -50,13 +51,20 @@ def connect(path=None):
         for t in TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {t}")
         conn.executescript(SCHEMA)
+    seed_value = get_meta(conn, "seed")
+    if seed_value is not None and not get_meta(conn, "separate_readiness"):
+        from .seed import restore_legacy_readiness
+
+        restore_legacy_readiness(conn, seed_value)
+        conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open'")
+        set_meta(conn, "separate_readiness", True)
     return conn
 
 
 def wipe(conn):
     for t in TABLES:
         conn.execute(f"DELETE FROM {t}")
-    conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('audit_log', 'proposals', 'segments')")
+    conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('audit_log', 'segments')")
     conn.commit()
 
 

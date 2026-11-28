@@ -188,6 +188,18 @@ def _no_replan(shop, jobs, prev, now, stall, source, pinned, in_progress):
 
 
 def _store(conn, now, payload):
+    covered = (payload["ro_id"], payload["part_id"])
+    pending = {(row["ro_id"], row["part_id"]) for row in conn.execute("""
+        SELECT s.ro_id, s.part_id FROM sourced s JOIN assignments a USING (ro_id)
+        WHERE s.state = 'requested' AND a.end_min > ?
+    """, (now,))}
+    pending.discard(covered)
+    for option in payload["options"]:
+        unresolved = set(repo.peg(conn, now, option["assignments"], covered)) | pending
+        option["unresolved_parts"] = [
+            {"ro_id": ro_id, "part_id": part_id}
+            for ro_id, part_id in sorted(unresolved)
+        ]
     conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open'")
     cur = conn.execute("INSERT INTO proposals (created_min, plan_version, ro_id, part_id, status, payload) VALUES (?, ?, ?, ?, 'open', ?)",
                        (now, db.get_meta(conn, "plan_version", 1), payload["ro_id"], payload["part_id"], json.dumps(payload)))
@@ -205,17 +217,16 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     part = conn.execute("SELECT * FROM parts WHERE id = ?", (part_id,)).fetchone()
     if need is None or part is None:
         raise StallError(409, f"{ro_id} does not use part {part_id}.")
-    shop, jobs, plan, pinned, blocks = repo.load_engine(conn)
-    if ro_id in pinned:
-        raise StallError(409, f"{ro_id} is already waiting for a part.")
+    shop, jobs, plan, pinned, blocks = repo.load_engine(conn, replacing=(ro_id, part_id))
+    waiting = ro_id in pinned
     current = plan.assign[ro_id]
     if current.end <= now:
         raise StallError(409, f"{ro_id} is already finished.")
-    in_progress = current.start < now
+    in_progress = waiting or current.start < now
     ordered = conn.execute("SELECT state FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()
     if ordered and ordered["state"] == "received":
         raise StallError(409, f"{part['name']} has already been received for {ro_id}.")
-    if ordered and not in_progress:  # once the job is under way without the part, it is a missing part like any other
+    if ordered and (waiting or not in_progress):  # once the job is under way without the part, it is a missing part like any other
         raise StallError(409, f"{part['name']} is already on its way for {ro_id}.")
 
     cands = sourcing.candidates(conn, part_id, need["qty"])
@@ -224,21 +235,24 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
         raise StallError(422, "That source does not have the part.")
     sources = tuple(Source(c["id"], c["name"], c["eta_min"], c["cost"], c["risk"] or 0.0, c["safe"]) for c in usable)
     stall = Stall(ro_id, part["name"], sources)
-    if force_bay == "roll_out" and (not in_progress or next(j for j in jobs if j.id == ro_id).roll_out is None):
+    if force_bay == "roll_out" and (waiting or not in_progress or next(j for j in jobs if j.id == ro_id).roll_out is None):
         raise StallError(422, "This car cannot be rolled out." if in_progress else "This car has not been taken apart, so there is nothing to roll out.")
-    bay = force_bay if in_progress and force_bay else "auto"
-    options = _solve(conn, shop, jobs, plan, plan, now, stall, pinned, blocks, force_source, bay=bay, bay_chosen_by_manager=bay != "auto")
+    prev, pins, blks = _resume_context(conn, ro_id, now, plan, pinned, blocks)
+    bay = "hold" if waiting else force_bay if in_progress and force_bay else "auto"
+    options = _solve(conn, shop, jobs, plan, prev, now, stall, pins, blks, force_source, bay=bay, bay_chosen_by_manager=bay != "auto")
     cheapest = min((s for s in sources if s.safe), key=lambda s: (s.cost, s.eta))
-    engine_pick = _explain_sources(conn, shop, jobs, plan, plan, now, stall, pinned, blocks, cands, options, force_source, bay)
+    engine_pick = _explain_sources(conn, shop, jobs, plan, prev, now, stall, pins, blks, cands, options, force_source, bay)
     _add_way_back(conn, options, part_id, need["qty"], now)
+    conn.execute("INSERT OR IGNORE INTO reported_shortages VALUES (?, ?)", (ro_id, part_id))
     return _store(conn, now, {
+        "retiming_hold": waiting,
         "engine_source_id": engine_pick,
         "kind": "missing_part", "ro_id": ro_id, "vehicle": order["vehicle"], "description": order["description"], "promise_min": order["promise_min"],
         "part_id": part_id, "part_name": part["name"], "qty": need["qty"], "now_min": now, "in_progress": in_progress,
         "forced_source": force_source, "forced_bay": force_bay if bay != "auto" else None,
-        "can_roll_out": in_progress and next(j for j in jobs if j.id == ro_id).roll_out is not None,
+        "can_roll_out": not waiting and in_progress and next(j for j in jobs if j.id == ro_id).roll_out is not None,
         "current": _as_dict(current), "sources": cands, "options": options,
-        "no_replan": _no_replan(shop, jobs, plan, now, stall, cheapest, pinned, in_progress),
+        "no_replan": _no_replan(shop, jobs, prev, now, stall, cheapest, pins, in_progress),
     })
 
 
@@ -248,23 +262,12 @@ def _add_way_back(conn, options, part_id, qty, now, moved_from=None):
         o.update(claims.way_back(conn, part_id, qty, o["source_id"], o["stalled_job"]["start_min"], now, moved_from))
 
 
-def _on_its_way(conn, ro_id, part_id):
-    """The state of a part that has been ordered, as the engine needs it to plan around a change."""
-    now = db.get_meta(conn, "now_min", 0)
-    src = conn.execute("SELECT * FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()
-    if src is None:
-        raise StallError(409, f"No part is on its way for {ro_id}.")
-    shop, jobs, plan, pinned, blocks = repo.load_engine(conn)
-    current = plan.assign[ro_id]
-    if current.end <= now:
-        raise StallError(409, f"{ro_id} is already finished.")
-    if current.start < now and ro_id not in pinned:
-        raise StallError(409, f"{ro_id} is already under way. If its part is not here, report it missing.")
-    waiting = ro_id in pinned  # the car is dismantled and its bay is blocked
+def _resume_context(conn, ro_id, now, plan, pinned, blocks):
     prev, pins, blks = plan, pinned, blocks
-    if waiting:
+    if ro_id in pinned:
         # Re-time the waiting job: treat the rest of its work as in progress from now, in the same bay.
         done = conn.execute("SELECT * FROM segments WHERE ro_id = ? AND kind = 'done' ORDER BY id DESC", (ro_id,)).fetchone()
+        current = plan.assign[ro_id]
         rest = current.end - current.start
         virtual = Assign(min(done["start_min"], now), now + rest, done["tech_id"], current.bay)
         prev = Plan(assign={**plan.assign, ro_id: virtual})
@@ -272,6 +275,23 @@ def _on_its_way(conn, ro_id, part_id):
         blks = ()  # everything other cars are holding stays blocked: bays waiting for a part, and a car still being rolled out
         for r in conn.execute("SELECT * FROM segments WHERE ro_id != ?", (ro_id,)):
             blks += ((r["bay_id"], r["start_min"], r["end_min"]),) + (((r["tech_id"], r["start_min"], r["end_min"]),) if r["kind"] == "done" else ())
+    return prev, pins, blks
+
+
+def _on_its_way(conn, ro_id, part_id):
+    """The state of a part that has been ordered, as the engine needs it to plan around a change."""
+    now = db.get_meta(conn, "now_min", 0)
+    src = conn.execute("SELECT * FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()
+    if src is None:
+        raise StallError(409, f"No part is on its way for {ro_id}.")
+    shop, jobs, plan, pinned, blocks = repo.load_engine(conn, replacing=(ro_id, part_id))
+    current = plan.assign[ro_id]
+    if current.end <= now:
+        raise StallError(409, f"{ro_id} is already finished.")
+    if current.start < now and ro_id not in pinned:
+        raise StallError(409, f"{ro_id} is already under way. If its part is not here, report it missing.")
+    waiting = ro_id in pinned  # the car is dismantled and its bay is blocked
+    prev, pins, blks = _resume_context(conn, ro_id, now, plan, pinned, blocks)
     return SimpleNamespace(
         now=now, src=src, shop=shop, jobs=jobs, plan=plan, prev=prev, pins=pins, blks=blks, current=current, waiting=waiting,
         order=conn.execute("SELECT * FROM repair_orders WHERE id = ?", (ro_id,)).fetchone(),
@@ -289,9 +309,6 @@ def check_late(conn, ro_id, part_id, arrives_min):
     if arrives_min < st.now:
         raise StallError(422, "The new arrival time cannot be in the past.")
     if arrives_min <= st.current.start:
-        # Any plan drafted for a later arrival time is no longer relevant.
-        conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open' AND ro_id = ? AND part_id = ?", (ro_id, part_id))
-        conn.commit()
         return {"holds": True, "starts_min": st.current.start, "spare_min": st.current.start - arrives_min, "arrives_min": arrives_min}
     stall = Stall(ro_id, st.part["name"], (Source(st.src["source_id"], st.src["source_name"], arrives_min - st.now, 0, 0.0, True),))
     best = _solve(conn, st.shop, st.jobs, st.plan, st.prev, st.now, stall, st.pins, st.blks, only=OPTIONS[:1], margins=False, bay="hold")[0]
@@ -353,6 +370,7 @@ def answer(conn, ro_id, part_id, what):
     conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'request_answered', ?)",
                  (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"]})))
     conn.commit()
+    db.bump_plan_version(conn)
 
 
 def confirm_late(conn, ro_id, part_id, arrives_min):
@@ -363,8 +381,6 @@ def confirm_late(conn, ro_id, part_id, arrives_min):
     now = db.get_meta(conn, "now_min", 0)
     old = conn.execute("SELECT arrives_min FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()["arrives_min"]
     conn.execute("UPDATE sourced SET arrives_min = ?, state = 'confirmed' WHERE ro_id = ? AND part_id = ?", (arrives_min, ro_id, part_id))
-    if ro_id not in repo.load_engine(conn)[3]:  # not taken apart yet: it must not start before the part is here
-        conn.execute("UPDATE repair_orders SET release_min = MAX(release_min, ?) WHERE id = ?", (arrives_min, ro_id))
     part = conn.execute("SELECT name FROM parts WHERE id = ?", (part_id,)).fetchone()["name"]
     conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'part_late_plan_holds', ?)",
                  (now, json.dumps({"ro_id": ro_id, "part": part, "old_arrives_min": old, "arrives_min": arrives_min, "starts_min": result["starts_min"], "spare_min": result["spare_min"]})))
@@ -389,9 +405,17 @@ def _customer_message(vehicle, ro_id, promise_min, end_min, waiting_for_part):
             f"It will be ready at {repo.clock(end_min)}, not {repo.clock(promise_min)} as promised. We are sorry for the delay.")
 
 
-def approve(conn, proposal_id, option_key):
+def approve(conn, proposal_id, option_key, expected_version=None, expected_ro=None):
     """Make one option the live plan, and record what was decided."""
-    p = get(conn, proposal_id)
+    try:
+        p = get(conn, proposal_id)
+    except StallError as error:
+        if error.status != 404:
+            raise
+        raise StallError(409, "This proposal is no longer available. Refresh the day and open the current repair.") from error
+    if ((expected_version is not None and expected_version != p["plan_version"])
+            or (expected_ro is not None and expected_ro != p["ro_id"])):
+        raise StallError(409, "This repair changed. Refresh the day and open the current repair.")
     if p["status"] != "open":
         raise StallError(409, "This proposal is no longer open.")
     if p["plan_version"] != db.get_meta(conn, "plan_version", 1):
@@ -403,23 +427,21 @@ def approve(conn, proposal_id, option_key):
     for jid, a in opt["assignments"].items():
         conn.execute("UPDATE assignments SET start_min = ?, end_min = ?, tech_id = ?, bay_id = ? WHERE ro_id = ?",
                      (a["start_min"], a["end_min"], a["technician"], a["bay"], jid))
-    if late and p["in_progress"]:
+    if p["in_progress"] and (late or p.get("retiming_hold")):
         conn.execute("UPDATE segments SET end_min = ? WHERE ro_id = ? AND kind = 'hold'", (opt["stalled_job"]["start_min"], ro_id))
     elif p["in_progress"] and opt.get("bay_decision") == "roll_out":
         # The car leaves the bay: what is left of the job (plus setting the car up again) is an ordinary job from here on.
         cur, rest = p["current"], opt["stalled_job"]
         conn.execute("INSERT INTO segments (ro_id, kind, start_min, end_min, tech_id, bay_id) VALUES (?, 'done', ?, ?, ?, ?)",
                      (ro_id, cur["start_min"], opt["rolled_out_until"], cur["technician"], cur["bay"]))
-        conn.execute("UPDATE repair_orders SET minutes = ?, release_min = MAX(release_min, ?) WHERE id = ?",
-                     (rest["end_min"] - rest["start_min"], opt["arrives_min"], ro_id))
+        conn.execute("UPDATE repair_orders SET minutes = ? WHERE id = ?",
+                     (rest["end_min"] - rest["start_min"], ro_id))
     elif p["in_progress"]:
         cur = p["current"]
         conn.execute("INSERT INTO segments (ro_id, kind, start_min, end_min, tech_id, bay_id) VALUES (?, 'done', ?, ?, ?, ?)",
                      (ro_id, cur["start_min"], now, cur["technician"], cur["bay"]))
         conn.execute("INSERT INTO segments (ro_id, kind, start_min, end_min, tech_id, bay_id) VALUES (?, 'hold', ?, ?, NULL, ?)",
                      (ro_id, now, opt["stalled_job"]["start_min"], cur["bay"]))
-    else:
-        conn.execute("UPDATE repair_orders SET release_min = MAX(release_min, ?) WHERE id = ?", (opt["arrives_min"], ro_id))
     kept = late and opt["source_id"] == p["old_source_id"]
     if kept:  # the same source at a new time; if the source gave that time, that is its confirmation
         conn.execute("UPDATE sourced SET arrives_min = ?, state = CASE WHEN ? THEN 'confirmed' ELSE state END WHERE ro_id = ? AND part_id = ?",
@@ -429,8 +451,10 @@ def approve(conn, proposal_id, option_key):
         claims.cancel(conn, ro_id, p["part_id"], p["qty"], give_back=not said_no)
         claims.place(conn, ro_id, p["part_id"], p["qty"], opt["source_id"], opt["source_name"], opt["arrives_min"], opt["cost"], now,
                      moved_from=p["old_source_id"] if late else None)
+    provisional = {part["ro_id"] for part in opt.get("unresolved_parts", [])}
     messages = [{"ro_id": o["ro_id"], "text": _customer_message(o["vehicle"], o["ro_id"], o["promise_min"], o["end_min"], o["ro_id"] == ro_id)}
-                for o in opt["late_orders"] if not o["late_before"] or o["ro_id"] == ro_id]
+                for o in opt["late_orders"] if (not o["late_before"] or o["ro_id"] == ro_id)
+                and o["ro_id"] not in provisional]
     detail = {"ro_id": ro_id, "part": p["part_name"], "source": opt["source_name"], "arrives_min": opt["arrives_min"], "cost": 0 if kept else opt["cost"],
               "option": opt["title"], "missed_promises": opt["missed_promises"], "jobs_moved": [c["ro_id"] for c in opt["changes"]],
               "bay_blocked_min": opt["bay_blocked_min"], "bay_decision": opt.get("bay_decision"), "bay_note": opt.get("bay_note"),
@@ -444,6 +468,7 @@ def approve(conn, proposal_id, option_key):
                       to_do_by_hand=[f"Cancel the request with {p['old_source_name']}.", f"Order {p['part_name']} from {opt['source_name']}."])
     kind = "stall_resolved" if not late else "part_late_replanned" if kept else "source_switched"
     conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
+    conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))
     conn.execute("UPDATE proposals SET status = 'approved' WHERE id = ?", (proposal_id,))
     conn.commit()
     db.set_meta(conn, "plan_version", p["plan_version"] + 1)

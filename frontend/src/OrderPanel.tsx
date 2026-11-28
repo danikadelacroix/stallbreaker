@@ -5,7 +5,7 @@ import { checkLate, clock, replanLate, wayBackText } from './api'
 const STATUS_LABEL: Record<Order['status'], string> = {
   done: 'Done', in_progress: 'In progress', scheduled: 'Scheduled', waiting_for_part: 'Waiting for a part', unplanned: 'Not planned',
 }
-const SHORT_TEXT = { out_of_stock: 'Not in stock here', claimed_by_earlier_jobs: 'Earlier jobs will use the stock' }
+const SHORT_TEXT = { out_of_stock: 'Not in stock here', reported_missing: 'Reported missing', claimed_by_earlier_jobs: 'Earlier jobs will use the stock' }
 
 interface LateProps { order: Order; part: PartNeed; busy: boolean; onConfirm: (arrives: number) => void; onReplan: (p: Proposal) => void }
 
@@ -92,7 +92,7 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
     )
   }
   const slack = order.end_min !== null ? order.promise_min - order.end_min : null
-  const open = order.status === 'in_progress' || order.status === 'scheduled'
+  const open = order.status === 'in_progress' || order.status === 'scheduled' || order.status === 'waiting_for_part'
   const lateKey = (p: PartNeed) => `${order.id}:${p.part_id}:${p.arrives_min}`
   return (
     <aside className="panel">
@@ -111,6 +111,7 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
           </dd>
         </div>
       </dl>
+      {order.short_of_parts && <p className="muted">Planned times are provisional until the missing parts are sourced.</p>}
       <h3>Parts needed</h3>
       {order.parts.length === 0 ? <p className="muted">No parts for this job.</p> : (
         <ul className="parts">

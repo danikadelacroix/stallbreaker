@@ -106,6 +106,12 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
         <button type="button" className="ghost" onClick={onDismiss} disabled={busy}>Close without deciding</button>
       </header>
 
+      {!!shown.unresolved_parts?.length && (
+        <aside className="notice">
+          Planned times are provisional for these repairs until suppliers confirm the remaining parts.
+          <ul>{shown.unresolved_parts.map(({ ro_id, part_id }) => <li key={`${ro_id}-${part_id}`}>{ro_id} · {part_id}</li>)}</ul>
+        </aside>
+      )}
       <div className="stall-body">
         <div className="sources">
           <h3>{late ? 'Stay with this source, or change it' : 'Where the part can come from'}</h3>

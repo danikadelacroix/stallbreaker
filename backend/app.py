@@ -1,5 +1,7 @@
 """StallBreaker API. Run from the repo root:  .venv/bin/python -m uvicorn backend.app:app --port 8000"""
+import asyncio
 import functools
+import logging
 import os
 
 from fastapi import FastAPI, HTTPException, Request
@@ -12,6 +14,8 @@ from . import days, db, intake, precheck, repo, seed, stalls
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
+
+logger = logging.getLogger(__name__)
 
 _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
@@ -53,12 +57,47 @@ async def demo_day(request: Request, call_next):
         known = max(0, int(request.headers.get("x-day-version", "0")))
     except ValueError:
         known = 0
-    days.current.set(day)
-    await run_in_threadpool(days.catch_up, day, known)
-    response = await call_next(request)
-    changed = request.method == "POST" and request.url.path not in READ_ONLY_POSTS and response.status_code < 400
-    version = await run_in_threadpool(days.saved, day, known) if changed else await run_in_threadpool(days.version_of, day)
-    response.headers["X-Day-Version"] = str(version)
+    token = days.current.set(day)
+    lock = days.request_locks[hash(day) % len(days.request_locks)]
+    try:
+        while not lock.acquire(blocking=False):
+            await asyncio.sleep(0.01)
+        try:
+            return await _serve_day(request, call_next, day, known)
+        finally:
+            lock.release()
+    finally:
+        days.current.reset(token)
+
+
+async def _serve_day(request, call_next, day, known):
+    if os.environ.get("VERCEL") == "1" and days.store is None:
+        return JSONResponse({"detail": "Hosted demo storage is unavailable."}, status_code=503)
+    version = None
+    before = None
+    changed = request.method == "POST" and request.url.path not in READ_ONLY_POSTS
+    try:
+        version = await run_in_threadpool(days.catch_up, day, known)
+        if changed and known != version and request.headers.get("x-day-version") is not None:
+            raise days.StoreConflict(day)
+        if changed:
+            before = await run_in_threadpool(days.snapshot, day)
+        response = await call_next(request)
+        if changed and response.status_code < 400:
+            version = await run_in_threadpool(days.saved, day, version)
+        elif before is not None:
+            await run_in_threadpool(days.restore, day, before)
+    except days.StoreConflict:
+        if before is not None:
+            await run_in_threadpool(days.restore, day, before)
+        response = JSONResponse({"detail": "The demo day changed. Refresh and review your action before retrying."}, status_code=409)
+    except Exception:
+        logger.exception("Demo day request failed")
+        if before is not None:
+            await run_in_threadpool(days.restore, day, before)
+        response = JSONResponse({"detail": "The demo day could not be saved or loaded. Refresh and try again."}, status_code=503)
+    if version is not None:
+        response.headers["X-Day-Version"] = str(version)
     return response
 
 
@@ -98,6 +137,8 @@ class Note(BaseModel):
 
 
 class Approval(BaseModel):
+    plan_version: int | None = Field(default=None, ge=1)
+    ro_id: str | None = Field(default=None, pattern=r"^RO-\d{1,6}$")
     option: str = Field(pattern=r"^[a-z_]{1,30}$")
 
 
@@ -166,7 +207,7 @@ def get_proposal(proposal_id: int):
 @app.post("/api/proposals/{proposal_id}/approve")
 @one_at_a_time
 def approve_proposal(proposal_id: int, body: Approval):
-    decided = _guard(lambda: stalls.approve(conn(), proposal_id, body.option))
+    decided = _guard(lambda: stalls.approve(conn(), proposal_id, body.option, body.plan_version, body.ro_id))
     return {"decided": decided, "day": repo.day(conn())}
 
 

@@ -535,3 +535,15 @@ def test_two_plans_that_look_the_same_are_shown_once():
         assert len({shown(o) for o in p["options"]}) == len(p["options"]), "a second card must differ in something the manager can see"
         if len(p["options"]) == 1:
             assert p["options"][0]["title"] == "Recommended plan"
+
+
+def test_proposal_cannot_be_approved_after_reset():
+    client.post("/api/reset")
+    original = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
+    client.post("/api/reset")
+    current = client.post("/api/stalls", json={"ro_id": "RO-1017", "part_id": "TMG-TNS"}).json()
+    assert current["id"] != original["id"]
+    assert current["plan_version"] > original["plan_version"]
+    old = client.post(f"/api/proposals/{original['id']}/approve", json={"option": original["options"][0]["key"]})
+    assert old.status_code == 409
+    assert client.get("/api/day").json()["open_proposal_id"] == current["id"]

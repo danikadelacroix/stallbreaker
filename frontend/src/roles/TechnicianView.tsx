@@ -105,7 +105,8 @@ export function TechnicianView() {
                   </div>
                   <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
                 </div>
-                {o.late && <p className="job-late">This job will finish after its promise time.</p>}
+                {o.short_of_parts && <p className="job-late">Planned times are provisional while parts are missing.</p>}
+                {o.late && !o.short_of_parts && <p className="job-late">This job will finish after its promise time.</p>}
                 {o.parts.length > 0 && (
                   <ul className="job-parts">
                     {o.parts.map((p) => {

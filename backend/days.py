@@ -1,10 +1,7 @@
 """Each visitor's own demo day (spec 117).
 
-A browser names its day with a random id and sends the highest version of it that it has seen. Every
-change saves a new numbered version to private storage under its own name, so a saved version is never
-overwritten and a cached copy is never stale. A server copy that is behind loads the version the browser
-names before answering; one that is up to date never touches storage. Without storage (a laptop), days
-are local files.
+Each change publishes an immutable numbered snapshot. Workers check for newer revisions
+before handling requests and use a create-only write to decide competing changes.
 """
 import contextvars
 import gzip
@@ -22,6 +19,7 @@ current = contextvars.ContextVar("demo_day", default=None)  # the day this reque
 store = None  # set to a storage object with put(key, bytes) and get(key) -> bytes or None
 _conns = {}
 lock = threading.RLock()
+request_locks = tuple(threading.Lock() for _ in range(64))
 
 
 class StoreConflict(Exception):
@@ -76,40 +74,51 @@ def _close(day):
         conn.close()
 
 
-def catch_up(day, known):
-    """Before a request: if this copy is behind the version the browser has seen, load that version."""
-    if store is None:
-        return
+def snapshot(day):
+    with lock, open(_path(day), "rb") as file:
+        return file.read()
+
+
+def restore(day, data):
     with lock:
-        has_local = day in _conns or os.path.exists(_path(day))
-        if has_local and version_of(day) >= known:
-            return
-        if known <= 0:
-            return  # a brand-new day: nothing saved yet
-        data = store.get(_key(day, known))
-        if data is None:
-            return  # storage lost it; carry on with what is here
         _close(day)
         os.makedirs(DIR, exist_ok=True)
-        with open(_path(day), "wb") as f:
-            f.write(gzip.decompress(data))
-        _conns[day] = db.connect(_path(day))
+        path = _path(day)
+        with open(path + ".restore", "wb") as file:
+            file.write(data)
+        os.replace(path + ".restore", path)
 
 
-def saved(day, known=0):
-    """After a request that changed the day: raise its version and save that version. Returns the new version."""
+def catch_up(day, known):
+    """Follow the immutable revision chain, using the browser's revision as a minimum."""
     with lock:
-        conn = connection(day)
-        version = max(version_of(day), known) + 1
-        db.set_meta(conn, "day_version", version)
-        conn.commit()
+        has_local = day in _conns or os.path.exists(_path(day))
+        version = version_of(day) if has_local else 0
+        if store is None:
+            if known > version:
+                raise StoreConflict(day)
+            connection(day)
+            return version
+        if known > version:
+            data = store.get(_key(day, known))
+            if data is None:
+                raise StoreConflict(day)
+            restore(day, gzip.decompress(data))
+            version = known
+        while (data := store.get(_key(day, version + 1))) is not None:
+            restore(day, gzip.decompress(data))
+            version += 1
+        connection(day)
+        return version
+
+
+def saved(day, previous):
+    """Publish the next revision with a create-only write."""
+    with lock:
+        version = previous + 1
+        db.set_meta(connection(day), "day_version", version)
         if store is not None:
-            with open(_path(day), "rb") as f:
-                body = gzip.compress(f.read())
-            try:
-                store.put(_key(day, version), body)
-            except StoreConflict:
-                pass  # another copy saved this number at the same moment; spec 117 out of scope
+            store.put(_key(day, version), gzip.compress(snapshot(day)))
         return version
 
 
@@ -133,9 +142,10 @@ class BlobStore:
 
     def put(self, key, data):
         try:
-            self._blob.put_blob(key, data, access="private", content_type="application/gzip", allow_overwrite=False)
+            self._blob.put_blob(key, data, access="private", content_type="application/gzip",
+                                add_random_suffix=False, allow_overwrite=False)
         except self._blob.BlobError as e:
-            if "exist" in str(e).lower():
+            if getattr(e, "status_code", None) == 409 or "already exist" in str(e).lower():
                 raise StoreConflict(key) from e
             raise
 

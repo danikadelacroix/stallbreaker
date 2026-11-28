@@ -9,7 +9,7 @@ os.environ.setdefault("STALLBREAKER_DB", os.path.join(tempfile.mkdtemp(), "test.
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from backend import app as app_module, repo, sourcing  # noqa: E402
+from backend import app as app_module, claims, db, repo, sourcing  # noqa: E402
 from shopcore import validate  # noqa: E402
 
 client = TestClient(app_module.app)
@@ -268,3 +268,64 @@ def test_a_job_taken_apart_without_its_part_is_a_missing_part_that_replaces_the_
     answer(TENSIONER, "received")
     clock(start + 15)
     assert client.post("/api/stalls", json=TENSIONER).status_code == 409
+
+
+def test_refused_eta_does_not_delay_replacement():
+    at_eleven()
+    conn = app_module.conn()
+    ro_id = TENSIONER["ro_id"]
+    claims.place(conn, ro_id, TENSIONER["part_id"], 1, "oem", "OEM depot", 420, 0, 180)
+    conn.execute("UPDATE suppliers SET lead_minutes = 75 WHERE id = 'vendor'")
+    conn.execute("UPDATE assignments SET start_min = 420, end_min = 570 WHERE ro_id = ?", (ro_id,))
+    conn.execute("UPDATE repair_orders SET release_min = 275, promise_min = 425 WHERE id = ?", (ro_id,))
+    conn.commit()
+    response = replan(TENSIONER, cannot_supply=True, force_source="vendor")
+    assert response.status_code == 200, response.text
+    proposal = response.json()
+    option = proposal["options"][0]
+    assert option["arrives_min"] == 255
+    assert option["stalled_job"]["start_min"] == 275
+    assert option["stalled_job"]["end_min"] == 425
+    approve(proposal)
+    job = next(j for j in repo.load_engine(conn)[1] if j.id == ro_id)
+    assert job.release == max(275, option["arrives_min"])
+
+
+def test_second_shortage_on_held_repair_is_visible_and_reportable():
+    at_eleven()
+    conn = app_module.conn()
+    conn.execute("UPDATE stock SET on_hand = 0 WHERE store_id = 'home' AND part_id IN ('WTR-PMP', 'CLT-5050')")
+    conn.commit()
+    first, day = stall_and_approve()
+    other = {"ro_id": GASKET["ro_id"], "part_id": "WTR-PMP"}
+    assert other in first["unresolved_parts"]
+    assert {"ro_id": GASKET["ro_id"], "part_id": "CLT-5050"} in first["unresolved_parts"]
+    assert order_of(day, GASKET["ro_id"])["short_of_parts"]
+    response = client.post("/api/stalls", json=other)
+    assert response.status_code == 200, response.text
+    day = approve(response.json())
+    assert [s["kind"] for s in day["segments"] if s["ro_id"] == GASKET["ro_id"]] == ["done", "hold"]
+
+
+def test_legacy_demo_day_keeps_vehicle_readiness_and_only_active_eta(tmp_path):
+    at_eleven()
+    original = app_module.conn()
+    path = str(tmp_path / "legacy.db")
+    legacy = db.connect(path)
+    original.backup(legacy)
+    ro_id = TENSIONER["ro_id"]
+    vehicle_release = order_of(repo.day(legacy), ro_id)["release_min"]
+    claims.place(legacy, ro_id, "TMG-TNS", 1, "oem", "OEM depot", 420, 0, 180)
+    claims.place(legacy, ro_id, "TMG-KIT", 1, "vendor", "Local vendor", 390, 85, 180)
+    legacy.execute("UPDATE repair_orders SET release_min = 420 WHERE id = ?", (ro_id,))
+    legacy.execute("DELETE FROM meta WHERE key = 'separate_readiness'")
+    legacy.commit()
+    legacy.close()
+
+    migrated = db.connect(path)
+    try:
+        assert order_of(repo.day(migrated), ro_id)["vehicle_ready_min"] == vehicle_release
+        loaded = repo.load_engine(migrated, replacing=(ro_id, "TMG-TNS"))[1]
+        assert next(job for job in loaded if job.id == ro_id).release == max(vehicle_release, 390)
+    finally:
+        migrated.close()

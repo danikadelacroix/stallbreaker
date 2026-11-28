@@ -52,7 +52,6 @@ def order_fixes(conn):
         if best is None:
             continue
         claims.place(conn, f["ro_id"], f["part_id"], f["qty"], best["id"], best["name"], now + best["eta_min"], best["cost"], now)
-        conn.execute("UPDATE repair_orders SET release_min = MAX(release_min, ?) WHERE id = ?", (now + best["eta_min"], f["ro_id"]))
         placed.append({"ro_id": f["ro_id"], "part": f["part_name"], "source": best["name"], "arrives_min": now + best["eta_min"],
                        "job_starts_min": f["start_min"], "cost": best["cost"]})
     if placed:
