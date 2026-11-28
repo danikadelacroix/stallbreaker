@@ -1,0 +1,69 @@
+# 118 Fixes from the prototype audit
+
+**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 005, 109, 113, 115, 116, 117 · **Code:** `backend/stalls.py`, `backend/repo.py`, `backend/policy.py`, `shopcore.py`, `frontend/src/`
+
+## Why
+
+A release audit of commit `de31f4e` found ways the demo could mislead or dead-end. Four were fixed in
+`b416423` (stale approvals after a reset, a dropped supplier's arrival, a second shortage, the storage write
+race). This spec covers the rest that were confirmed: reports that vanish, jobs that finish without their
+part, plans past closing time, a checker that misses an incomplete job, a walkthrough that dead-ends, a
+technician's first action below the fold, notes lost on failure, numbers that mix two effects, and no CI.
+
+## Rules
+
+**Reports and approvals**
+
+1. While a stall waits for the service manager, a new report about another repair or part is refused, naming the one that is waiting. Re-solving the same repair and part (forcing a source or bay) still replaces it.
+2. When the server refuses or fails, nothing the person typed is lost: the note stays in the box with its reading.
+
+**Physical progress**
+
+3. A job whose part has been ordered and not received cannot progress to done. From its start time it shows as waiting for a part, and the part stays on the chase list, until someone records it as here or reports it missing.
+4. After a source refuses, a car waiting in its bay keeps exactly the work it had left when it stopped, however long it has waited.
+
+**Closing time**
+
+5. The shop closes at 18:00. A plan may put work after closing, but then it names that as a reason it needs the manager ("runs past closing at 18:00: overtime or tomorrow"), and the board marks work after closing instead of drawing it off the edge.
+
+**The checker**
+
+6. For a car taken apart, the checker requires that the work left equals what the job had left when it stopped, that the work done so far is drawn in its bay, and that the bay is held from the stall until work resumes.
+7. A day committed by approving plans passes the checker as a whole.
+
+**The walkthrough and the first screen**
+
+8. The demo walks in the order the work happens: the technician reports, the service manager approves, the parts counter follows up. The landing page, the role picker and each start-here guide say the same, and no step asks for something an earlier step has made impossible.
+9. On a 375 × 667 phone, the technician's next job and its "Report missing" buttons are on the first screen.
+10. The landing page's still of the decision has no button that looks real; its one action opens the demo.
+
+**Honest numbers and claims**
+
+11. A comparison says what changed. The demo-day headline is the combined result of choosing the source and re-planning; the scheduler's own effect is shown with the source held fixed (the OEM: 375 to 210 late minutes).
+12. The README says what was checked where, and no longer says nothing is deployed.
+
+**Release checks**
+
+13. Every push to GitHub runs the tests and builds the web app, including an API test of the three-role handoff.
+14. A cold server copy starts from a seeded day shipped with the code, so the first visitor does not wait for seeding. A test keeps that file the same as a fresh seed.
+
+## Acceptance checks
+
+| # | Check | Test |
+|---|---|---|
+| A1 | Rule 1 | `test_a_second_report_waits_for_the_first` |
+| A2 | Rule 3 | `test_an_unreceived_part_keeps_the_job_waiting` |
+| A3 | Rule 4 | `test_a_refusal_keeps_the_work_that_was_left` |
+| A4 | Rule 5 | `test_a_plan_past_closing_needs_the_manager` |
+| A5 | Rule 6 | `test_the_checker_refuses_an_incomplete_stalled_job` |
+| A6 | Rules 7, 13 | `test_the_three_role_handoff` |
+| A7 | Rule 14 | `test_the_shipped_day_matches_a_fresh_seed` |
+| M1 | Rule 2: a failed send keeps the note | manual, browser |
+| M2 | Rule 8: following the landing steps from a fresh browser reaches the end without a refusal | manual, browser |
+| M3 | Rule 9: the first "Report missing" starts within 667 px on a phone | manual, browser |
+| M4 | Rules 10 to 12: the copy | review |
+
+## Out of scope
+
+Optimising several stalls at once. Locks per visitor instead of one lock (measure load first). Sign-in
+and roles enforced by the server. Sharing a day across devices.
