@@ -1,6 +1,6 @@
 # 119 The service manager's screen
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 108, 113, 116, 118 · **Changes:** 006 (layout of the manager's view) · **Code:** `frontend/src/App.tsx`, `frontend/src/Inbox.tsx`, `frontend/src/StallCard.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 108, 113, 116, 118 · **Changes:** 006 (layout of the manager's view) · **Code:** `frontend/src/App.tsx`, `frontend/src/Inbox.tsx`, `frontend/src/StallCard.tsx`
 
 ## Why
 
@@ -43,6 +43,17 @@ Nothing about what the engine does changes here; this is about what the manager 
 | M4 | Rules 9, 10: picking a job on the board opens its details at the side; closing returns the board | manual |
 | M5 | Rule 13 and both themes: no sideways page scroll at 375 px | manual |
 | A1 | The three-role handoff still passes (118 A6), and every screen type-checks in CI | existing tests |
+
+## Where it stands
+
+Checked on 29 Nov 2026 in Chrome with a scripted run. On a fresh day the list held RO-1013, RO-1007 and
+"3 parts can be ordered now" (M1). RO-1013's decision led with Local vendor, 1 promise against 2 and 30
+late minutes against 375 if nobody re-plans, with a second plan shown smaller; the comparison was closed
+at first, and "Use this one" on Sister store East re-planned with the comparison left open (M3). With the
+stall open, RO-1007 could not be opened and the list said why (M2). Approving emptied the stall from the
+list; picking RO-1013 on the board opened its details at the side and Escape closed them (M4). No sideways
+scroll at 375 px in either theme (M5). The role handoff, audit and demo-day browser checks still pass.
+A plan for a source the manager chose is labelled as theirs, not as recommended.
 
 ## Out of scope
 

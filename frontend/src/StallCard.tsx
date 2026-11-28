@@ -27,8 +27,8 @@ function marginText(o: PlanOption, roId: string): string {
   return `${own}No ${further}promise is lost if the part is up to ${span(o.late_margin_min)} late.`
 }
 
-interface OptionProps {
-  o: PlanOption; roId: string; title: string; chosen: boolean; busy: boolean; now: number
+interface PlanProps {
+  o: PlanOption; proposal: Proposal; title: string; hero: boolean; chosen: boolean; busy: boolean
   /** True when this plan stays with a source that has already been ordered from. */
   alreadyOrdered: boolean
   /** What the manager may switch the bay decision to, if anything. */
@@ -36,22 +36,16 @@ interface OptionProps {
   onPreview: () => void; onApprove: () => void
 }
 
-function Option({ o, roId, title, chosen, busy, now, alreadyOrdered, bayChoice, onPreview, onApprove }: OptionProps) {
+const promises = (n: number) => (n === 1 ? 'promise missed' : 'promises missed')
+/** "A", "A and B", "A, B and C". */
+const list = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/** What moves, how late the part can be, the way back, and the bay: everything behind the numbers (spec 119 rule 6). */
+function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'proposal' | 'busy' | 'bayChoice'>) {
+  // Other repairs whose own parts are not confirmed yet: this plan cannot promise their times.
+  const waitingOnParts = [...new Set((o.unresolved_parts ?? []).map((u) => u.ro_id))]
   return (
-    <article className={`option ${chosen ? 'chosen' : ''}`}>
-      <header>
-        <h3>{title}</h3>
-        <span className={`badge ${o.proven_best ? 'ok' : 'warn'}`}>
-          {o.proven_best ? `Proven best in ${o.solve_seconds.toFixed(2)} s` : 'Best found within the time limit'}
-        </span>
-      </header>
-      <p className="via">Part from <strong>{o.source_name}</strong>, arriving {clock(o.arrives_min)}, {alreadyOrdered ? 'already ordered' : money(o.cost)}</p>
-      <ul className="metrics">
-        <li className={o.missed_promises ? 'bad' : 'good'}><strong>{o.missed_promises}</strong><span>{o.missed_promises === 1 ? 'promise missed' : 'promises missed'}</span></li>
-        <li><strong>{o.late_minutes}</strong><span>late minutes</span></li>
-        <li><strong>{o.jobs_moved}</strong><span>jobs moved</span></li>
-        <li><strong>{span(o.bay_blocked_min)}</strong><span>bay blocked</span></li>
-      </ul>
+    <div className="plan-facts">
       {o.changes.length > 0 && (
         <ul className="changes">
           {o.changes.map((c) => (
@@ -70,15 +64,64 @@ function Option({ o, roId, title, chosen, busy, now, alreadyOrdered, bayChoice, 
           {bayChoice && <button type="button" className="link" disabled={busy} onClick={bayChoice.onClick}>{bayChoice.label}</button>}
         </p>
       )}
-      <p className={`needs-you ${o.needs_you.length ? '' : 'clear'}`}>
-        {o.needs_you.length ? <><strong>Needs you because</strong> {o.needs_you.join('; ')}.</> : <strong>Nothing is traded off in this plan.</strong>}
-      </p>
-      <p className={`margin-note ${o.late_margin_min === 0 ? 'tight' : ''}`}><strong>If the part is late:</strong> {marginText(o, roId)}</p>
-      <p className="margin-note"><strong>If the source falls through:</strong> {wayBackText(o, o.source_name, now)}</p>
-      <div className="actions">
-        <button type="button" className="ghost" onClick={onPreview} aria-pressed={chosen} disabled={chosen}>{chosen ? 'Shown on the board' : 'Show on the board'}</button>
-        <button type="button" className="primary" onClick={onApprove} disabled={busy}>Approve this plan</button>
-      </div>
+      {waitingOnParts.length > 0 && (
+        <p className="margin-note"><strong>Times still provisional:</strong> {list(waitingOnParts)} {waitingOnParts.length === 1 ? 'is' : 'are'} still short of {waitingOnParts.length === 1 ? 'a part of its own' : 'parts of their own'}, so {waitingOnParts.length === 1 ? 'its time holds' : 'their times hold'} only once those are confirmed.</p>
+      )}
+      <p className={`margin-note ${o.late_margin_min === 0 ? 'tight' : ''}`}><strong>If the part is late:</strong> {marginText(o, p.ro_id)}</p>
+      <p className="margin-note"><strong>If the source falls through:</strong> {wayBackText(o, o.source_name, p.now_min)}</p>
+    </div>
+  )
+}
+
+function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
+  const nr = p.no_replan
+  const price = alreadyOrdered ? 'already ordered' : money(o.cost)
+  const proven = (
+    <span className={`badge ${o.proven_best ? 'ok' : 'warn'}`}>
+      {o.proven_best ? `Proven best in ${o.solve_seconds.toFixed(2)} s` : 'Best found within the time limit'}
+    </span>
+  )
+  const needs = (
+    <p className={`needs-you ${o.needs_you.length ? '' : 'clear'}`}>
+      {o.needs_you.length ? <><strong>Needs you because</strong> {o.needs_you.join('; ')}.</> : <strong>Nothing is traded off in this plan.</strong>}
+    </p>
+  )
+  const buttons = (
+    <div className="actions">
+      <button type="button" className="ghost" onClick={onPreview} aria-pressed={chosen} disabled={chosen}>{chosen ? 'Shown on the board' : 'Show on the board'}</button>
+      <button type="button" className={`primary ${hero ? 'big' : ''}`} onClick={onApprove} disabled={busy}>Approve this plan</button>
+    </div>
+  )
+  if (!hero) {
+    return (
+      <article className={`plan alt ${chosen ? 'chosen' : ''}`}>
+        <header><p className="plan-kicker">Another plan · {title}</p>{proven}</header>
+        <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+        <p className="plan-inline">
+          <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
+        </p>
+        {needs}
+        <details><summary>What moves, and how much room there is</summary><Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} /></details>
+        {buttons}
+      </article>
+    )
+  }
+  return (
+    <article className={`plan hero ${chosen ? 'chosen' : ''}`}>
+      <header><p className="plan-kicker">{title}</p>{proven}</header>
+      <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+      <ul className="plan-numbers">
+        <li className={o.missed_promises ? 'bad' : 'good'}>
+          <strong>{o.missed_promises}</strong><span>{promises(o.missed_promises)}</span><small>{nr.missed_promises} if nobody re-plans</small>
+        </li>
+        <li><strong>{o.late_minutes}</strong><span>late minutes</span><small>{nr.late_minutes} if nobody re-plans</small></li>
+        <li><strong>{o.jobs_moved}</strong><span>{o.jobs_moved === 1 ? 'job moved' : 'jobs moved'}</span></li>
+        <li><strong>{span(o.bay_blocked_min)}</strong><span>bay blocked</span>{nr.bay_blocked_min > 0 && <small>{span(nr.bay_blocked_min)} if nobody re-plans</small>}</li>
+      </ul>
+      <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and changing nothing else.</p>
+      {needs}
+      <Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} />
+      {buttons}
     </article>
   )
 }
@@ -94,7 +137,7 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
     : p.why === 'no_answer' ? `No answer from ${p.old_source_name} · the part is due ${clock(p.old_arrives_min!)}`
     : `Part running late · now due ${clock(p.new_arrives_min!)}, was ${clock(p.old_arrives_min!)}`
   return (
-    <section className="stall" aria-label={late ? 'Part on its way' : 'Missing part'}>
+    <section className="stall decision" id="decision" aria-label={late ? 'Part on its way' : 'Missing part'}>
       <header className="stall-head">
         <div>
           <p className="eyebrow alert">{headline}</p>
@@ -106,15 +149,21 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
         <button type="button" className="ghost" onClick={onDismiss} disabled={busy}>Close without deciding</button>
       </header>
 
-      {!!shown.unresolved_parts?.length && (
-        <aside className="notice">
-          Planned times are provisional for these repairs until suppliers confirm the remaining parts.
-          <ul>{shown.unresolved_parts.map(({ ro_id, part_id }) => <li key={`${ro_id}-${part_id}`}>{ro_id} · {part_id}</li>)}</ul>
-        </aside>
-      )}
-      <div className="stall-body">
-        <div className="sources">
-          <h3>{late ? 'Stay with this source, or change it' : 'Where the part can come from'}</h3>
+      <div className="plans">
+        {p.options.map((o, i) => (
+          <Plan key={o.key} o={o} proposal={p} hero={i === 0} chosen={o.key === shown.key} busy={busy}
+            title={p.forced_source ? (p.options.length === 1 ? 'Plan with the source you chose' : `With the source you chose · ${o.title.toLowerCase()}`)
+              : i === 0 ? `Recommended · ${o.title === 'Recommended plan' ? 'the best plan found' : o.title.toLowerCase()}` : o.title}
+            alreadyOrdered={late && o.source_id === p.old_source_id}
+            bayChoice={late || !p.can_roll_out ? null
+              : p.forced_bay ? { label: 'Let the engine decide', onClick: () => onBay(null) }
+              : o.bay_decision === 'hold' ? { label: 'Roll it out anyway', onClick: () => onBay('roll_out') }
+              : { label: 'Keep it in the bay', onClick: () => onBay('hold') }}
+            onPreview={() => onPreview(o.key)} onApprove={() => onApprove(o.key)} />
+        ))}
+      </div>
+      <details className="compare sources" open={!!p.forced_source || undefined}>
+        <summary>{late ? 'Stay with this source, or change it' : `Compare the ${p.sources.filter((s) => s.available).length} sources`} <span>the day with each one, and why the engine did not pick it</span></summary>
           <div className="table-scroll">
             <table>
               <thead>
@@ -166,19 +215,7 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
           <p className="baseline">
             <strong>If nobody re-plans</strong> and the shop waits for {nr.source_name} (arrives {clock(nr.arrives_min)}): {nr.missed_promises === 1 ? '1 promise missed' : `${nr.missed_promises} promises missed`}, {nr.late_minutes} late minutes{nr.bay_blocked_min ? `, bay blocked ${span(nr.bay_blocked_min)}` : ''}.
           </p>
-        </div>
-        <div className="options">
-          {p.options.map((o) => (
-            <Option key={o.key} o={o} roId={p.ro_id} title={p.forced_source && p.options.length === 1 ? 'Plan with the source you chose' : o.title} chosen={o.key === shown.key} busy={busy} now={p.now_min}
-              alreadyOrdered={late && o.source_id === p.old_source_id}
-              bayChoice={late || !p.can_roll_out ? null
-                : p.forced_bay ? { label: 'Let the engine decide', onClick: () => onBay(null) }
-                : o.bay_decision === 'hold' ? { label: 'Roll it out anyway', onClick: () => onBay('roll_out') }
-                : { label: 'Keep it in the bay', onClick: () => onBay('hold') }}
-              onPreview={() => onPreview(o.key)} onApprove={() => onApprove(o.key)} />
-          ))}
-        </div>
-      </div>
+      </details>
     </section>
   )
 }
