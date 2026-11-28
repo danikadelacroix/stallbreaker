@@ -2,3 +2,5 @@
 ortools>=9.10
 fastapi
 uvicorn[standard]
+# Private storage for each visitor's demo day on the hosted copy (spec 117); unused without BLOB_READ_WRITE_TOKEN.
+vercel

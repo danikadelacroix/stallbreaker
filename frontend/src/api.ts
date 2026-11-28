@@ -1,7 +1,34 @@
 import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, Precheck, Proposal, WayBack } from './types'
 
+// Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
+// Both live in localStorage so every tab and role view in this browser shares them.
+const DAY_KEY = 'sb-day'
+let memoryDay: string | null = null
+let memoryVersion = 0
+function dayId(): string {
+  try {
+    const saved = localStorage.getItem(DAY_KEY)
+    if (saved && /^[a-f0-9]{16,64}$/.test(saved)) return saved
+  } catch { /* storage blocked: keep the id for this page only */ }
+  if (!memoryDay) {
+    memoryDay = (crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')).replace(/-/g, '')
+    try { localStorage.setItem(DAY_KEY, memoryDay) } catch { /* this page only */ }
+  }
+  return memoryDay
+}
+function knownVersion(): number {
+  try { return Math.max(memoryVersion, Number(localStorage.getItem(`${DAY_KEY}-v`) ?? 0) || 0) } catch { return memoryVersion }
+}
+function seeVersion(v: number) {
+  if (!(v > knownVersion())) return
+  memoryVersion = v
+  try { localStorage.setItem(`${DAY_KEY}-v`, String(v)) } catch { /* this page only */ }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...init })
+  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) } })
+  const v = Number(res.headers.get('X-Day-Version'))
+  if (v) seeVersion(v)
   if (!res.ok) {
     // The API explains refusals in a "detail" field; show that when it is there.
     const body = await res.json().catch(() => null)

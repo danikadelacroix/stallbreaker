@@ -1,6 +1,6 @@
 # 117 Each visitor's own demo day
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 002, 116 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`
+**Status:** Built, storage not yet set up on the hosted copy · **Owner:** danikadelacroix · **Depends on:** 002, 116 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`
 
 ## Why
 
@@ -34,6 +34,16 @@ different server copies and see different days. With three role views open at on
 | A4 | Rule 7: a fresh server copy with no local files loads the day from storage | `test_a_fresh_server_copy_loads_the_day_from_storage` |
 | A5 | Rule 7: a server copy behind the browser's version loads the newer one | `test_a_server_copy_that_is_behind_catches_up` |
 | M1 | On the hosted copy, two browsers have separate days, and three tabs in one browser agree | manual |
+
+## Where it stands
+
+A1 to A5 pass, with a stand-in for storage. Locally in Chrome: two browser profiles got different ids and
+separate days, a technician's report reached the same browser's manager tab but not the other browser, a
+reset in one left the other alone, and the browser kept the version. A new server copy builds one seeded
+template (about 3 s) and copies it for each new visitor (about 5 ms). On the hosted copy, storage needs a
+private Vercel Blob store connected to the project (`BLOB_READ_WRITE_TOKEN`); without it each server copy
+keeps visitors' days on its own disk, which still separates visitors but not server copies. M1 is checked
+once the store exists.
 
 ## Out of scope
 

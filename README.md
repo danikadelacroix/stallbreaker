@@ -13,8 +13,8 @@ Not connected to any dealer system. A language model can be switched on to read 
 
 **Live:** https://stallbreaker-eight.vercel.app opens on a page that explains the product. The demo at
 [/demo](https://stallbreaker-eight.vercel.app/demo) asks who you are: service manager, technician or parts
-counter, each with their own view of the same day. Light and dark themes. Every visitor shares one demo
-day, and it starts over when the server restarts.
+counter, each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
+day, kept in private storage so it survives server restarts (spec 117).
 
 ![The landing page: what StallBreaker does, who it is for, and the first stall of the demo day](docs/landing.jpg)
 
@@ -149,13 +149,13 @@ Customer messages still use a fixed template and are labelled as such.
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 77 checks: 15 on the engine, 38 on the API, 13 on reading notes, 11 on ordered parts |
+| `tests/` | 82 checks: 15 on the engine, 38 on the API, 13 on reading notes, 11 on ordered parts, 5 on visitors' own days |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 77 checks
+.venv/bin/python -m pytest -q                      # 82 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

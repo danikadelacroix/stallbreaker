@@ -1,19 +1,21 @@
 """StallBreaker API. Run from the repo root:  .venv/bin/python -m uvicorn backend.app:app --port 8000"""
 import functools
 import os
-import threading
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import db, intake, precheck, repo, seed, stalls
+from . import days, db, intake, precheck, repo, seed, stalls
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
 
 _conn = None
-_lock = threading.RLock()
+_lock = days.lock  # one lock for the shared day and every visitor's day
+READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
 
 
 def one_at_a_time(handler):
@@ -26,7 +28,10 @@ def one_at_a_time(handler):
 
 
 def conn():
-    """One shared connection. The database is created and seeded on first use."""
+    """The database for this request: the visitor's own day (spec 117), or the one shared day."""
+    day = days.current.get()
+    if day is not None:
+        return days.connection(day)
     global _conn
     if _conn is None:
         fresh = not os.path.exists(db.DB_PATH)
@@ -34,6 +39,27 @@ def conn():
         if fresh or _conn.execute("SELECT COUNT(*) FROM repair_orders").fetchone()[0] == 0:
             seed.build(_conn)
     return _conn
+
+
+@app.middleware("http")
+async def demo_day(request: Request, call_next):
+    """Pick the visitor's day from the X-Demo-Day header, bring it up to date, and save it after a change."""
+    day = request.headers.get("x-demo-day")
+    if day is None or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    if not days.ID.fullmatch(day):
+        return JSONResponse({"detail": "That demo day id is not valid."}, status_code=400)
+    try:
+        known = max(0, int(request.headers.get("x-day-version", "0")))
+    except ValueError:
+        known = 0
+    days.current.set(day)
+    await run_in_threadpool(days.catch_up, day, known)
+    response = await call_next(request)
+    changed = request.method == "POST" and request.url.path not in READ_ONLY_POSTS and response.status_code < 400
+    version = await run_in_threadpool(days.saved, day, known) if changed else await run_in_threadpool(days.version_of, day)
+    response.headers["X-Day-Version"] = str(version)
+    return response
 
 
 class Clock(BaseModel):
