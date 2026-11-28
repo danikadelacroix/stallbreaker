@@ -1,0 +1,140 @@
+"""Checks on the fixes from the prototype audit (spec 118). Run:  .venv/bin/python -m pytest -q"""
+import os
+import shutil
+import sys
+import tempfile
+from dataclasses import replace
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.environ.setdefault("STALLBREAKER_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
+os.environ["OPENROUTER_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from backend import app as app_module, db, repo, seed  # noqa: E402
+from shopcore import Assign, Plan, Seg, Source, Stall, validate  # noqa: E402
+
+client = TestClient(app_module.app)
+GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+
+
+def post(path, body=None):
+    return client.post(path, json=body)
+
+
+def order(ro_id):
+    return next(o for o in client.get("/api/day").json()["orders"] if o["id"] == ro_id)
+
+
+def approve(proposal, option=0):
+    chosen = proposal["options"][option]
+    r = post(f"/api/proposals/{proposal['id']}/approve", {"option": chosen["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]})
+    assert r.status_code == 200, r.text
+    return chosen
+
+
+def committed_day_passes_the_checker():
+    """Rule 7: the day as stored, not a draft, keeps every rule."""
+    conn = app_module.conn()
+    shop, jobs, plan, pinned, blocks = repo.load_engine(conn)
+    now = db.get_meta(conn, "now_min", 0)
+    return validate(shop, jobs, plan, now, prev=plan, pinned=pinned, blocks=blocks)
+
+
+def test_a_second_report_waits_for_the_first():
+    post("/api/reset")
+    first = post("/api/stalls", GASKET)
+    assert first.status_code == 200
+    second = post("/api/stalls", {"ro_id": "RO-1007", "part_id": "TMG-TNS"})
+    assert second.status_code == 409 and "RO-1013" in second.json()["detail"], "the refusal names the stall that is waiting"
+    assert client.get(f"/api/proposals/{first.json()['id']}").json()["status"] == "open", "the first report is still there"
+    again = post("/api/stalls", {**GASKET, "force_source": "east"})
+    assert again.status_code == 200, "the manager can still re-solve the same repair and part"
+    post(f"/api/proposals/{again.json()['id']}/dismiss")
+    assert post("/api/stalls", {"ro_id": "RO-1007", "part_id": "TMG-TNS"}).status_code == 200, "once decided, the next report goes through"
+
+
+def test_an_unreceived_part_keeps_the_job_waiting():
+    post("/api/reset")
+    post("/api/precheck/order")  # RO-1017's tensioner is ordered from North
+    post("/api/clock", {"now_min": 600})
+    o = order("RO-1017")
+    request = next(p["request"] for p in o["parts"] if p["request"])
+    assert o["status"] == "waiting_for_part" and request["state"] == "requested"
+    assert request["chase"] == "not_here", "it stays on the chase list"
+    post("/api/requests/answer", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "received"})
+    assert order("RO-1017")["status"] != "waiting_for_part", "once the part is here the job carries on"
+
+
+def test_a_refusal_keeps_the_work_that_was_left():
+    post("/api/reset")
+    post("/api/clock", {"now_min": 165})  # RO-1013 started at 10:30: 15 of its 180 minutes are done
+    stall = post("/api/stalls", {**GASKET, "force_source": "oem"}).json()
+    approve(stall)
+    post("/api/clock", {"now_min": 330})  # it has waited in its bay for nearly three hours
+    refused = post("/api/late/replan", {**GASKET, "cannot_supply": True})
+    assert refused.status_code == 200, refused.text
+    for option in refused.json()["options"]:
+        resume = option["stalled_job"]
+        assert resume["end_min"] - resume["start_min"] == 165, option["key"]
+
+
+def test_a_plan_past_closing_needs_the_manager():
+    post("/api/reset")
+    post("/api/clock", {"now_min": 300})
+    p = post("/api/stalls", {"ro_id": "RO-1017", "part_id": "TMG-KIT", "force_source": "oem"}).json()
+    late = [o for o in p["options"] if max(a["end_min"] for a in o["assignments"].values()) > 600]
+    assert late, "this stall from the OEM pushes work past 18:00"
+    for option in p["options"]:
+        past = max(a["end_min"] for a in option["assignments"].values()) > 600
+        assert any("closing" in reason for reason in option["needs_you"]) == past, option["key"]
+
+
+def test_the_checker_refuses_an_incomplete_stalled_job():
+    post("/api/reset")
+    post("/api/clock", {"now_min": 165})
+    conn = app_module.conn()
+    shop, jobs, plan, pinned, blocks = repo.load_engine(conn)
+    started = plan.assign["RO-1013"]
+    source = Source("shelf", "Found on the shelf", 0, 0.0)  # the part turns up at once, so the car resumes now
+    stall = Stall("RO-1013", "Water pump gasket kit", (source,))
+    resume = Assign(165, started.end, started.tech, started.bay)
+    done = Seg("RO-1013", started.start, 165, started.tech, started.bay, "done")
+    whole = Plan(assign={**plan.assign, "RO-1013": resume}, source=source, extra=[done])
+    assert validate(shop, jobs, whole, 165, prev=plan, stall=stall, pinned=pinned, blocks=blocks), "a complete plan passes"
+    one_minute = Plan(assign={**plan.assign, "RO-1013": replace(resume, end=166)}, source=source, extra=[done])
+    with pytest.raises(AssertionError, match="work left"):
+        validate(shop, jobs, one_minute, 165, prev=plan, stall=stall, pinned=pinned, blocks=blocks)
+    no_segments = Plan(assign=dict(whole.assign), source=source)
+    with pytest.raises(AssertionError, match="work done"):
+        validate(shop, jobs, no_segments, 165, prev=plan, stall=stall, pinned=pinned, blocks=blocks)
+
+
+def test_the_three_role_handoff():
+    post("/api/reset")
+    note = post("/api/intake", {"text": "1013 no gasket kit"}).json()  # technician
+    assert (note["kind"], note["ro_id"], note["part_id"]) == ("missing_part", "RO-1013", "WTR-GSK")
+    chosen = approve(post("/api/stalls", GASKET).json())  # service manager
+    assert committed_day_passes_the_checker()
+    assert order("RO-1013")["start_min"] >= chosen["arrives_min"]
+    assert post("/api/precheck/order").status_code == 200  # parts counter
+    reply = post("/api/intake", {"text": "north confirmed the tensioner"}).json()
+    assert (reply["kind"], reply["ro_id"]) == ("confirmed", "RO-1017")
+    assert post("/api/requests/answer", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "confirmed"}).status_code == 200
+    assert post("/api/requests/answer", {**GASKET, "answer": "received"}).status_code == 200  # technician: it is here
+    assert committed_day_passes_the_checker()
+    log = [e["kind"] for e in client.get("/api/log").json()]
+    assert {"stall_resolved", "parts_ordered_ahead", "request_answered"} <= set(log)
+
+
+def test_the_shipped_day_matches_a_fresh_seed(tmp_path):
+    shipped = os.path.join(ROOT, "backend", "demo_day.sqlite")
+    assert os.path.exists(shipped), "a seeded day ships with the code"
+    copy = tmp_path / "shipped.db"
+    shutil.copyfile(shipped, copy)
+    fresh = db.connect(str(tmp_path / "fresh.db"))
+    seed.build(fresh)
+    assert repo.day(db.connect(str(copy))) == repo.day(fresh), "regenerate it with: python -m backend.seed --ship"
