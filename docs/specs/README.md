@@ -34,6 +34,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [116 Role views and voice](116-role-views.md) | Built | manual checks |
 | [117 Each visitor's own demo day](117-own-demo-day.md) | Built | `tests/test_days.py` |
 | [118 Fixes from the prototype audit](118-audit-fixes.md) | Built | `tests/test_handoffs.py` |
+| [119 The service manager's screen](119-manager-screen.md) | Proposed | manual checks |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).
