@@ -204,7 +204,7 @@ def read_with_rules(conn, text):
     start, end, part_id, c0, c1 = picked
     cands = [o for o in cands if any(p["part_id"] == part_id for p in o["parts"])]
     if len(cands) > 1:
-        cands = [o for o in cands if o["status"] == "in_progress"] or cands
+        cands = [o for o in cands if o["status"] in ("in_progress", "waiting_for_part")] or cands
     if len(cands) != 1:
         return _unclear("More than one open job matches this note. Add the repair order number.")
     order = cands[0]
@@ -251,7 +251,8 @@ def check(conn, reading, text):
             return _unclear(f"The {name} for {order['id']} was ordered from {req['source_name']}, not {row['name'] if row else source}.")
         if kind == "confirmed" and req["state"] == "confirmed":
             return _unclear(f"{req['source_name']} already confirmed the {name} for {order['id']}.")
-        if kind == "cannot_supply" and order["status"] == "in_progress":
+        waiting_in_bay = conn.execute("SELECT 1 FROM segments WHERE ro_id = ?", (order["id"],)).fetchone() is not None
+        if kind == "cannot_supply" and order["start_min"] is not None and order["start_min"] < now and not waiting_in_bay:  # under way without it
             return _unclear(f"{order['id']} is already under way without the {name}. If it is not here, report it missing from the job panel.")
         if kind == "late_part" and (not isinstance(arrives, int) or arrives <= now or arrives > 900):
             return _unclear("Could not read a new arrival time later than now.")

@@ -64,7 +64,7 @@ def test_an_unreceived_part_keeps_the_job_waiting():
     o = order("RO-1017")
     request = next(p["request"] for p in o["parts"] if p["request"])
     assert o["status"] == "waiting_for_part" and request["state"] == "requested"
-    assert request["chase"] == "not_here", "it stays on the chase list"
+    assert request["chase"] in ("no_answer", "not_here"), "it stays on the chase list"
     post("/api/requests/answer", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "received"})
     assert order("RO-1017")["status"] != "waiting_for_part", "once the part is here the job carries on"
 

@@ -182,5 +182,22 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
             "last_finish_min": max(a.end for a in plan.assign.values())}
 
 
+SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_day.sqlite")
+
+
+def ship():
+    """Write the seeded demo day that ships with the code, so a cold server copy does not seed (spec 118 rule 14)."""
+    tmp = SHIPPED + ".tmp"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    conn = db.connect(tmp)
+    info = build(conn)
+    conn.execute("VACUUM")
+    conn.close()
+    os.replace(tmp, SHIPPED)
+    return info
+
+
 if __name__ == "__main__":
-    print(build(db.connect()))
+    import sys
+    print(ship() if "--ship" in sys.argv else build(db.connect()))

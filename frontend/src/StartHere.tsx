@@ -14,9 +14,9 @@ export function StartHere({ id = 'sb-guide', children }: { id?: string; children
           <>
             <p>It is 10:30 at Main Street, a simulated dealership: 40 repair orders, 10 technicians, 10 bays. Reset the day any time from the top bar.</p>
             <ol>
-              <li>RO-1013’s water pump gasket kit is out of stock and the car is due on the lift. Press <strong>See the options</strong> in the parts check below.</li>
+              <li>If the technician has reported RO-1013’s gasket kit, its plans are waiting above. If not, press <strong>See the options</strong> in the parts check below.</li>
               <li>Compare where the part can come from, press <strong>Show on the board</strong> to preview a plan, then approve one.</li>
-              <li>Or type what a technician would say into the note box, for example “1013 no gasket kit”. Move the demo clock to see ordered parts come due.</li>
+              <li>Switch to the parts counter to follow the order. Move the demo clock to see ordered parts come due.</li>
             </ol>
           </>
         )}

@@ -67,7 +67,8 @@ function BoardStill() {
           <div><dt>Late minutes</dt><dd>30 <s>375</s></dd></div>
           <div><dt>Proven best in</dt><dd>0.08 s</dd></div>
         </dl>
-        <span className="lp-ticket-btn" aria-hidden="true">Approve plan</span>
+        <p className="lp-ticket-note">Struck through: waiting for the OEM with no re-plan.</p>
+        <a className="lp-ticket-link" href="/demo/technician">Report this stall in the demo <span aria-hidden="true">→</span></a>
       </div>
       <figcaption>The first stall of the demo day. RO-1013 moves to Bay 4 at 11:30 and RO-1024 takes Bay 7: one promise is missed instead of two.</figcaption>
     </figure>
@@ -179,12 +180,12 @@ export function Landing() {
             <p className="lp-label"><span>05</span>On the demo day</p>
             <h2 id="numbers-title" className="visually-hidden">The demo day in numbers</h2>
             <ul className="lp-numbers">
-              <li><strong>2<em>→</em>1</strong><span>promises missed on the first stall, without and with a re-plan</span></li>
-              <li><strong>375<em>→</em>30</strong><span>late minutes on the same stall</span></li>
+              <li><strong>2<em>→</em>1</strong><span>promises missed on the first stall: source and plan chosen together, against waiting for the OEM</span></li>
+              <li><strong>375<em>→</em>210</strong><span>late minutes from re-planning alone, with the OEM part either way</span></li>
               <li><strong>&lt;1s</strong><span>to a plan that is proven best</span></li>
-              <li><strong>77</strong><span>automated checks behind the rules</span></li>
+              <li><strong>95</strong><span>automated checks behind the rules</span></li>
             </ul>
-            <p className="lp-band-note">From the simulated demo day at 10:30. The shop data is simulated; part demand history is real.</p>
+            <p className="lp-band-note">From the simulated demo day at 10:30. With the local vendor, re-planning changes nothing on this stall; it pays when the part comes from further away. The shop data is simulated; part demand history is real.</p>
           </div>
         </section>
 
@@ -196,11 +197,11 @@ export function Landing() {
             </div>
             <div>
               <ol className="lp-try-steps">
-                <li>Open the demo and continue as the service manager. It is 10:30 at Main Street, a simulated dealership.</li>
-                <li>RO-1013’s water pump gasket kit is out of stock and the car is due on the lift. Press <strong>See the options</strong> in the parts check.</li>
-                <li>Compare the sources, preview the plan on the board, and approve it. Then switch to the technician and say it instead: “1013 no gasket kit”.</li>
+                <li>Open the demo as the technician. You are Pooja at Main Street, a simulated dealership, at 10:30. Say or type what is wrong: “1013 no gasket kit”, and confirm.</li>
+                <li>Switch to the service manager. Compare where the part can come from, preview the plan on the board, and approve it.</li>
+                <li>Switch to the parts counter. Order ahead what the parts check found, and record a reply: “north confirmed the tensioner”.</li>
               </ol>
-              <a className="lp-btn primary" href="/demo">Open the live demo <span aria-hidden="true">→</span></a>
+              <a className="lp-btn primary" href="/demo/technician">Start as the technician <span aria-hidden="true">→</span></a>
             </div>
           </div>
         </section>

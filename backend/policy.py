@@ -5,6 +5,7 @@ no job moved, a source that is safe to borrow from, a cost under the manager's l
 plan the solver proved best. Anything else is listed as a reason, in plain words."""
 
 SPEND_LIMIT = 50  # dollars the agent may spend on one part without asking
+CLOSING_MIN = 600  # the shop closes at 18:00 (minutes after 08:00)
 
 
 def _n(count, word):
@@ -26,4 +27,6 @@ def needs_a_person(option, source_safe, spend_limit=SPEND_LIMIT):
         reasons.append(f"it costs ${option['cost']:.0f}, above the ${spend_limit} limit")
     if not option["proven_best"]:
         reasons.append("the plan is not proven best")
+    if max((a["end_min"] for a in option.get("assignments", {}).values()), default=0) > CLOSING_MIN:
+        reasons.append("work runs past closing at 18:00: overtime or tomorrow")
     return reasons

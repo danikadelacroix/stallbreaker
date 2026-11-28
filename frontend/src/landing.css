@@ -68,7 +68,8 @@
 .lp-ticket dt { color: var(--slate); }
 .lp-ticket dd { font-family: var(--font-mono); font-weight: 600; text-align: right; }
 .lp-ticket s { color: var(--slate); font-weight: 400; margin-left: 6px; }
-.lp-ticket-btn { display: inline-block; margin-top: 12px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 6px; }
+.lp-ticket-note { font-size: 12.5px; color: var(--slate); margin-top: 8px; }
+.lp-ticket-link { display: inline-block; margin-top: 10px; font-weight: 700; font-size: 14.5px; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 4px; }
 .lp-still figcaption { font-size: 13px; color: var(--slate); margin-top: 16px; max-width: 520px; line-height: 1.5; }
 
 /* sections */

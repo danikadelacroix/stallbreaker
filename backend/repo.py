@@ -96,6 +96,7 @@ def day(conn):
     segments = [{"ro_id": r["ro_id"], "kind": r["kind"], "start_min": r["start_min"], "end_min": r["end_min"], "technician": r["tech_id"], "bay": r["bay_id"]}
                 for r in conn.execute("SELECT * FROM segments ORDER BY id")]
     stalled = {s["ro_id"] for s in segments}  # taken apart, then stopped for a part (waiting in the bay, or rolled out)
+    unreceived = {ro for (ro, _), r in sourced.items() if r["state"] != "received"}  # ordered, and nobody has said it is here
     shortfalls = peg(conn, now)
     needs = {}
     for r in conn.execute("SELECT * FROM ro_parts ORDER BY part_id"):
@@ -116,7 +117,8 @@ def day(conn):
             "roll_out_min": r["roll_out_min"], "set_up_min": r["set_up_min"],
             "start_min": a["start_min"] if a else None, "end_min": a["end_min"] if a else None,
             "technician": a["tech_id"] if a else None, "bay": a["bay_id"] if a else None,
-            "status": ("waiting_for_part" if r["id"] in stalled and now < a["start_min"]
+            # A job cannot get past its start without an ordered part that never arrived (spec 118 rule 3).
+            "status": ("waiting_for_part" if (r["id"] in stalled and now < a["start_min"]) or (r["id"] in unreceived and now >= a["start_min"])
                        else status_of(a["start_min"], a["end_min"], now)) if a else "unplanned",
             "late": bool(a and a["end_min"] > r["promise_min"]),
             "short_of_parts": any(p["shortfall"] for p in needs.get(r["id"], [])),

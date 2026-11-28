@@ -14,7 +14,7 @@ export function ChasePanel({ day, onOpen }: { day: Day; onOpen: (roId: string) =
             <p>
               <strong>{order.id}</strong> · {part.name} from {req.source_name}, due {clock(req.arrives_min)}:{' '}
               {req.chase === 'no_answer' ? 'not confirmed yet.' : 'it should be here by now.'}{' '}
-              <span className="muted">{order.status === 'in_progress' ? 'The job is under way without it.' : wayBackText(req, req.source_name, day.now_min)}</span>
+              <span className="muted">{order.start_min !== null && day.now_min >= order.start_min ? 'The job was due to start and the part is not here.' : wayBackText(req, req.source_name, day.now_min)}</span>
             </p>
             <button type="button" className="link" onClick={() => onOpen(order.id)}>Open the job</button>
           </li>

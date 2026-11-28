@@ -200,6 +200,15 @@ def _store(conn, now, payload):
             {"ro_id": ro_id, "part_id": part_id}
             for ro_id, part_id in sorted(unresolved)
         ]
+    version = db.get_meta(conn, "plan_version", 1)
+    # A plan drafted on an older version can never be approved, so it no longer holds the queue.
+    conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open' AND plan_version != ?", (version,))
+    waiting = conn.execute("SELECT ro_id, payload FROM proposals WHERE status = 'open' AND NOT (ro_id = ? AND part_id = ?)",
+                           (payload["ro_id"], payload["part_id"])).fetchone()
+    if waiting is not None:  # spec 118 rule 1: never replace another repair's stall silently
+        name = json.loads(waiting["payload"])["part_name"].lower()
+        conn.rollback()
+        raise StallError(409, f"{waiting['ro_id']}'s {name} is waiting for the service manager's decision. Report this one after that.")
     conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open'")
     cur = conn.execute("INSERT INTO proposals (created_min, plan_version, ro_id, part_id, status, payload) VALUES (?, ?, ?, ?, 'open', ?)",
                        (now, db.get_meta(conn, "plan_version", 1), payload["ro_id"], payload["part_id"], json.dumps(payload)))

@@ -38,9 +38,12 @@ def _template():
     """A freshly seeded day, built once per server copy and copied for each new visitor (seeding takes seconds)."""
     path = os.path.join(DIR, "_template.db")
     if not os.path.exists(path):
-        conn = db.connect(path + ".tmp")
-        seed.build(conn)
-        conn.close()
+        if os.path.exists(seed.SHIPPED):  # the seeded day that ships with the code (spec 118 rule 14)
+            shutil.copyfile(seed.SHIPPED, path + ".tmp")
+        else:
+            conn = db.connect(path + ".tmp")
+            seed.build(conn)
+            conn.close()
         os.replace(path + ".tmp", path)
     return path
 

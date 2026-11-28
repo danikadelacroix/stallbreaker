@@ -4,8 +4,8 @@ import { ThemeToggle } from '../theme'
 
 export type Role = 'manager' | 'technician' | 'parts'
 export const ROLES: { id: Role; name: string; verb: string; does: string }[] = [
-  { id: 'manager', name: 'Service manager', verb: 'Decides', does: 'See what needs a decision, compare the plans on the board, and approve one.' },
   { id: 'technician', name: 'Technician', verb: 'Reports', does: 'See your jobs for the day and report a missing part by voice or text.' },
+  { id: 'manager', name: 'Service manager', verb: 'Decides', does: 'See what needs a decision, compare the plans on the board, and approve one.' },
   { id: 'parts', name: 'Parts counter', verb: 'Follows up', does: 'Track every ordered part, record what the source said, and order ahead.' },
 ]
 

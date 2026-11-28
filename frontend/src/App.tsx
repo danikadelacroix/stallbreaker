@@ -59,10 +59,10 @@ export default function App() {
   const [busy, setBusy] = useState(false)
 
   /** Run one action against the API, showing its error if it fails. */
-  const run = async (work: () => Promise<void>) => {
+  const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
-    try { await work(); setError(null) }
-    catch (e) { setError(message(e)) }
+    try { await work(); setError(null); return true }
+    catch (e) { setError(message(e)); return false }
     finally { setBusy(false) }
   }
 
@@ -200,9 +200,9 @@ export default function App() {
         </ul>
         {!proposal && <StartHere />}
         {!proposal && <ChasePanel day={day} onOpen={setSelectedId} />}
-        {!proposal && <IntakePanel busy={busy} onMissing={(ro, part) => void openStall(ro, part)} onLate={(ro, part, t) => void lateFromNote(ro, part, t)}
-          onAnswer={(ro, part, what) => { setSelectedId(ro); void answer(ro, part, what) }}
-          onCannotSupply={(ro, part) => void otherSources(ro, part, { cannot_supply: true })} />}
+        {!proposal && <IntakePanel busy={busy} onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
+          onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
+          onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />}
         {!proposal && check && <PrecheckPanel check={check} busy={busy} onOrder={() => void orderAhead()} onDecide={(ro, part) => void openStall(ro, part)} />}
         {proposal && (
           <StallCard

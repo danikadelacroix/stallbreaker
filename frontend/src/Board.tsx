@@ -56,8 +56,16 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
                   )
                 })}
                 {(byBay.get(bay.id) ?? []).map((o) => {
+                  if (o.start_min! >= H) {  // starts after closing: a marker at the edge, not a bar off the board
+                    return (
+                      <button key={o.id} type="button" className={`after-close ${o.id === selectedId ? 'selected' : ''}`} onClick={() => onSelect(o.id)}
+                        aria-label={`${o.id}, ${o.description}, after closing: ${clock(o.start_min!)} to ${clock(o.end_min!)}`} title={`${o.id} after closing, ${clock(o.start_min!)} to ${clock(o.end_min!)}`}>
+                        {o.id.replace('RO-', '')} ›
+                      </button>
+                    )
+                  }
                   const width = ((Math.min(o.end_min!, H) - o.start_min!) / H) * 100
-                  const cls = ['bar', o.status, o.late ? 'late' : '', o.short_of_parts && o.status !== 'done' ? 'short' : '',
+                  const cls = ['bar', o.status, o.end_min! > H ? 'past-close' : '', o.late ? 'late' : '', o.short_of_parts && o.status !== 'done' ? 'short' : '',
                     moved?.has(o.id) ? 'moved' : '', o.id === selectedId ? 'selected' : ''].join(' ')
                   return (
                     <button

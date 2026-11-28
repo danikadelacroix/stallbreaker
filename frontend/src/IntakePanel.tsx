@@ -3,16 +3,19 @@ import type { IntakeInfo, NoteReading } from './types'
 import { clock, getIntakeInfo, readNote } from './api'
 import { useDictation } from './useDictation'
 
+/** What an action returns: true once the server accepted it, false if it was refused or failed (the note is then kept, spec 118 rule 2). */
+type Done = void | boolean | Promise<boolean | void>
+
 interface Props {
   busy: boolean
   /** The reading was confirmed: open the stall for this job and part. */
-  onMissing: (roId: string, partId: string) => void
+  onMissing: (roId: string, partId: string) => Done
   /** The reading was confirmed: a part on its way will arrive at a new time. */
-  onLate: (roId: string, partId: string, arrives: number) => void
+  onLate: (roId: string, partId: string, arrives: number) => Done
   /** The reading was confirmed: the source said yes, or the part is here. */
-  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received') => void
+  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received') => Done
   /** The reading was confirmed: the source cannot supply the part. */
-  onCannotSupply: (roId: string, partId: string) => void
+  onCannotSupply: (roId: string, partId: string) => Done
   /** The question above the box, and its example. Each role asks in its own words. */
   label?: string; placeholder?: string
   /** The readings this role acts on. Any other reading is shown with `notYours` instead of a yes button. */
@@ -120,13 +123,13 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
               {mine && paused && <p className="fallback">{paused}</p>}
               <div className="actions">
                 <button type="button" className="ghost" disabled={busy} onClick={() => setReading(null)}>{mine ? 'No, that is wrong' : 'Close'}</button>
-                {mine && !paused && <button type="button" className="primary" disabled={busy} onClick={() => {
+                {mine && !paused && <button type="button" className="primary" disabled={busy} onClick={async () => {
                   const ro = reading.ro_id!, part = reading.part_id!
-                  if (reading.kind === 'late_part') onLate(ro, part, reading.arrives_min!)
-                  else if (reading.kind === 'confirmed' || reading.kind === 'received') onAnswer(ro, part, reading.kind)
-                  else if (reading.kind === 'cannot_supply') onCannotSupply(ro, part)
-                  else onMissing(ro, part)
-                  clear()
+                  const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!)
+                    : reading.kind === 'confirmed' || reading.kind === 'received' ? await onAnswer(ro, part, reading.kind)
+                    : reading.kind === 'cannot_supply' ? await onCannotSupply(ro, part)
+                    : await onMissing(ro, part)
+                  if (accepted !== false) clear()
                 }}>{yes?.[reading.kind] ?? YES[reading.kind]}</button>}
               </div>
             </>

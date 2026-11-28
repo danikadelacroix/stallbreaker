@@ -102,7 +102,7 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
       <dl>
         <div><dt>Technician</dt><dd>{order.technician ?? '—'}</dd></div>
         <div><dt>Bay</dt><dd>{order.bay ?? '—'}</dd></div>
-        <div><dt>{order.status === 'waiting_for_part' ? 'Resumes' : 'Planned'}</dt><dd>{order.start_min !== null ? `${clock(order.start_min)} to ${clock(order.end_min!)}` : '—'}</dd></div>
+        <div><dt>{order.status === 'waiting_for_part' && order.start_min !== null && order.start_min > now ? 'Resumes' : 'Planned'}</dt><dd>{order.start_min !== null ? `${clock(order.start_min)} to ${clock(order.end_min!)}` : '—'}</dd></div>
         <div><dt>Promised</dt><dd>{clock(order.promise_min)}</dd></div>
         <div>
           <dt>Margin</dt>
@@ -118,9 +118,9 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
           {order.parts.map((p) => {
             const req = p.request
             const expected = !!req && req.state !== 'received' && order.status !== 'done'
-            const onItsWay = expected && order.status !== 'in_progress'
             // The clock has passed the job's start and the part never came: the car is apart without it.
-            const apartWithout = expected && order.status === 'in_progress'
+            const apartWithout = expected && (order.status === 'in_progress' || (order.start_min !== null && now >= order.start_min))
+            const onItsWay = expected && !apartWithout
             return (
               <li key={p.part_id} className={p.shortfall || req?.chase ? 'short' : ''}>
                 <div className="part-line">

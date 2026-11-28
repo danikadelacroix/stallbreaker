@@ -65,3 +65,11 @@
   .role-nav a { padding: 6px 8px; font-size: 12px; }
   .job-head { flex-direction: column; }
 }
+
+/* Technician on a phone: the next job comes first and the guide last (spec 118 rule 9). */
+.role-main.tech { display: flex; flex-direction: column; }
+.role-main.tech > * { margin-bottom: 14px; }
+@media (max-width: 700px) {
+  .tech-guide { order: 9; }
+  .role-main.tech .who { margin-bottom: 8px; }
+}

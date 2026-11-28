@@ -37,9 +37,10 @@ export function TechnicianView() {
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
-  const run = async (work: () => Promise<void>) => {
+  /** Run one action against the API; true if it went through, false (with the error shown) if not. */
+  const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
-    try { await work(); setError(null) } catch (e) { setError(message(e)) } finally { setBusy(false) }
+    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false) }
   }
 
   if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
@@ -61,20 +62,53 @@ export function TechnicianView() {
   const open = mine.filter((o) => o.status !== 'done')
   const done = mine.filter((o) => o.status === 'done')
 
+  /** One job and its parts, with what the technician can do about each part. */
+  const jobCard = (o: Order) => {
+    const waiting = pending?.ro_id === o.id
+    return (
+      <li key={o.id} className={`job ${o.status}`}>
+        <div className="job-head">
+          <div>
+            <p className="job-id">{o.id} · {o.bay} · {o.start_min !== null ? `${clock(o.start_min)} to ${clock(o.end_min!)}` : 'not planned'}</p>
+            <h3>{o.description}</h3>
+            <p className="muted">{o.vehicle} · promised {clock(o.promise_min)}</p>
+          </div>
+          <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
+        </div>
+        {o.short_of_parts && <p className="job-late">Planned times are provisional while parts are missing.</p>}
+        {o.late && !o.short_of_parts && <p className="job-late">This job will finish after its promise time.</p>}
+        {o.parts.length > 0 && (
+          <ul className="job-parts">
+            {o.parts.map((p) => {
+              const line = partLine(p, waiting && pending?.part_id === p.part_id)
+              return (
+                <li key={p.part_id}>
+                  <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
+                  {!p.request && !waiting && <button type="button" className="link" disabled={busy || !!pending} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
+                  {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id)}>It is here</button>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </li>
+    )
+  }
+
   return (
     <>
       <RoleBar role="technician" store={day.store.name}><span className="role-clock">{clock(day.now_min)}</span></RoleBar>
-      <main className="role-main narrow">
+      <main className="role-main narrow tech">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
-        <StartHere id="sb-guide-technician">
-          <p>You are a technician at Main Street and it is {clock(day.now_min)}. Below are your jobs for today.</p>
+        <div className="tech-guide"><StartHere id="sb-guide-technician">
+          <p>You are a technician at Main Street and it is {clock(day.now_min)}. Your next job is first, then the rest of your day.</p>
           <ol>
             <li>As Pooja, your next job is RO-1013 and its gasket kit is not on the shelf. Say or type it: “1013 no gasket kit”.</li>
             <li>Confirm what was understood. It goes to the service manager, who picks the plan.</li>
-            <li>Come back here to see your new time and bay.</li>
+            <li>Switch to the service manager to approve a plan, then come back here to see your new time and bay.</li>
           </ol>
-        </StartHere>
+        </StartHere></div>
 
         <div className="who">
           <label htmlFor="who">I am</label>
@@ -84,47 +118,26 @@ export function TechnicianView() {
           <span className="muted small">{open.length} {open.length === 1 ? 'job' : 'jobs'} left today</span>
         </div>
 
-        <IntakePanel busy={busy} label="What is wrong? Say it or type it." placeholder="For example: 1013 no gasket kit in the bin"
-          accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
-          yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} paused={paused}
-          onMissing={(ro, part) => void report(ro, part)} onAnswer={(ro, part) => void here(ro, part)}
-          onLate={() => undefined} onCannotSupply={() => undefined} />
+        <div className="tech-next">
+          <h2 className="role-h">{open.length ? 'Next job' : 'My jobs'}</h2>
+          {open.length === 0 && <p className="muted">No open jobs for {me} today.</p>}
+          {open.length > 0 && <ul className="jobs">{jobCard(open[0])}</ul>}
+        </div>
 
-        <h2 className="role-h">My jobs</h2>
-        {open.length === 0 && <p className="muted">No open jobs for {me} today.</p>}
-        <ul className="jobs">
-          {open.map((o) => {
-            const waiting = pending?.ro_id === o.id
-            return (
-              <li key={o.id} className={`job ${o.status}`}>
-                <div className="job-head">
-                  <div>
-                    <p className="job-id">{o.id} · {o.bay} · {o.start_min !== null ? `${clock(o.start_min)} to ${clock(o.end_min!)}` : 'not planned'}</p>
-                    <h3>{o.description}</h3>
-                    <p className="muted">{o.vehicle} · promised {clock(o.promise_min)}</p>
-                  </div>
-                  <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
-                </div>
-                {o.short_of_parts && <p className="job-late">Planned times are provisional while parts are missing.</p>}
-                {o.late && !o.short_of_parts && <p className="job-late">This job will finish after its promise time.</p>}
-                {o.parts.length > 0 && (
-                  <ul className="job-parts">
-                    {o.parts.map((p) => {
-                      const line = partLine(p, waiting && pending?.part_id === p.part_id)
-                      return (
-                        <li key={p.part_id}>
-                          <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
-                          {!p.request && !waiting && <button type="button" className="link" disabled={busy || !!pending} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
-                          {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id)}>It is here</button>}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <div className="tech-note">
+          <IntakePanel busy={busy} label="What is wrong? Say it or type it." placeholder="For example: 1013 no gasket kit in the bin"
+            accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
+            yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} paused={paused}
+            onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part) => here(ro, part)}
+            onLate={() => undefined} onCannotSupply={() => undefined} />
+        </div>
+
+        {open.length > 1 && (
+          <div className="tech-later">
+            <h2 className="role-h">Later today</h2>
+            <ul className="jobs">{open.slice(1).map(jobCard)}</ul>
+          </div>
+        )}
         {paused && <p className="muted small">{paused}</p>}
         {done.length > 0 && <p className="muted done-line">Done today: {done.map((o) => `${o.id} ${o.description}`).join(' · ')}</p>}
       </main>

@@ -463,7 +463,8 @@ def dispatch_edd(shop, jobs, prev, now, stall=None, source=None, pinned=frozense
 
 def validate(shop, jobs, plan, now=0, prev=None, stall=None, pinned=frozenset(), blocks=()):
     """Independent checker: raises AssertionError if a plan breaks any rule."""
-    if plan.info.get("bay") == "roll_out":
+    rolled_out = plan.info.get("bay") == "roll_out"
+    if rolled_out:
         # Check it as what it physically is: the car occupies its bay and technician until it has been
         # rolled out, and the remaining work is a job that may then go in any suitable bay.
         case = _rolled_out_case(jobs, prev, now, stall)
@@ -508,6 +509,16 @@ def validate(shop, jobs, plan, now=0, prev=None, stall=None, pinned=frozenset(),
         assert a.start >= by[stall.job].release, "stalled job starts before release"
         if in_progress:
             assert a.bay == prev.assign[stall.job].bay, "dismantled car changed bay"
+        if in_progress and not rolled_out:
+            # A car taken apart keeps exactly the work it had left, its work so far stays drawn in its bay,
+            # and the bay is held from the stall until work resumes (spec 118 rule 6).
+            before = prev.assign[stall.job]
+            assert a.end - a.start == before.end - now, f"{stall.job}: the work left does not match what the job had left when it stopped"
+            assert any(s.job == stall.job and s.kind == "done" and s.start == before.start and s.end == now and s.bay == before.bay
+                       for s in plan.extra), f"{stall.job}: the work done before the stall is not drawn in its bay"
+            if a.start > now:
+                assert any(s.job == stall.job and s.kind == "hold" and s.start == now and s.end == a.start and s.bay == before.bay
+                           for s in plan.extra), f"{stall.job}: the bay is not held until work resumes"
     for name, d in (("technician", tsegs), ("bay", bsegs)):
         for r, segs in d.items():
             segs.sort()

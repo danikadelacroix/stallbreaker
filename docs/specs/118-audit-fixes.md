@@ -1,6 +1,6 @@
 # 118 Fixes from the prototype audit
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 005, 109, 113, 115, 116, 117 · **Code:** `backend/stalls.py`, `backend/repo.py`, `backend/policy.py`, `shopcore.py`, `frontend/src/`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 004, 005, 109, 113, 115, 116, 117 · **Code:** `backend/stalls.py`, `backend/repo.py`, `backend/policy.py`, `shopcore.py`, `frontend/src/`
 
 ## Why
 
@@ -62,6 +62,17 @@ technician's first action below the fold, notes lost on failure, numbers that mi
 | M2 | Rule 8: following the landing steps from a fresh browser reaches the end without a refusal | manual, browser |
 | M3 | Rule 9: the first "Report missing" starts within 667 px on a phone | manual, browser |
 | M4 | Rules 10 to 12: the copy | review |
+
+## Where it stands
+
+A1 to A7 pass, and all 95 checks pass. In Chrome, locally: on a 375 × 667 phone the technician's first
+"Report missing" starts 461 px down (it was 929); with the report request failing, the note stayed in the
+box (M1, M3). Following the landing page's three steps from a fresh browser, technician, manager and parts
+counter each went through with no refusal (M2). A plan from the OEM at 13:00 named "work runs past closing
+at 18:00" among its reasons, and the board marked RO-1017's work after closing. A refusal after a long
+wait never reproduced as a server error; the engine computes remaining work from the end of the job, and
+A3 now guards it. Fixing rule 3 changed when a job counts as under way, so the note reader now asks
+whether the job is past its start without its part, not whether it is labelled in progress.
 
 ## Out of scope
 

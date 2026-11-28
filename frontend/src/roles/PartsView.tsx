@@ -31,9 +31,10 @@ export function PartsView() {
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
-  const run = async (work: () => Promise<void>) => {
+  /** Run one action against the API; true if it went through, false (with the error shown) if not. */
+  const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
-    try { await work(); setError(null) } catch (e) { setError(message(e)) } finally { setBusy(false) }
+    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false) }
   }
 
   if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
@@ -79,8 +80,8 @@ export function PartsView() {
         <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
           accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
           yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
-          onAnswer={(ro, part, what) => { setSelectedId(ro); void answer(ro, part, what) }} onLate={(ro, part, t) => void late(ro, part, t)}
-          onCannotSupply={(ro, part) => void otherSources(ro, part, true)} onMissing={() => undefined} />
+          onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }} onLate={(ro, part, t) => late(ro, part, t)}
+          onCannotSupply={(ro, part) => otherSources(ro, part, true)} onMissing={() => undefined} />
 
         <div className="layout">
           <section className="orders-card" aria-label="Ordered parts">
@@ -98,7 +99,7 @@ export function PartsView() {
                         <td className="mono">{clock(r.arrives_min)}</td>
                         <td><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</td>
                         <td className="mono">{clock(r.needed_by_min)}</td>
-                        <td><small>{r.state === 'received' ? 'It is here.' : o.status === 'in_progress' ? 'The job is under way without it.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
+                        <td><small>{r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
                         <td><button type="button" className="link" onClick={() => setSelectedId(o.id)}>Open</button></td>
                       </tr>
                     ))}

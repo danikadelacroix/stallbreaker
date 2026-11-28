@@ -14,7 +14,7 @@ Not connected to any dealer system. A language model can be switched on to read 
 **Live:** https://stallbreaker-eight.vercel.app opens on a page that explains the product. The demo at
 [/demo](https://stallbreaker-eight.vercel.app/demo) asks who you are: service manager, technician or parts
 counter, each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
-day, kept in private storage so it survives server restarts (spec 117).
+day, kept in private storage; a redeploy was shown to read a saved day back intact (spec 117).
 
 ![The landing page: what StallBreaker does, who it is for, and the first stall of the demo day](docs/landing.jpg)
 
@@ -149,13 +149,13 @@ Customer messages still use a fixed template and are labelled as such.
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 82 checks: 15 on the engine, 38 on the API, 13 on reading notes, 11 on ordered parts, 5 on visitors' own days |
+| `tests/` | 95 checks: 15 on the engine, 39 on the API, 13 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 82 checks
+.venv/bin/python -m pytest -q                      # 95 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -289,7 +289,8 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
   night for the next day.
 - No model reader has been scored yet; the published score is for the plain rules. A note that
   names a part the repair order does not list comes out as unclear.
-- Nothing is deployed: the app runs on a laptop.
+- The hosted copy runs on Vercel, with each visitor's day in private storage. Every push runs the
+  checks and builds the web app on GitHub; the screens themselves are checked by hand.
 
 ## Next
 
