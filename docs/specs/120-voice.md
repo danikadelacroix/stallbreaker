@@ -1,6 +1,6 @@
 # 120 Voice that works: spoken numbers and a spoken read-back
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 112, 114, 116 · **Changes:** 112 (how a repair order is found), 116 (rule 13) · **Code:** `backend/intake.py`, `frontend/src/IntakePanel.tsx`, `frontend/src/useReadBack.ts`
+**Status:** Built; a real voice still to try (M2) · **Owner:** danikadelacroix · **Depends on:** 112, 114, 116 · **Changes:** 112 (how a repair order is found), 116 (rule 13) · **Code:** `backend/intake.py`, `frontend/src/IntakePanel.tsx`, `frontend/src/useReadBack.ts`
 
 ## Why
 
@@ -25,7 +25,7 @@ what it understood.
 
 **Spoken read-back**
 
-6. When a note was spoken, the app says aloud what it understood, in the words on the confirm card: the repair order digit by digit, the job, the part and what happened, then "Is that right?". An unclear note is answered aloud with the reason.
+6. A spoken note is read as soon as the person stops speaking, with no second button. The app then says aloud what it understood, in the words on the confirm card: the repair order digit by digit, the job, the part and what happened, then "Is that right?". An unclear note is answered aloud with the reason.
 7. Reading aloud uses the browser's own speech; no audio leaves through the app. It happens only for notes that were spoken, never for typed ones, and a switch next to the Speak button turns it off (remembered on that browser). Where the browser cannot speak, nothing changes.
 8. The person still confirms with the button. Saying "yes" does not confirm.
 
@@ -43,6 +43,19 @@ what it understood.
 | A4 | Rule 9: the score file matches a fresh run; the outside group still has its 40 notes | `test_the_published_score_matches_the_rules_reader` |
 | M1 | Rules 6, 7: a spoken note is read back with the order digit by digit; a typed one is not; the switch turns it off and stays off | manual, browser (speech calls recorded) |
 | M2 | A real voice in Chrome: "ten thirteen, no gasket kit" reaches the confirm card | manual, by a person |
+
+## Where it stands
+
+A1 to A4 pass. The ten likely transcripts of "1013 no gasket kit" that scored 5 now score 10. On the test
+set the rules read 32 of 32 tuning notes and 30 of 30 held-out notes, both including the new spoken forms,
+which were written alongside the rules and so say little; the outside score did not move (32 of 40, the
+same misses by kind). M1 was checked in Chrome with a stand-in microphone and speaker: "ten thirteen no
+gasket kit" was read without a second button and answered "R O 1 0 1 3, Water pump replacement. Water
+pump gasket kit is missing or wrong. Is that right?"; a typed note was not read aloud; an unclear note
+was answered with its reason; the switch turned read-back off and stayed off after a reload. M2 is open:
+feeding synthesized speech into Chrome's microphone reached the note box once with the wrong words and
+then heard nothing, so only a person's voice can settle how well the browser's speech engine hears a
+workshop.
 
 ## Out of scope
 

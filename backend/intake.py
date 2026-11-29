@@ -27,15 +27,15 @@ ALIASES = {
     "CAB-FLT": ["cabin air filter", "cabin filter", "filter"],
     "AC-RFG": ["refrigerant", "freon", "r134a", "charge"],
     "BAT-H6": ["battery", "batt", "h6"],
-    "BRK-PAD-F": ["brake pads", "front pads", "pad set", "pads"],
-    "BRK-ROT-F": ["rotors", "rotor"],
-    "BRK-FLD": ["brake fluid", "dot 4", "dot4", "fluid"],
+    "BRK-PAD-F": ["brake pads", "break pads", "front pads", "pad set", "pads"],
+    "BRK-ROT-F": ["rotors", "rotor", "routers", "router"],
+    "BRK-FLD": ["brake fluid", "break fluid", "dot 4", "dot4", "fluid"],
     "SUS-ARM-L": ["lower control arm", "control arm", "lower arm", "arm"],
     "SUS-BSH": ["bushing kit", "bushings", "bushing", "bushes"],
     "TMG-KIT": ["timing belt kit", "t-belt kit", "belt kit", "timing kit", "kit"],
     "TMG-TNS": ["belt tensioner", "tensioner"],
     "WTR-PMP": ["water pump", "pump", "wp"],
-    "WTR-GSK": ["gasket kit", "gasket set", "gskt kit", "gasket", "gskt"],
+    "WTR-GSK": ["gasket kit", "gasket set", "gskt kit", "gas kit", "gasket", "gskt"],
     "CLT-5050": ["coolant", "antifreeze", "50/50"],
 }
 _SOMETHING_WRONG = re.compile(r"\b(no|none|not|missing|need|needs|out of|wrong|short|empty|dead|bent|broken|cracked|isn'?t|without|is for the|delayed|late)\b")
@@ -53,12 +53,75 @@ SOURCE_WORDS = {"north": ["sister store north", "north"], "east": ["sister store
 _CLAUSE_END = re.compile(r"[,;]|\.(?=\s|$)|\s-\s|:\s|\bbut\b")  # a dot inside "2.0" or "12.30" does not end a clause
 
 
+# Numbers as people say them (spec 120). A speech engine may write RO-1013 as "ten thirteen", "10 13" or "10:13".
+_UNITS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_SAID = {**_UNITS, **_TEENS}
+_OH = {"oh", "o"}  # "ten oh seven": a zero, but only inside a number
+_TIME_BEFORE = {"at", "by", "till", "til", "until", "around", "about", "before", "after"}
+_TIME_AFTER = {"am", "pm", "oclock"}
+_TOKEN = re.compile(r"\d{1,2}[:.]\d{2}(?!\d)|[a-z]+|\d+")
+_BAY_SAID = re.compile(r"\bbay\s+(" + "|".join(_SAID) + r")\b")
+
+
+def _spoken_orders(note, by_id):
+    """Open repair orders named the way people say numbers: number words, split digits, or a clock-like 10:13."""
+    tokens = [(m.group(), m.start(), m.end()) for m in _TOKEN.finditer(note.replace("'", ""))]
+    late = bool(_RUNNING_LATE.search(note))
+    found, i = [], 0
+    while i < len(tokens):
+        word, start, _ = tokens[i]
+        before = tokens[i - 1][0] if i else ""
+        if ":" in word or "." in word:  # clock-like: an order only if nothing marks it as a time
+            after = tokens[i + 1][0] if i + 1 < len(tokens) else ""
+            ro = "RO-" + re.sub(r"\D", "", word)
+            if ro in by_id and not late and before not in _TIME_BEFORE and after not in _TIME_AFTER:
+                found.append(ro)
+            i += 1
+            continue
+        if not (word.isdigit() or word in _SAID or word in _TENS):
+            i += 1
+            continue
+        pieces, thousands, j = [], None, i  # a run of number words and digits with only spaces between them
+        while j < len(tokens):
+            w, s, _ = tokens[j]
+            if j > i and note.replace("'", "")[tokens[j - 1][2]:s].strip(" -") != "":
+                break
+            if w.isdigit():
+                pieces.append(w)
+            elif w in _SAID:
+                pieces.append(str(_SAID[w]))
+            elif w in _TENS:
+                unit = tokens[j + 1][0] if j + 1 < len(tokens) else ""
+                if unit in _UNITS and _UNITS[unit]:
+                    pieces.append(str(_TENS[w] + _UNITS[unit]))
+                    j += 1
+                else:
+                    pieces.append(str(_TENS[w]))
+            elif w in _OH and pieces:
+                pieces.append("0")
+            elif w == "thousand" and len(pieces) == 1 and thousands is None:
+                thousands, pieces = int(pieces[0]), []
+            elif w == "and" and thousands is not None and not pieces:
+                pass
+            else:
+                break
+            j += 1
+        after = tokens[j][0] if j < len(tokens) else ""
+        said = str(thousands * 1000 + int("".join(pieces) or 0)) if thousands is not None else "".join(pieces)
+        if f"RO-{said}" in by_id and before not in _TIME_BEFORE and after not in _TIME_AFTER:
+            found.append(f"RO-{said}")
+        i = max(j, i + 1)
+    return found
+
+
 def _open_orders(conn):
     return [o for o in repo.day(conn)["orders"] if o["status"] != "done"]
 
 
 def _order_candidates(note, orders):
-    """Narrow the open jobs down by what the note says: a number, or vehicle, year, bay and technician.
+    """Narrow the open jobs down by what the note says: a number (typed or spoken), or vehicle, year, bay and technician.
     Returns (candidates, reason it is unclear or None)."""
     by_id = {o["id"]: o for o in orders}
     named = re.findall(r"\bro[\s#-]*(\d{3,5})\b", note)
@@ -68,6 +131,10 @@ def _order_candidates(note, orders):
     bare = [f"RO-{n}" for n in re.findall(r"(?<![\d:.])\b(\d{4})\b(?![:.]\d)", note) if f"RO-{n}" in by_id]
     if bare:
         return [by_id[bare[0]]], None
+    spoken = _spoken_orders(note, by_id)
+    if spoken:
+        return [by_id[spoken[0]]], None
+    note = _BAY_SAID.sub(lambda m: f"bay {_SAID[m.group(1)]}", note)  # "bay seven"
     words = set(re.findall(r"[a-z0-9]+", note.replace("-", "")))
     cands, used = list(orders), False
     models = {w for o in orders for w in re.findall(r"[a-z0-9]+", o["vehicle"].lower().replace("-", ""))[1:]}

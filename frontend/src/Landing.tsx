@@ -183,7 +183,7 @@ export function Landing() {
               <li><strong>2<em>→</em>1</strong><span>promises missed on the first stall: source and plan chosen together, against waiting for the OEM</span></li>
               <li><strong>375<em>→</em>210</strong><span>late minutes from re-planning alone, with the OEM part either way</span></li>
               <li><strong>&lt;1s</strong><span>to a plan that is proven best</span></li>
-              <li><strong>95</strong><span>automated checks behind the rules</span></li>
+              <li><strong>98</strong><span>automated checks behind the rules</span></li>
             </ul>
             <p className="lp-band-note">From the simulated demo day at 10:30. With the local vendor, re-planning changes nothing on this stall; it pays when the part comes from further away. The shop data is simulated; part demand history is real.</p>
           </div>

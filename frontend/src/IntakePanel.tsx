@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { IntakeInfo, NoteReading } from './types'
 import { clock, getIntakeInfo, readNote } from './api'
 import { useDictation } from './useDictation'
+import { useReadBack } from './useReadBack'
 
 /** What an action returns: true once the server accepted it, false if it was refused or failed (the note is then kept, spec 118 rule 2). */
 type Done = void | boolean | Promise<boolean | void>
@@ -29,6 +30,13 @@ interface Props {
 const YES: Record<NoteReading['kind'], string> = {
   missing_part: 'Yes, show the options', late_part: 'Yes, check the plan', confirmed: 'Yes, record it',
   received: 'Yes, record it', cannot_supply: 'Yes, see other sources', unclear: '',
+}
+
+/** The reading as a sentence to say aloud, with the repair order digit by digit (spec 120 rule 6). */
+function aloud(r: NoteReading): string {
+  if (r.kind === 'unclear') return `I could not read that. ${r.why_unclear ?? ''} Nothing was opened.`
+  const order = `R O ${r.ro_id!.replace('RO-', '').split('').join(' ')}`
+  return `${order}, ${r.description}. ${understood(r)}. Is that right?`
 }
 
 /** One line on what the note was understood to say. */
@@ -63,15 +71,21 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
     return () => { alive = false }
   }, [])
 
-  const read = () => {
+  const voice = useReadBack()
+  /** Read a note. One that was spoken is answered aloud as well (spec 120 rule 6). */
+  const read = (note: string, wasSpoken: boolean) => {
     setWorking(true); setProblem(null); setReading(null)
-    readNote(text.trim())
-      .then(setReading)
+    readNote(note.trim())
+      .then((r) => { setReading(r); if (wasSpoken) voice.say(aloud(r)) })
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : 'Could not read the note'))
       .finally(() => setWorking(false))
   }
-  const clear = () => { setReading(null); setText('') }
-  const mic = useDictation((heard) => { setText(heard.slice(0, 600)); setReading(null) })
+  const clear = () => { setReading(null); setText(''); voice.stop() }
+  // A spoken note is read as soon as the person stops speaking: no second button for busy hands.
+  const mic = useDictation(
+    (heard) => { setText(heard.slice(0, 600)); setReading(null) },
+    (heard) => read(heard.slice(0, 600), true),
+  )
   const mine = !reading || reading.kind === 'unclear' || !accept || accept.includes(reading.kind)
   const outside = info?.eval?.[info.reader]?.outside
 
@@ -95,13 +109,18 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 <MicIcon /> {mic.listening ? 'Stop' : 'Speak'}
               </button>
             )}
-            <button type="button" className="primary" disabled={busy || working || text.trim().length === 0} onClick={read}>
+            <button type="button" className="primary" disabled={busy || working || text.trim().length === 0} onClick={() => read(text, false)}>
               {working ? 'Reading…' : 'Read the note'}
             </button>
           </div>
         </div>
       </div>
-      {mic.supported && <p className="muted small mic-note">{mic.problem ?? 'Speak uses this browser’s own speech service to turn your words into text. You still confirm what was understood.'}</p>}
+      {mic.supported && (
+        <p className="muted small mic-note">
+          {mic.problem ?? 'Speak uses this browser’s own speech service. When you stop talking the note is read; you still confirm with the button.'}
+          {voice.supported && <label className="readback"><input type="checkbox" checked={voice.on} onChange={voice.toggle} /> Read it back aloud</label>}
+        </p>
+      )}
       {problem && <p className="error" role="alert">{problem}</p>}
       {reading && (
         <div className={`reading ${reading.kind === 'unclear' ? 'unclear' : ''}`} role="status">
@@ -122,7 +141,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
               {!mine && <p className="fallback">{notYours}</p>}
               {mine && paused && <p className="fallback">{paused}</p>}
               <div className="actions">
-                <button type="button" className="ghost" disabled={busy} onClick={() => setReading(null)}>{mine ? 'No, that is wrong' : 'Close'}</button>
+                <button type="button" className="ghost" disabled={busy} onClick={() => { setReading(null); voice.stop() }}>{mine ? 'No, that is wrong' : 'Close'}</button>
                 {mine && !paused && <button type="button" className="primary" disabled={busy} onClick={async () => {
                   const ro = reading.ro_id!, part = reading.part_id!
                   const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!)

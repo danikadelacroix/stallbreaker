@@ -73,3 +73,8 @@
   .tech-guide { order: 9; }
   .role-main.tech .who { margin-bottom: 8px; }
 }
+
+/* read-back switch (spec 120) */
+.mic-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.readback { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--ink); cursor: pointer; }
+.readback input { accent-color: var(--accent); }

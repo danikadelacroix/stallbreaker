@@ -28,7 +28,8 @@ It shows one day at a dealership (40 repair orders, 10 technicians, 10 bays, two
 stores, a vendor and an OEM depot) on a schedule board.
 
 - **A view for each person.** The technician sees their own jobs and reports a missing part by
-  voice or text, without seeing plans or costs. The service manager sees what needs a decision
+  voice or text, without seeing plans or costs. A spoken note ("ten thirteen, no gasket kit")
+  is read when they stop talking and read back aloud, and they confirm with one button. The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said and orders ahead within the spending limit. What one does shows up for the others within
   seconds. These are demo roles: there is no sign-in.
@@ -149,18 +150,18 @@ Customer messages still use a fixed template and are labelled as such.
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 95 checks: 15 on the engine, 39 on the API, 13 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles |
+| `tests/` | 98 checks: 15 on the engine, 39 on the API, 16 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 95 checks
+.venv/bin/python -m pytest -q                      # 98 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
 .venv/bin/python experiments/roll_out.py 200       # when rolling a stalled car out of its bay pays
-.venv/bin/python experiments/intake_eval.py        # how well notes are read, on 88 test notes
+.venv/bin/python experiments/intake_eval.py        # how well notes are read, on 102 test notes
 .venv/bin/python experiments/monash_baseline.py    # forecasting baseline on real data
 ```
 
@@ -218,19 +219,20 @@ part is safe, which is why the app uses a shortage-risk frequency instead.
 
 ### Reading notes
 
-88 test notes, read on the demo day at 11:00. A reading counts only if the repair order, the
+102 test notes, read on the demo day at 11:00. A reading counts only if the repair order, the
 part and any new arrival time all match, or if a note that cannot be read comes out as unclear.
 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
-| Plain rules | 25 of 25 | 23 of 23 | **32 of 40** |
+| Plain rules | 32 of 32 | 30 of 30 | **32 of 40** |
 
 The first two columns flatter the rules: the same people wrote those notes and the rules. The
 last column is the one to quote. Those 40 notes were written by someone who saw only the day's
 jobs and parts, and nothing is tuned on them. Of the 8 misses, 4 came out as "unclear" (a person
 picks the job by hand) and 4 were wrong readings a person has to catch on the confirm card. A
 model reader is scored on the same notes and has to beat 32 of 40 to be worth switching on.
-Fourteen of our notes are replies from a source; the outside notes were written before replies
+Fourteen of our notes are replies from a source and fourteen are notes as a speech engine writes
+them ("ten thirteen", "10:13", "break pads"); the outside notes were written before either
 could be read and were left as they were.
 
 ### When rolling the car out pays

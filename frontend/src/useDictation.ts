@@ -13,11 +13,13 @@ const Recognizer = (): RecognitionClass | undefined => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }
 
-/** Push to talk: the browser turns speech into text and hands it over as it goes (spec 116 rules 13, 14). */
-export function useDictation(onText: (text: string) => void) {
+/** Push to talk: the browser turns speech into text and hands it over as it goes (spec 116 rules 13, 14).
+ * `onDone` is called with the whole note once the person stops speaking, if anything was heard. */
+export function useDictation(onText: (text: string) => void, onDone?: (heard: string) => void) {
   const [listening, setListening] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const active = useRef<Recognition | null>(null)
+  const heard = useRef('')
   const supported = typeof window !== 'undefined' && !!Recognizer()
 
   const stop = () => active.current?.stop()
@@ -26,11 +28,11 @@ export function useDictation(onText: (text: string) => void) {
     if (!Rec) return
     const rec = new Rec()
     rec.lang = 'en-IN'; rec.interimResults = true; rec.continuous = false
-    rec.onresult = (e) => onText(Array.from(e.results).map((r) => r[0].transcript).join(' ').trim())
+    rec.onresult = (e) => { heard.current = Array.from(e.results).map((r) => r[0].transcript).join(' ').trim(); onText(heard.current) }
     rec.onerror = (e) => setProblem(e.error === 'not-allowed' ? 'The microphone is blocked for this site. Allow it in the browser, or type instead.'
       : e.error === 'no-speech' ? 'Nothing was heard. Try again, or type instead.' : 'Could not listen. Type instead.')
-    rec.onend = () => { setListening(false); active.current = null }
-    active.current = rec; setProblem(null); setListening(true)
+    rec.onend = () => { setListening(false); active.current = null; if (heard.current) onDone?.(heard.current) }
+    active.current = rec; heard.current = ''; setProblem(null); setListening(true)
     try { rec.start() } catch { setListening(false); setProblem('Could not listen. Type instead.') }
   }
   return { supported, listening, problem, toggle: () => (listening ? stop() : start()) }
