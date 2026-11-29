@@ -86,3 +86,17 @@
 {"id": 86, "split": "held_out", "text": "local vendor confirmed tensioner for 1017", "kind": "unclear", "ro_id": null, "part_id": null, "arrives_min": null}
 {"id": 87, "split": "held_out", "text": "pads for ro 1040 came in from east", "kind": "received", "ro_id": "RO-1040", "part_id": "BRK-PAD-F", "arrives_min": null}
 {"id": 88, "split": "held_out", "text": "north confirmed 1017 tensioner but now 12:00", "kind": "late_part", "ro_id": "RO-1017", "part_id": "TMG-TNS", "arrives_min": 240}
+{"id": 89, "split": "dev", "text": "ten thirteen no gasket kit", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 90, "split": "dev", "text": "10:13 no gasket kit", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 91, "split": "dev", "text": "one zero one three no gasket kit", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 92, "split": "dev", "text": "ten oh seven tensioner not in the cage", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 93, "split": "dev", "text": "the explorer in bay seven has no gasket kit", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 94, "split": "dev", "text": "ten twenty three break pads are the wrong ones", "kind": "missing_part", "ro_id": "RO-1023", "part_id": "BRK-PAD-F", "arrives_min": null}
+{"id": 95, "split": "dev", "text": "customer is coming at ten thirty for the car", "kind": "unclear", "ro_id": null, "part_id": null, "arrives_min": null}
+{"id": 96, "split": "held_out", "text": "10 13 gasket kit missing", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 97, "split": "held_out", "text": "ten seventeen timing belt kit box is empty", "kind": "missing_part", "ro_id": "RO-1017", "part_id": "TMG-KIT", "arrives_min": null}
+{"id": 98, "split": "held_out", "text": "r o ten twenty one no tensioner", "kind": "missing_part", "ro_id": "RO-1021", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 99, "split": "held_out", "text": "ten thirty five routers are scored need new ones", "kind": "missing_part", "ro_id": "RO-1035", "part_id": "BRK-ROT-F", "arrives_min": null}
+{"id": 100, "split": "held_out", "text": "one thousand thirteen coolant jug is empty", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "CLT-5050", "arrives_min": null}
+{"id": 101, "split": "held_out", "text": "1013 no gas kit in the bin", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 102, "split": "held_out", "text": "ten ninety nine needs a water pump", "kind": "unclear", "ro_id": null, "part_id": null, "arrives_min": null}

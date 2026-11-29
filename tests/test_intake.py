@@ -202,3 +202,35 @@ def test_a_model_reply_reading_is_checked(monkeypatch):
     got = read(note)
     assert got["read_by"] == "rules" and "on its way" in got["fell_back_because"]
     assert (got["kind"], got["ro_id"]) == ("confirmed", "RO-1017")
+
+
+# Spec 120: notes that were spoken.
+
+def test_a_spoken_job_number_is_read():
+    at_eleven()
+    for note in ("ten thirteen no gasket kit", "one zero one three no gasket kit", "10 13 gasket kit missing",
+                 "one thousand thirteen, the gasket kit is missing", "ten oh seven tensioner not in the cage",
+                 "the explorer in bay seven has no gasket kit"):
+        got = read(note)
+        expected = ("RO-1007", "TMG-TNS") if "tensioner" in note else ("RO-1013", "WTR-GSK")
+        assert (got["kind"], got["ro_id"], got["part_id"]) == ("missing_part", *expected), note
+        assert got["quote"].lower() in note, "the quote is still the note's own words"
+    assert read("ten ninety nine needs a water pump")["kind"] == "unclear", "only a number that is an open repair order counts"
+
+
+def test_a_time_is_not_taken_for_a_job_number():
+    at_eleven(order_ahead=True)
+    assert read("10:13 no gasket kit")["ro_id"] == "RO-1013", "nothing else names an order, and nothing marks it as a time"
+    late = read("north says tensioner for 1017 wont be here till 12:30")
+    assert (late["kind"], late["ro_id"], late["arrives_min"]) == ("late_part", "RO-1017", 270)
+    for note in ("customer is coming at ten thirty for the car", "the pads wont be here till 10:35", "need the rotors by 10:30"):
+        assert read(note)["ro_id"] not in ("RO-1030", "RO-1035"), note
+
+
+def test_common_mishearings_of_parts_are_read():
+    at_eleven()
+    for note, ro, part in (("1013 no gas kit in the bin", "RO-1013", "WTR-GSK"), ("ten twenty three break pads are the wrong ones", "RO-1023", "BRK-PAD-F"),
+                           ("1035 routers are scored need new ones", "RO-1035", "BRK-ROT-F"), ("1035 break fluid is low need a bottle", "RO-1035", "BRK-FLD")):
+        got = read(note)
+        assert (got["kind"], got["ro_id"], got["part_id"]) == ("missing_part", ro, part), note
+    assert read("1013 routers are scored")["kind"] == "unclear", "only for a job that needs that part"
