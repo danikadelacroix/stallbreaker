@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
-import type { Day, Order, PartNeed, Proposal } from '../types'
-import { answerRequest, clock, getDay, getProposal, reportStall } from '../api'
+import type { Day, Order, PartNeed } from '../types'
+import { answerRequest, clock, getDay, reportShortage } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { StartHere } from '../StartHere'
 import { usePoll } from '../usePoll'
@@ -12,8 +12,8 @@ const STATUS: Record<Order['status'], string> = { done: 'Done', in_progress: 'In
 const ME = 'sb-technician'
 
 /** Where one part stands, in a technician's words. No sources compared, no costs (spec 116 rule 5). */
-function partLine(p: PartNeed, waiting: boolean): { text: string; tone: 'ok' | 'warn' | 'plain' } {
-  if (waiting) return { text: 'Reported missing. The service manager is deciding.', tone: 'warn' }
+function partLine(p: PartNeed): { text: string; tone: 'ok' | 'warn' | 'plain' } {
+  if (p.reported_missing) return { text: 'Reported missing. Waiting for a decision.', tone: 'warn' }
   if (p.request?.state === 'received') return { text: `Here, from ${p.request.source_name}`, tone: 'ok' }
   if (p.request) return { text: `Arriving ${clock(p.request.arrives_min)} from ${p.request.source_name}`, tone: 'warn' }
   if (p.shortfall) return { text: 'Not on the shelf', tone: 'warn' }
@@ -23,17 +23,12 @@ function partLine(p: PartNeed, waiting: boolean): { text: string; tone: 'ok' | '
 /** The technician's day: their own jobs, and a way to say what is missing (spec 116 rules 4 to 8). */
 export function TechnicianView() {
   const [day, setDay] = useState<Day | null>(null)
-  const [pending, setPending] = useState<Proposal | null>(null)
   const [me, setMe] = useState(() => { try { return localStorage.getItem(ME) ?? 'Pooja' } catch { return 'Pooja' } })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const load = async () => {
-    const d = await getDay()
-    setDay(d)
-    setPending(d.open_proposal_id ? await getProposal(d.open_proposal_id) : null)
-  }
+  const load = async () => setDay(await getDay())
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
@@ -46,11 +41,12 @@ export function TechnicianView() {
   if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
   if (!day) return <main className="center"><p>Loading the day…</p></main>
 
-  const paused = pending ? `The service manager is still deciding ${pending.ro_id}. You can report the next one after that.` : null
   const report = (roId: string, partId: string) => run(async () => {
-    const p = await reportStall(roId, partId)
-    setPending(p); setDay(await getDay())
-    setNotice(`Sent to the service manager: ${p.part_name} for ${roId}. You will see the new time here once a plan is approved.`)
+    await reportShortage(roId, partId)
+    const part = day.orders.find((o) => o.id === roId)?.parts.find((p) => p.part_id === partId)
+    setNotice(`Saved for the service manager: ${part?.name ?? partId} for ${roId}.`)
+    // The report is already saved. Poll again if the immediate refresh fails.
+    await load().catch(() => undefined)
   })
   const here = (roId: string, partId: string) => run(async () => {
     setDay(await answerRequest(roId, partId, 'received'))
@@ -59,12 +55,12 @@ export function TechnicianView() {
   const pick = (name: string) => { setMe(name); try { localStorage.setItem(ME, name) } catch { /* this visit only */ } }
 
   const mine = day.orders.filter((o) => o.technician === me).sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0))
-  const open = mine.filter((o) => o.status !== 'done')
-  const done = mine.filter((o) => o.status === 'done')
+  const open = mine.filter((o) => o.status !== 'done' || o.parts.some((p) => p.reported_missing))
+  const done = mine.filter((o) => o.status === 'done' && !o.parts.some((p) => p.reported_missing))
 
   /** One job and its parts, with what the technician can do about each part. */
   const jobCard = (o: Order) => {
-    const waiting = pending?.ro_id === o.id
+    const waiting = o.parts.some((p) => p.reported_missing)
     return (
       <li key={o.id} className={`job ${o.status}`}>
         <div className="job-head">
@@ -80,11 +76,11 @@ export function TechnicianView() {
         {o.parts.length > 0 && (
           <ul className="job-parts">
             {o.parts.map((p) => {
-              const line = partLine(p, waiting && pending?.part_id === p.part_id)
+              const line = partLine(p)
               return (
                 <li key={p.part_id}>
                   <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
-                  {!p.request && !waiting && <button type="button" className="link" disabled={busy || !!pending} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
+                  {o.status !== 'done' && p.request?.state !== 'received' && !p.reported_missing && <button type="button" className="link" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
                   {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id)}>It is here</button>}
                 </li>
               )
@@ -127,7 +123,7 @@ export function TechnicianView() {
         <div className="tech-note">
           <IntakePanel busy={busy} label="What is wrong? Say it or type it." placeholder="For example: 1013 no gasket kit in the bin"
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
-            yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} paused={paused}
+            yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }}
             onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part) => here(ro, part)}
             onLate={() => undefined} onCannotSupply={() => undefined} />
         </div>
@@ -138,7 +134,6 @@ export function TechnicianView() {
             <ul className="jobs">{open.slice(1).map(jobCard)}</ul>
           </div>
         )}
-        {paused && <p className="muted small">{paused}</p>}
         {done.length > 0 && <p className="muted done-line">Done today: {done.map((o) => `${o.id} ${o.description}`).join(' · ')}</p>}
       </main>
     </>

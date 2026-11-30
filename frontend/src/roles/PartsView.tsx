@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportStall, wayBackText } from '../api'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportShortage, wayBackText } from '../api'
 import { ChasePanel } from '../ChasePanel'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
@@ -53,10 +53,18 @@ export function PartsView() {
   })
   const otherSources = (roId: string, partId: string, cannotSupply: boolean) => run(async () => { await toManager(await replanLate(roId, partId, { cannot_supply: cannotSupply })) })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
+  const report = (roId: string, partId: string) => run(async () => {
+    await reportShortage(roId, partId)
+    setNotice(`Shortage saved for the service manager for ${roId}.`)
+    await load().catch(() => undefined)
+  })
 
   const paused = pending ? `The service manager is still deciding ${pending.ro_id}. News that needs a new plan can be sent after that.` : null
-  const rows = day.orders.filter((o) => o.status !== 'done').flatMap((o) => o.parts.filter((p) => p.request).map((p) => ({ o, p, r: p.request! })))
-    .sort((a, b) => Number(!!b.r.chase) - Number(!!a.r.chase) || Number(a.r.state === 'received') - Number(b.r.state === 'received') || a.r.arrives_min - b.r.arrives_min)
+  const rows = day.orders.flatMap((o) => o.parts.filter((p) => p.reported_missing || (o.status !== 'done' && p.request))
+    .map((p) => ({ o, p, r: p.request })))
+    .sort((a, b) => Number(!!b.r?.chase) - Number(!!a.r?.chase) || Number(b.p.reported_missing) - Number(a.p.reported_missing)
+      || Number(a.r?.state === 'received') - Number(b.r?.state === 'received')
+      || (a.r?.arrives_min ?? Infinity) - (b.r?.arrives_min ?? Infinity))
   const selected = day.orders.find((o) => o.id === selectedId) ?? null
 
   return (
@@ -84,22 +92,26 @@ export function PartsView() {
           onCannotSupply={(ro, part) => otherSources(ro, part, true)} onMissing={() => undefined} />
 
         <div className="layout">
-          <section className="orders-card" aria-label="Ordered parts">
-            <h2 className="role-h">Ordered parts</h2>
-            {rows.length === 0 ? <p className="muted">Nothing is on order. Parts ordered from the parts check or by an approved plan appear here.</p> : (
+          <section className="orders-card" aria-label="Shortages and ordered parts">
+            <h2 className="role-h">Shortages and ordered parts</h2>
+            {rows.length === 0 ? <p className="muted">No shortages reported or parts on order.</p> : (
               <div className="table-scroll">
                 <table className="orders-table">
                   <thead><tr><th scope="col">Job</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
                   <tbody>
                     {rows.map(({ o, p, r }) => (
-                      <tr key={`${o.id}-${p.part_id}`} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
+                      <tr key={`${o.id}-${p.part_id}`} className={[r?.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
                         <th scope="row">{o.id}<small>{o.description}</small></th>
                         <td>{p.name}</td>
-                        <td>{r.source_name}</td>
-                        <td className="mono">{clock(r.arrives_min)}</td>
-                        <td><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</td>
-                        <td className="mono">{clock(r.needed_by_min)}</td>
-                        <td><small>{r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
+                        <td>{r?.source_name ?? '—'}</td>
+                        <td className="mono">{r ? clock(r.arrives_min) : '—'}</td>
+                        <td>
+                          {p.reported_missing && <small className="chase-text">Reported missing</small>}
+                          <span className={`badge ${r && r.state !== 'requested' ? 'ok' : 'warn'}`}>{r ? STATE[r.state] : 'Not ordered'}</span>
+                          {r?.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}
+                        </td>
+                        <td className="mono">{r ? clock(r.needed_by_min) : '—'}</td>
+                        <td><small>{!r ? 'Waiting for a decision.' : r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
                         <td><button type="button" className="link" onClick={() => setSelectedId(o.id)}>Open</button></td>
                       </tr>
                     ))}
@@ -108,8 +120,8 @@ export function PartsView() {
               </div>
             )}
           </section>
-          <OrderPanel order={selected} busy={busy} canReport={!pending} now={day.now_min}
-            onReport={(ro, part) => void run(async () => { await toManager(await reportStall(ro, part)) })}
+          <OrderPanel order={selected} busy={busy} canReport now={day.now_min}
+            onReport={(ro, part) => void report(ro, part)}
             onAnswer={(ro, part, what) => void answer(ro, part, what)}
             onOtherSources={(ro, part, cannot) => void otherSources(ro, part, cannot)}
             onLateConfirm={(ro, part, t) => void run(async () => { setDay(await confirmLate(ro, part, t)); setNotice(`New time recorded for ${ro}. The plan did not change.`) })}

@@ -61,8 +61,33 @@ def test_reports_survive_draft_recalculation_and_dismissal(monkeypatch):
     assert again.status_code == 200
     assert client.get(f"/api/proposals/{first.json()['id']}").json()["status"] == "replaced"
     assert post(f"/api/proposals/{again.json()['id']}/dismiss").status_code == 200
+    day = client.get("/api/day").json()
+    assert day["open_proposal_id"] is None
+    assert {(o["id"], p["part_id"]) for o in day["orders"] for p in o["parts"] if p["reported_missing"]} == {
+        tuple(GASKET.values()), tuple(other.values()),
+    }
     rows = app_module.conn().execute("SELECT ro_id, part_id FROM reported_shortages")
     assert {tuple(row) for row in rows} == {tuple(GASKET.values()), tuple(other.values())}
+
+
+def test_an_open_shortage_is_visible_alongside_an_unreceived_request():
+    post("/api/reset")
+    post("/api/precheck/order")
+    tensioner = {"ro_id": "RO-1017", "part_id": "TMG-TNS"}
+    assert post("/api/shortages", tensioner).status_code == 200
+
+    def part():
+        return next(p for p in order(tensioner["ro_id"])["parts"] if p["part_id"] == tensioner["part_id"])
+
+    assert part()["reported_missing"] and part()["request"]["state"] == "requested"
+    assert post("/api/requests/answer", {**tensioner, "answer": "confirmed"}).status_code == 200
+    assert part()["reported_missing"] and part()["request"]["state"] == "confirmed"
+    draft = post("/api/stalls", tensioner)
+    assert draft.status_code == 200, draft.text
+    assert post(f"/api/proposals/{draft.json()['id']}/dismiss").status_code == 200
+    assert part()["reported_missing"]
+    assert post("/api/requests/answer", {**tensioner, "answer": "received"}).status_code == 200
+    assert not part()["reported_missing"] and part()["request"]["state"] == "received"
 
 
 def test_an_unreceived_part_keeps_the_job_waiting():

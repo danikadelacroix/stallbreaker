@@ -17,6 +17,8 @@ export interface WayBack {
 export interface PartNeed {
   part_id: string; name: string; qty: number; on_hand_home: number; sourced_from: string | null; arrives_min: number | null
   request: PartRequest | null
+  /** An open observation from a shortage report, including while a supplier request is unreceived. */
+  reported_missing: boolean
   /** Why this job will not get the part from the shelf, if it will not. */
   shortfall: 'out_of_stock' | 'claimed_by_earlier_jobs' | 'reported_missing' | null
 }

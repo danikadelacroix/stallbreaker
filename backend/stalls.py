@@ -262,7 +262,7 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     ordered = conn.execute("SELECT state FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()
     if ordered and ordered["state"] == "received":
         raise StallError(409, f"{part['name']} has already been received for {ro_id}.")
-    if ordered and (waiting or not in_progress):  # once the job is under way without the part, it is a missing part like any other
+    if ordered and (waiting or not in_progress) and (ro_id, part_id) not in repo.reported_shortages(conn):
         raise StallError(409, f"{part['name']} is already on its way for {ro_id}.")
 
     cands = sourcing.candidates(conn, part_id, need["qty"])

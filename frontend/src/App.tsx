@@ -122,9 +122,18 @@ export default function App() {
   const toDecision = () => requestAnimationFrame(() => document.getElementById('decision')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   const openJob = (roId: string) => { setSelectedId(roId); setPanelOpen(true) }
 
-  const openStall = (roId: string, partId: string, force: string | null = null, bay: 'hold' | 'roll_out' | null = null) => run(async () => {
+  const draftStall = async (roId: string, partId: string, force: string | null = null, bay: 'hold' | 'roll_out' | null = null) => {
     const p = await reportStall(roId, partId, force, bay)
     setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision()
+  }
+  const openStall = (roId: string, partId: string, force: string | null = null, bay: 'hold' | 'roll_out' | null = null) =>
+    run(() => draftStall(roId, partId, force, bay))
+  const openReportedShortage = (roId: string, partId: string) => run(async () => {
+    if (proposal) {
+      setDay(await dismissProposal(proposal.id))
+      setProposal(null)
+    }
+    await draftStall(roId, partId)
   })
   /** The log and the parts check both change whenever the plan or the stock does. */
   const refreshSide = async () => { const [l, c] = await Promise.all([getLog(), getPrecheck()]); setLog(l); setCheck(c) }
@@ -208,7 +217,8 @@ export default function App() {
         </p>
         <div className="mgr-grid">
           <Inbox day={day} check={check} proposal={proposal} busy={busy} decided={decided}
-            onDecision={toDecision} onShortfall={(ro, part) => void openStall(ro, part)} onChase={openJob} onOrder={() => void orderAhead()}>
+            onDecision={toDecision} onShortfall={(ro, part) => void openStall(ro, part)}
+            onReportedShortage={(ro, part) => void openReportedShortage(ro, part)} onChase={openJob} onOrder={() => void orderAhead()}>
             <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
               onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
               onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />

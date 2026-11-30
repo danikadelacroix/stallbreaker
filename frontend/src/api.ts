@@ -43,6 +43,8 @@ export const getDay = () => call<Day>('/api/day')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))
 export const resetDay = () => call<{ day: Day }>('/api/reset', post()).then((r) => r.day)
 export const getLog = () => call<LogEntry[]>('/api/log')
+export const reportShortage = (ro_id: string, part_id: string) =>
+  call<{ ro_id: string; part_id: string }>('/api/shortages', post({ ro_id, part_id }))
 export const reportStall = (ro_id: string, part_id: string, force_source: string | null = null, force_bay: 'hold' | 'roll_out' | null = null) =>
   call<Proposal>('/api/stalls', post({ ro_id, part_id, force_source, force_bay }))
 export const getProposal = (id: number) => call<Proposal>(`/api/proposals/${id}`)

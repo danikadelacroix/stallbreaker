@@ -131,7 +131,11 @@ def test_two_tabs_can_report_using_the_same_day_revision(store):
     assert version(second) == version(duplicate) == base + 2
     assert store.puts == 2
     days.forget_local()
-    assert client.get("/api/day", headers=visitor(day, base + 2)).json()["open_proposal_id"] is None
+    visible = client.get("/api/day", headers=visitor(day, base + 2)).json()
+    assert visible["open_proposal_id"] is None
+    assert {(o["id"], p["part_id"]) for o in visible["orders"] for p in o["parts"] if p["reported_missing"]} == {
+        tuple(STALL.values()), tuple(OTHER_SHORTAGE.values()),
+    }
     assert reported_shortages(day) == {tuple(STALL.values()), tuple(OTHER_SHORTAGE.values())}
 
 

@@ -51,6 +51,10 @@ def status_of(start, end, now):
     return "scheduled"
 
 
+def reported_shortages(conn):
+    return {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
+
+
 def peg(conn, now, planned=None, covered=None):
     """Hand out the home store's stock to the jobs that were open when it was counted, in the
     order they start. Jobs that have finished since still used their parts, so they count against
@@ -64,7 +68,7 @@ def peg(conn, now, planned=None, covered=None):
     ordered = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM sourced")}
     if covered:
         ordered.add(covered)
-    reported = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT * FROM reported_shortages")}
+    reported = reported_shortages(conn)
     short = {}
     rows = conn.execute("""SELECT p.ro_id, p.part_id, p.qty FROM ro_parts p JOIN assignments a ON a.ro_id = p.ro_id
                            WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),))
@@ -98,14 +102,17 @@ def day(conn):
     stalled = {s["ro_id"] for s in segments}  # taken apart, then stopped for a part (waiting in the bay, or rolled out)
     unreceived = {ro for (ro, _), r in sourced.items() if r["state"] != "received"}  # ordered, and nobody has said it is here
     shortfalls = peg(conn, now)
+    reported = reported_shortages(conn)
     needs = {}
     for r in conn.execute("SELECT * FROM ro_parts ORDER BY part_id"):
-        src = sourced.get((r["ro_id"], r["part_id"]))
+        key = (r["ro_id"], r["part_id"])
+        src = sourced.get(key)
         needs.setdefault(r["ro_id"], []).append({
             "part_id": r["part_id"], "name": part_name[r["part_id"]], "qty": r["qty"],
             "on_hand_home": stock.get((home["id"], r["part_id"]), 0),
             "sourced_from": src["source_name"] if src else None, "arrives_min": src["arrives_min"] if src else None,
-            "shortfall": shortfalls.get((r["ro_id"], r["part_id"]))})
+            "reported_missing": key in reported and (src is None or src["state"] != "received"),
+            "shortfall": shortfalls.get(key)})
     assign = {r["ro_id"]: r for r in conn.execute("SELECT * FROM assignments")}
     orders = []
     for r in conn.execute("SELECT * FROM repair_orders ORDER BY id"):
@@ -121,7 +128,7 @@ def day(conn):
             "status": ("waiting_for_part" if (r["id"] in stalled and now < a["start_min"]) or (r["id"] in unreceived and now >= a["start_min"])
                        else status_of(a["start_min"], a["end_min"], now)) if a else "unplanned",
             "late": bool(a and a["end_min"] > r["promise_min"]),
-            "short_of_parts": any(p["shortfall"] for p in needs.get(r["id"], [])),
+            "short_of_parts": any(p["shortfall"] or p["reported_missing"] for p in needs.get(r["id"], [])),
         })
     requests = claims.of_day(conn, now, orders)
     for o in orders:
