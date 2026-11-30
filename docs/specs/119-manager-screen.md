@@ -13,8 +13,8 @@ Nothing about what the engine does changes here; this is about what the manager 
 
 **What needs you**
 
-1. One list, "Needs you", holds everything waiting on the manager, most urgent first: the stall waiting for a decision; jobs the parts check found short that need a plan; ordered parts to chase; and parts that can simply be ordered ahead. Each item says the job, the part and why it is there in a few words.
-2. Picking an item leads to its action: the open stall shows its decision; a shortfall asks the engine for plans; a part to chase opens that job; ordering ahead is one button. While a stall waits for a decision, other shortfalls are listed but cannot be opened, and the list says why (118 rule 1).
+1. One list, "Needs you", holds the current draft, every saved shortage, other jobs the parts check found short that need a plan, orders to chase, and parts that can be ordered ahead. The manager can open a draft from any saved shortage. Switching to another shortage closes the current draft and keeps both reports.
+2. Picking an item leads to its action. A saved shortage asks for plans, a part to chase opens that job, and ordering ahead is one button. Shortfalls found only by the parts check can be opened once the current draft closes.
 3. When nothing needs the manager, the list says so in one line.
 4. The day's counts are one line, with promises missed as the one number that stands out.
 
@@ -38,7 +38,7 @@ Nothing about what the engine does changes here; this is about what the manager 
 | # | Check | How |
 |---|---|---|
 | M1 | Rules 1 to 3: on a fresh day the list shows the shortfalls and the order-ahead item; after a technician's report the stall is first; with everything decided it says nothing needs you | manual, browser |
-| M2 | Rule 2: with a stall open, another shortfall cannot be opened and the reason is shown | manual |
+| M2 | Rules 1 and 2: switch drafts between two reported shortages and close the draft. Both reports stay in the queue. A shortfall found only by the parts check waits until the draft closes | manual, browser |
 | M3 | Rules 5 to 8: RO-1013's decision shows Local vendor first with 1 against 2 promises and 30 against 375 late minutes; the comparison opens; "Use this one" on another source still re-plans; approve works | manual |
 | M4 | Rules 9, 10: picking a job on the board opens its details at the side; closing returns the board | manual |
 | M5 | Rule 13 and both themes: no sideways page scroll at 375 px | manual |
