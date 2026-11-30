@@ -216,6 +216,33 @@ def _store(conn, now, payload):
     return get(conn, cur.lastrowid)
 
 
+def record_shortage(conn, ro_id, part_id):
+    """Save an observed shortage independently of any draft. Return whether it was new."""
+    pair = (ro_id, part_id)
+    if conn.execute("SELECT 1 FROM reported_shortages WHERE ro_id = ? AND part_id = ?", pair).fetchone():
+        return False
+    if not conn.execute("SELECT 1 FROM repair_orders WHERE id = ?", (ro_id,)).fetchone():
+        raise StallError(404, f"There is no repair order {ro_id}.")
+    need = conn.execute("""
+        SELECT a.end_min, s.state FROM ro_parts p
+        JOIN assignments a ON a.ro_id = p.ro_id
+        LEFT JOIN sourced s ON s.ro_id = p.ro_id AND s.part_id = p.part_id
+        WHERE p.ro_id = ? AND p.part_id = ?
+    """, pair).fetchone()
+    if need is None:
+        raise StallError(409, f"{ro_id} has no scheduled work using {part_id}.")
+    if need["end_min"] <= db.get_meta(conn, "now_min", 0):
+        raise StallError(409, f"{ro_id} is already finished.")
+    if need["state"] == "received":
+        raise StallError(409, f"{part_id} has already been received for {ro_id}.")
+    with conn:
+        inserted = conn.execute("""
+            INSERT INTO reported_shortages (ro_id, part_id) VALUES (?, ?)
+            ON CONFLICT (ro_id, part_id) DO NOTHING
+        """, pair)
+    return inserted.rowcount == 1
+
+
 def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     """A part is missing. Work out the sources and plan options, store them, and return them."""
     now = db.get_meta(conn, "now_min", 0)

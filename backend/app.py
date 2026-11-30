@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
+SHORTAGE_PATH = "/api/shortages"
+SHORTAGE_SAVE_ATTEMPTS = 3
+DAY_CONFLICT = "The demo day changed. Refresh and review your action before retrying."
+DAY_UNAVAILABLE = "The demo day could not be saved or loaded. Refresh and try again."
 
 
 def one_at_a_time(handler):
@@ -73,6 +77,10 @@ async def demo_day(request: Request, call_next):
 async def _serve_day(request, call_next, day, known):
     if os.environ.get("VERCEL") == "1" and days.store is None:
         return JSONResponse({"detail": "Hosted demo storage is unavailable."}, status_code=503)
+    if request.method == "POST" and request.url.path == SHORTAGE_PATH:
+        # This endpoint can replay its validated input after a competing snapshot write.
+        request.state.known_day_version = known
+        return await call_next(request)
     version = None
     before = None
     changed = request.method == "POST" and request.url.path not in READ_ONLY_POSTS
@@ -90,12 +98,12 @@ async def _serve_day(request, call_next, day, known):
     except days.StoreConflict:
         if before is not None:
             await run_in_threadpool(days.restore, day, before)
-        response = JSONResponse({"detail": "The demo day changed. Refresh and review your action before retrying."}, status_code=409)
+        response = JSONResponse({"detail": DAY_CONFLICT}, status_code=409)
     except Exception:
         logger.exception("Demo day request failed")
         if before is not None:
             await run_in_threadpool(days.restore, day, before)
-        response = JSONResponse({"detail": "The demo day could not be saved or loaded. Refresh and try again."}, status_code=503)
+        response = JSONResponse({"detail": DAY_UNAVAILABLE}, status_code=503)
     if version is not None:
         response.headers["X-Day-Version"] = str(version)
     return response
@@ -105,9 +113,12 @@ class Clock(BaseModel):
     now_min: int = Field(ge=0, le=600, description="Minutes after 08:00")
 
 
-class StallReport(BaseModel):
+class ShortageReport(BaseModel):
     ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
     part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+
+
+class StallReport(ShortageReport):
     force_source: str | None = Field(default=None, max_length=20, pattern=r"^[a-z]+$")
     force_bay: str | None = Field(default=None, pattern=r"^(hold|roll_out)$", description="Keep the car in its bay, or roll it out, whatever the engine advises")
 
@@ -196,6 +207,44 @@ def log():
 def report_stall(body: StallReport):
     """A part is missing for a repair order. Returns the sources and the plan options."""
     return _guard(lambda: stalls.propose(conn(), body.ro_id, body.part_id, body.force_source, body.force_bay))
+
+
+@app.post(SHORTAGE_PATH)
+@one_at_a_time
+def report_shortage(body: ShortageReport, request: Request):
+    """Acknowledge an observed shortage once it is saved, without drafting a plan."""
+    day = days.current.get()
+    if day is None:
+        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id))
+        return body
+
+    version = None
+    try:
+        for _ in range(SHORTAGE_SAVE_ATTEMPTS):
+            version = days.catch_up(day, request.state.known_day_version)
+            before = days.snapshot(day)
+            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id)):
+                break
+            try:
+                version = days.saved(day, version)
+            except days.StoreConflict:
+                days.restore(day, before)
+                continue
+            except Exception:
+                days.restore(day, before)
+                raise
+            break
+        else:
+            raise days.StoreConflict(day)
+    except HTTPException:
+        raise
+    except days.StoreConflict:
+        headers = {"X-Day-Version": str(version)} if version is not None else None
+        raise HTTPException(409, DAY_CONFLICT, headers=headers)
+    except Exception:
+        logger.exception("Shortage report could not be saved")
+        raise HTTPException(503, DAY_UNAVAILABLE)
+    return JSONResponse(body.model_dump(), headers={"X-Day-Version": str(version)})
 
 
 @app.get("/api/proposals/{proposal_id}")

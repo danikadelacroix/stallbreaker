@@ -16,6 +16,7 @@ from backend import app as app_module, days  # noqa: E402
 
 client = TestClient(app_module.app)
 STALL = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+OTHER_SHORTAGE = {"ro_id": "RO-1007", "part_id": "TMG-TNS"}
 
 
 def visitor(day, version=None):
@@ -110,6 +111,70 @@ def test_a_server_copy_that_is_behind_catches_up(store):
     stale = client.post("/api/clock", json={"now_min": 220}, headers=visitor(day, v1))
     assert stale.status_code == 409 and version(stale) == v2
     assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 180
+
+
+def reported_shortages(day):
+    rows = days.connection(day).execute("SELECT ro_id, part_id FROM reported_shortages")
+    return {tuple(row) for row in rows}
+
+
+def test_two_tabs_can_report_using_the_same_day_revision(store):
+    day = "c8" * 16
+    base = version(client.get("/api/day", headers=visitor(day)))
+    tab = visitor(day, base)
+    first = client.post("/api/shortages", json=STALL, headers=tab)
+    second = client.post("/api/shortages", json=OTHER_SHORTAGE, headers=tab)
+    duplicate = client.post("/api/shortages", json=STALL, headers=tab)
+    assert (first.status_code, second.status_code, duplicate.status_code) == (200, 200, 200)
+    assert first.json() == duplicate.json() == STALL
+    assert second.json() == OTHER_SHORTAGE
+    assert version(second) == version(duplicate) == base + 2
+    assert store.puts == 2
+    days.forget_local()
+    assert client.get("/api/day", headers=visitor(day, base + 2)).json()["open_proposal_id"] is None
+    assert reported_shortages(day) == {tuple(STALL.values()), tuple(OTHER_SHORTAGE.values())}
+
+
+def test_report_retries_a_competing_saved_revision(store, monkeypatch):
+    day = "d8" * 16
+    tab = visitor(day, 0)
+    assert client.post("/api/shortages", json=STALL, headers=tab).status_code == 200
+    winning_key = days._key(day, 1)
+    winner = store.blobs.pop(winning_key)
+    days.forget_local()
+    put = store.put
+    attempted = []
+
+    def race(key, data):
+        attempted.append(key)
+        if key == winning_key:
+            put(key, winner)
+        put(key, data)
+
+    monkeypatch.setattr(store, "put", race)
+    response = client.post("/api/shortages", json=OTHER_SHORTAGE, headers=tab)
+    assert response.status_code == 200, response.text
+    assert version(response) == 2
+    assert attempted == [winning_key, days._key(day, 2)]
+    days.forget_local()
+    assert client.get("/api/day", headers=visitor(day, 2)).status_code == 200
+    assert reported_shortages(day) == {tuple(STALL.values()), tuple(OTHER_SHORTAGE.values())}
+
+
+def test_report_stops_after_two_saved_revision_retries(store, monkeypatch):
+    day = "e8" * 16
+    attempts = []
+
+    def conflict(key, data):
+        attempts.append(key)
+        raise days.StoreConflict(key)
+
+    monkeypatch.setattr(store, "put", conflict)
+    response = client.post("/api/shortages", json=STALL, headers=visitor(day, 0))
+    assert response.status_code == 409
+    assert attempts == [days._key(day, 1)] * 3
+    assert reported_shortages(day) == set()
+    assert days.version_of(day) == 0
 
 
 def test_storage_conflict_restores_local_state_and_next_read_loads_winner(store, monkeypatch):
