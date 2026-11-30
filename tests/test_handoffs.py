@@ -44,17 +44,25 @@ def committed_day_passes_the_checker():
     return validate(shop, jobs, plan, now, prev=plan, pinned=pinned, blocks=blocks)
 
 
-def test_a_second_report_waits_for_the_first():
+def test_reports_survive_draft_recalculation_and_dismissal(monkeypatch):
     post("/api/reset")
+    assert post("/api/shortages", GASKET).status_code == 200
     first = post("/api/stalls", GASKET)
     assert first.status_code == 200
-    second = post("/api/stalls", {"ro_id": "RO-1007", "part_id": "TMG-TNS"})
-    assert second.status_code == 409 and "RO-1013" in second.json()["detail"], "the refusal names the stall that is waiting"
-    assert client.get(f"/api/proposals/{first.json()['id']}").json()["status"] == "open", "the first report is still there"
+    other = {"ro_id": "RO-1007", "part_id": "TMG-TNS"}
+    with monkeypatch.context() as patch:
+        def unexpected_solver(*args, **kwargs):
+            pytest.fail("Recording an observation must not run the solver")
+
+        patch.setattr(app_module.stalls, "_solve", unexpected_solver)
+        assert post("/api/shortages", other).json() == other
+    assert client.get(f"/api/proposals/{first.json()['id']}").json()["status"] == "open"
     again = post("/api/stalls", {**GASKET, "force_source": "east"})
-    assert again.status_code == 200, "the manager can still re-solve the same repair and part"
-    post(f"/api/proposals/{again.json()['id']}/dismiss")
-    assert post("/api/stalls", {"ro_id": "RO-1007", "part_id": "TMG-TNS"}).status_code == 200, "once decided, the next report goes through"
+    assert again.status_code == 200
+    assert client.get(f"/api/proposals/{first.json()['id']}").json()["status"] == "replaced"
+    assert post(f"/api/proposals/{again.json()['id']}/dismiss").status_code == 200
+    rows = app_module.conn().execute("SELECT ro_id, part_id FROM reported_shortages")
+    assert {tuple(row) for row in rows} == {tuple(GASKET.values()), tuple(other.values())}
 
 
 def test_an_unreceived_part_keeps_the_job_waiting():
