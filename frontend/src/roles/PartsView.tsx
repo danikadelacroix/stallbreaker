@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
-import type { Day, Precheck, Proposal } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportStall, wayBackText } from '../api'
+import type { Day, Precheck, Proposal, SupplierRef } from '../types'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportShortage, wayBackText } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
@@ -49,16 +49,16 @@ export function PartsView() {
 
   /** News the plan cannot absorb goes to the service manager as a proposal; no plan is shown here (rule 10). */
   const toManager = async (p: Proposal) => { setPending(p); await load(); setNotice(`Sent to the service manager: ${p.part_name} for ${p.ro_id} needs a new plan.`) }
-  const answer = (roId: string, partId: string, what: 'confirmed' | 'received') => run(async () => {
-    setDay(await answerRequest(roId, partId, what))
+  const answer = (roId: string, partId: string, what: 'confirmed' | 'received', ref: SupplierRef) => run(async () => {
+    setDay(await answerRequest(roId, partId, what, ref))
     setNotice(what === 'confirmed' ? `Recorded: the source confirmed the part for ${roId}.` : `Recorded: the part for ${roId} is here.`)
   })
-  const late = (roId: string, partId: string, arrives: number) => run(async () => {
-    const verdict = await checkLate(roId, partId, arrives)
-    if (verdict.holds) { setDay(await confirmLate(roId, partId, arrives)); setNotice(`New time recorded for ${roId}: ${clock(arrives)}. The plan still holds.`) }
-    else await toManager(await replanLate(roId, partId, { arrives_min: arrives }))
+  const late = (roId: string, partId: string, arrives: number, ref: SupplierRef) => run(async () => {
+    const verdict = await checkLate(roId, partId, arrives, ref)
+    if (verdict.holds) { setDay(await confirmLate(roId, partId, arrives, ref)); setNotice(`New time recorded for ${roId}: ${clock(arrives)}. The plan still holds.`) }
+    else await toManager(await replanLate(roId, partId, ref, { arrives_min: arrives }))
   })
-  const otherSources = (roId: string, partId: string, cannotSupply: boolean) => run(async () => { await toManager(await replanLate(roId, partId, { cannot_supply: cannotSupply })) })
+  const otherSources = (roId: string, partId: string, cannotSupply: boolean, ref: SupplierRef) => run(async () => { await toManager(await replanLate(roId, partId, ref, { cannot_supply: cannotSupply })) })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
 
   const paused = pending ? `The service manager is still deciding ${pending.ro_id}. News that needs a new plan can be sent after that.` : null
@@ -81,8 +81,8 @@ export function PartsView() {
           ) : (
             <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Ordered part'}
               tone={i.kind === 'chase' ? 'bad' : 'warn'} title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
-              {i.chase !== 'not_here' && <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'confirmed')}>They confirmed</button>}
-              <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'received')}>It is here</button>
+              {i.chase !== 'not_here' && <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'confirmed', i.request!)}>They confirmed</button>}
+              <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'received', i.request!)}>It is here</button>
               <button type="button" className="link" onClick={() => setSelectedId(i.ro_id)}>More</button>
             </TodoCard>
           ))}
@@ -101,8 +101,8 @@ export function PartsView() {
       <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
         accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
         yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
-        onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }} onLate={(ro, part, t) => late(ro, part, t)}
-        onCannotSupply={(ro, part) => otherSources(ro, part, true)} onMissing={() => undefined} />
+        onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }} onLate={late}
+        onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => undefined} />
 
       <section className="orders-card" aria-label="Ordered parts">
         <h2 className="role-h">Ordered parts</h2>
@@ -138,10 +138,10 @@ export function PartsView() {
             <button type="button" className="ghost" onClick={() => setSelectedId(null)}>Close</button>
           </div>
           <OrderPanel order={selected} busy={busy} canReport={!pending} now={day.now_min}
-            onReport={(ro, part) => void run(async () => { await toManager(await reportStall(ro, part)) })}
-            onAnswer={(ro, part, what) => void answer(ro, part, what)}
-            onOtherSources={(ro, part, cannot) => void otherSources(ro, part, cannot)}
-            onLateConfirm={(ro, part, t) => void run(async () => { setDay(await confirmLate(ro, part, t)); setNotice(`New time recorded for ${ro}. The plan did not change.`) })}
+            onReport={(ro, part) => void run(async () => { await reportShortage(ro, part); await load(); setNotice(`Sent to the service manager: ${part} for ${ro} is missing.`) })}
+            onAnswer={(ro, part, what, ref) => void answer(ro, part, what, ref)}
+            onOtherSources={(ro, part, cannot, ref) => void otherSources(ro, part, cannot, ref)}
+            onLateConfirm={(ro, part, t, ref) => void run(async () => { setDay(await confirmLate(ro, part, t, ref)); setNotice(`New time recorded for ${ro}. The plan did not change.`) })}
             onLateReplan={(p) => void toManager(p)} />
         </div>
       )}

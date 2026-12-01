@@ -35,7 +35,7 @@ def now(conn):
     check = precheck.run(conn)
     reported = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
     open_id = day["open_proposal_id"]
-    proposal = conn.execute("SELECT * FROM proposals WHERE id = ?", (open_id,)).fetchone() if open_id else None
+    proposal = conn.execute("SELECT * FROM proposals WHERE public_id = ?", (open_id,)).fetchone() if open_id else None
     open_key = (proposal["ro_id"], proposal["part_id"]) if proposal else None
 
     # Shortages no source can fix in time: the technician's to report if the car is with them, otherwise the manager's to plan.
@@ -65,7 +65,7 @@ def now(conn):
         late = p.get("kind") == "late_part"
         why = f"Its {_lower(p['part_name'])} is late." if late else f"Its {_lower(p['part_name'])} was reported missing at {clock(proposal['created_min'])}."
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
-                             proposal_id=proposal["id"]))
+                             proposal_id=proposal["public_id"]))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
     seen_first, to_tell = [], []
     for n in notices.waiting(conn):
@@ -87,7 +87,8 @@ def now(conn):
             if not r or r["state"] == "received":
                 continue
             name = _lower(p["name"])
-            extra = {"source_name": r["source_name"], "arrives_min": r["arrives_min"], "chase": r["chase"]}
+            extra = {"source_name": r["source_name"], "arrives_min": r["arrives_min"], "chase": r["chase"],
+                     "request": {"request_id": r["request_id"], "revision": r["revision"]}}
             if r["chase"] == "not_here":
                 chase.append(_item("chase", o, p["part_id"], p["name"],
                                    f"The {name} for {o['id']} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here. Chase it.", **extra))

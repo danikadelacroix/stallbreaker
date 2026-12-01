@@ -93,6 +93,7 @@ class Stall:
     job: str
     part: str
     sources: tuple
+    done: Seg | None = None  # actual finished work when a previously held car must be retimed
 
 
 @dataclass
@@ -345,7 +346,7 @@ def replan(shop, jobs, prev, now, stall=None, force_source=None, allow_unsafe=Fa
         rs = solver.value(st["rs"])
         t = next(t for t, b in st["xr"].items() if solver.value(b))
         out[stall.job] = Assign(rs, rs + rem, t, a.bay)
-        plan.extra = [Seg(stall.job, a.start, now, a.tech, a.bay, "done")]
+        plan.extra = [stall.done or Seg(stall.job, a.start, now, a.tech, a.bay, "done")]
         if rs > now:
             plan.extra.append(Seg(stall.job, now, rs, None, a.bay, "hold"))
         plan.hold = rs - now
@@ -381,9 +382,11 @@ def right_shift(shop, jobs, prev, now, stall=None, source=None, pinned=frozenset
         a = prev.assign[stall.job]
         rem = a.end - now
         rs = max(by[stall.job].release, now + source.eta)
+        if stall.done:
+            rs = max(rs, tech_free[a.tech], bay_free[a.bay])
         out[stall.job] = Assign(rs, rs + rem, a.tech, a.bay)
         tech_free[a.tech] = bay_free[a.bay] = rs + rem
-        plan.extra = [Seg(stall.job, a.start, now, a.tech, a.bay, "done"),
+        plan.extra = [stall.done or Seg(stall.job, a.start, now, a.tech, a.bay, "done"),
                       Seg(stall.job, now, rs, None, a.bay, "hold")]
         plan.source, plan.hold = source, rs - now
     key = lambda j: (prev.assign[j.id].start if prev and j.id in prev.assign else INF, j.release, j.id)
@@ -514,8 +517,8 @@ def validate(shop, jobs, plan, now=0, prev=None, stall=None, pinned=frozenset(),
             # and the bay is held from the stall until work resumes (spec 118 rule 6).
             before = prev.assign[stall.job]
             assert a.end - a.start == before.end - now, f"{stall.job}: the work left does not match what the job had left when it stopped"
-            assert any(s.job == stall.job and s.kind == "done" and s.start == before.start and s.end == now and s.bay == before.bay
-                       for s in plan.extra), f"{stall.job}: the work done before the stall is not drawn in its bay"
+            done = stall.done or Seg(stall.job, before.start, now, before.tech, before.bay, "done")
+            assert done in plan.extra, f"{stall.job}: the work done before the stall is not drawn in its bay"
             if a.start > now:
                 assert any(s.job == stall.job and s.kind == "hold" and s.start == now and s.end == a.start and s.bay == before.bay
                            for s in plan.extra), f"{stall.job}: the bay is not held until work resumes"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Day, LogEntry, Order, PlanOption, Proposal, Segment } from './types'
+import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
 import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, replanLate, reportStall, resetDay, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
@@ -142,24 +142,24 @@ export default function App() {
     if (!proposal) return
     setDay(await dismissProposal(proposal.id)); setProposal(null)
   })
-  const lateConfirm = (roId: string, partId: string, arrives: number) => run(async () => {
-    setDay(await confirmLate(roId, partId, arrives)); await refreshSide()
+  const lateConfirm = (roId: string, partId: string, arrives: number, ref: SupplierRef) => run(async () => {
+    setDay(await confirmLate(roId, partId, arrives, ref)); await refreshSide()
     setNotice(`New arrival time recorded for ${roId}. The plan did not change.`)
   })
   /** A note said a part on its way will be late: record the time if the plan holds, otherwise open the new plans. */
-  const lateFromNote = (roId: string, partId: string, arrives: number) => run(async () => {
-    const verdict = await checkLate(roId, partId, arrives)
+  const lateFromNote = (roId: string, partId: string, arrives: number, ref: SupplierRef) => run(async () => {
+    const verdict = await checkLate(roId, partId, arrives, ref)
     if (verdict.holds) {
-      setDay(await confirmLate(roId, partId, arrives)); await refreshSide(); setSelectedId(roId)
+      setDay(await confirmLate(roId, partId, arrives, ref)); await refreshSide(); setSelectedId(roId)
       setNotice(`New arrival time recorded for ${roId}. The plan still holds.`)
     } else {
-      lateReplan(await replanLate(roId, partId, { arrives_min: arrives }))
+      lateReplan(await replanLate(roId, partId, ref, { arrives_min: arrives }))
     }
   })
   /** Plan the source of a part on its way again: it slipped, cannot supply, or has not answered. */
-  const otherSources = (roId: string, partId: string, news: SourceNews) => run(async () => { lateReplan(await replanLate(roId, partId, news)) })
-  const answer = (roId: string, partId: string, what: 'confirmed' | 'received') => run(async () => {
-    setDay(await answerRequest(roId, partId, what)); await refreshSide()
+  const otherSources = (roId: string, partId: string, ref: SupplierRef, news: SourceNews) => run(async () => { lateReplan(await replanLate(roId, partId, ref, news)) })
+  const answer = (roId: string, partId: string, what: 'confirmed' | 'received', ref: SupplierRef) => run(async () => {
+    setDay(await answerRequest(roId, partId, what, ref)); await refreshSide()
     setNotice(what === 'confirmed' ? `Recorded: the source confirmed the part for ${roId}.` : `Recorded: the part for ${roId} is here.`)
   })
   const lateReplan = (p: Proposal) => { setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision() }
@@ -184,9 +184,9 @@ export default function App() {
       panel={
         <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
           onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}>
-          <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
-            onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
-            onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />
+          <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={lateFromNote}
+            onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
+            onCannotSupply={(ro, part, ref) => otherSources(ro, part, ref, { cannot_supply: true })} />
         </Inbox>
       }>
       {error && <p className="error" role="alert">{error}</p>}
@@ -203,7 +203,7 @@ export default function App() {
             onPreview={setPreviewKey}
             onForce={(src) => {
               if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, src, proposal.forced_bay)
-              else void otherSources(proposal.ro_id, proposal.part_id, { arrives_min: proposal.new_arrives_min ?? undefined, cannot_supply: proposal.why === 'cannot_supply', force_source: src })
+              else if (proposal.request) void otherSources(proposal.ro_id, proposal.part_id, proposal.request, { arrives_min: proposal.new_arrives_min ?? undefined, cannot_supply: proposal.why === 'cannot_supply', force_source: src })
             }}
             onBay={(bay) => { if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, proposal.forced_source, bay) }}
             onApprove={(key) => void approve(key)}
@@ -221,9 +221,9 @@ export default function App() {
             <button type="button" className="ghost" onClick={() => setPanelOpen(false)}>Close</button>
           </div>
           <OrderPanel order={selected} busy={busy} canReport={!proposal} now={day.now_min} onReport={(ro, part) => void openStall(ro, part)}
-            onAnswer={(ro, part, what) => void answer(ro, part, what)}
-            onOtherSources={(ro, part, cannotSupply) => void otherSources(ro, part, { cannot_supply: cannotSupply })}
-            onLateConfirm={(ro, part, t) => void lateConfirm(ro, part, t)} onLateReplan={lateReplan} />
+            onAnswer={(ro, part, what, ref) => void answer(ro, part, what, ref)}
+            onOtherSources={(ro, part, cannotSupply, ref) => void otherSources(ro, part, ref, { cannot_supply: cannotSupply })}
+            onLateConfirm={(ro, part, t, ref) => void lateConfirm(ro, part, t, ref)} onLateReplan={lateReplan} />
         </div>
       )}
     </Shell>

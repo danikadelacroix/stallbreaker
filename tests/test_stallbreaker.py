@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "experiments"))
 
-from shopcore import dispatch_edd, initial_plan, metrics, replan, right_shift, validate
+from shopcore import Assign, Bay, Job, Plan, Seg, Shop, Source, Stall, Tech, dispatch_edd, initial_plan, metrics, replan, right_shift, validate
 from shopgen import make_day, make_stall
 import toy
 
@@ -17,6 +17,19 @@ def test_morning_plan_keeps_every_promise():
     base = initial_plan(toy.SHOP, toy.JOBS)
     assert validate(toy.SHOP, toy.JOBS, base)
     assert metrics(toy.JOBS, base)["late"] == 0
+
+
+def test_retiming_a_held_car_uses_its_actual_work_history():
+    shop = Shop((Tech("A", frozenset({"repair"})),), (Bay("B1", "lift"), Bay("B2", "lift")))
+    jobs = [Job("held", "Held car", 50, "repair", ("lift",), 200),
+            Job("busy", "Other car", 30, "repair", ("lift",), 200)]
+    previous = Plan({"held": Assign(0, 90, "A", "B1"), "busy": Assign(45, 75, "A", "B2")})
+    done = Seg("held", 0, 20, "A", "B1", "done")
+    stall = Stall("held", "part", (Source("vendor", "Vendor", 0, 0),), done)
+    plan = replan(shop, jobs, previous, 60, stall)
+    assert validate(shop, jobs, plan, 60, previous, stall)
+    assert plan.extra[0] == done
+    assert plan.assign["held"] == Assign(75, 105, "A", "B1")
 
 
 def test_toy_stall_is_repaired_without_missing_a_promise():

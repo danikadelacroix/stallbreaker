@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { LateCheck, Order, PartNeed, Proposal } from './types'
+import type { LateCheck, Order, PartNeed, Proposal, SupplierRef } from './types'
 import { checkLate, clock, replanLate, wayBackText } from './api'
 
 const STATUS_LABEL: Record<Order['status'], string> = {
@@ -14,6 +14,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** Move a part's arrival time and see at once whether the plan can absorb it. */
 function LateControl({ order, part, busy, onConfirm, onReplan }: LateProps) {
   const original = part.arrives_min!
+  const { request_id, revision } = part.request!
   const [arrives, setArrives] = useState(original)
   const [result, setResult] = useState<{ at: number; check: LateCheck } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -25,12 +26,12 @@ function LateControl({ order, part, busy, onConfirm, onReplan }: LateProps) {
     if (arrives === original) return
     let alive = true
     const timer = setTimeout(() => {
-      checkLate(order.id, part.part_id, arrives)
+      checkLate(order.id, part.part_id, arrives, { request_id, revision })
         .then((check) => { if (alive) { setResult({ at: arrives, check }); setProblem(null) } })
         .catch((e: unknown) => { if (alive) setProblem(e instanceof Error ? e.message : 'Could not check the plan') })
     }, 250)
     return () => { alive = false; clearTimeout(timer) }
-  }, [arrives, original, order.id, part.part_id])
+  }, [arrives, original, order.id, part.part_id, request_id, revision])
 
   const verdict = arrives !== original && result && result.at === arrives ? result.check : null
   return (
@@ -55,7 +56,7 @@ function LateControl({ order, part, busy, onConfirm, onReplan }: LateProps) {
           </p>
           <button type="button" className="primary" disabled={busy || opening} onClick={() => {
             setOpening(true)
-            replanLate(order.id, part.part_id, { arrives_min: arrives })
+            replanLate(order.id, part.part_id, { request_id, revision }, { arrives_min: arrives })
               .then(onReplan)
               .catch((e: unknown) => setProblem(e instanceof Error ? e.message : 'Could not open the new plan'))
               .finally(() => setOpening(false))
@@ -69,12 +70,12 @@ function LateControl({ order, part, busy, onConfirm, onReplan }: LateProps) {
 interface Props {
   order: Order | null; busy: boolean; canReport: boolean; now: number
   onReport: (roId: string, partId: string) => void
-  onLateConfirm: (roId: string, partId: string, arrives: number) => void
+  onLateConfirm: (roId: string, partId: string, arrives: number, ref: SupplierRef) => void
   onLateReplan: (p: Proposal) => void
   /** The source confirmed the part, or the part is here. */
-  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received') => void
+  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received', ref: SupplierRef) => void
   /** The source cannot supply the part, or has not answered: look at the other sources. */
-  onOtherSources: (roId: string, partId: string, cannotSupply: boolean) => void
+  onOtherSources: (roId: string, partId: string, cannotSupply: boolean, ref: SupplierRef) => void
 }
 
 const STATE_TEXT = { requested: 'Requested, not confirmed', confirmed: 'Confirmed by the source', received: 'Received' }
@@ -93,7 +94,7 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
   }
   const slack = order.end_min !== null ? order.promise_min - order.end_min : null
   const open = order.status === 'in_progress' || order.status === 'scheduled' || order.status === 'waiting_for_part'
-  const lateKey = (p: PartNeed) => `${order.id}:${p.part_id}:${p.arrives_min}`
+  const lateKey = (p: PartNeed) => `${p.request?.request_id}:${p.request?.revision}`
   return (
     <aside className="panel">
       <p className="eyebrow">{order.id} · {STATUS_LABEL[order.status]}</p>
@@ -111,16 +112,14 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
           </dd>
         </div>
       </dl>
-      {order.short_of_parts && <p className="muted">Planned times are provisional until the missing parts are sourced.</p>}
+      {(order.short_of_parts || order.parts_blocked) && <p className="muted">Planned times are provisional until the missing parts arrive.</p>}
       <h3>Parts needed</h3>
       {order.parts.length === 0 ? <p className="muted">No parts for this job.</p> : (
         <ul className="parts">
           {order.parts.map((p) => {
             const req = p.request
             const expected = !!req && req.state !== 'received' && order.status !== 'done'
-            // The clock has passed the job's start and the part never came: the car is apart without it.
-            const apartWithout = expected && (order.status === 'in_progress' || (order.start_min !== null && now >= order.start_min))
-            const onItsWay = expected && !apartWithout
+            const overdue = expected && order.start_min !== null && now >= order.start_min
             return (
               <li key={p.part_id} className={p.shortfall || req?.chase ? 'short' : ''}>
                 <div className="part-line">
@@ -130,37 +129,33 @@ export function OrderPanel({ order, busy, canReport, now, onReport, onLateConfir
                       {req ? `${req.state === 'received' ? 'From' : `Arriving ${clock(req.arrives_min)} from`} ${req.source_name}` : p.shortfall ? SHORT_TEXT[p.shortfall] : `${p.on_hand_home} in stock`}
                     </span>
                   </div>
-                  {open && (!req || apartWithout) && (
-                    <button type="button" className="link" disabled={busy || !canReport} onClick={() => onReport(order.id, p.part_id)}>{apartWithout ? 'Not here: report missing' : 'Report missing'}</button>
+                  {open && (!req || overdue) && !p.reported_missing && (
+                    <button type="button" className="link" disabled={busy || !canReport} onClick={() => onReport(order.id, p.part_id)}>{overdue ? 'Not here: report missing' : 'Report missing'}</button>
                   )}
                 </div>
                 {req && (
                   <div className={`request ${req.state}`}>
                     <p><span className={`badge ${req.state === 'requested' ? 'warn' : 'ok'}`}>{STATE_TEXT[req.state]}</span></p>
                     {expected && req.chase && <p className="chase" role="status">{CHASE_TEXT[req.chase]}</p>}
-                    {onItsWay && <p className="muted small">Needed by {clock(req.needed_by_min)}. {wayBackText(req, req.source_name, now)}</p>}
+                    {expected && <p className="muted small">Needed by {clock(req.needed_by_min)}. {wayBackText(req, req.source_name, now)}</p>}
                     {expected && canReport && (
                       <p className="answers">
                         <span className="muted small">What did {req.source_name} say?</span>
-                        {req.state === 'requested' && <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'confirmed')}>Confirmed</button>}
-                        <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'received')}>It is here</button>
-                        {onItsWay && (
-                          <>
-                            <button type="button" className="link" disabled={busy} aria-expanded={lateFor === lateKey(p)}
-                              onClick={() => setLateFor(lateFor === lateKey(p) ? null : lateKey(p))}>
-                              {lateFor === lateKey(p) ? 'Close' : 'New time'}
-                            </button>
-                            <button type="button" className="link" disabled={busy} onClick={() => onOtherSources(order.id, p.part_id, true)}>Cannot supply</button>
-                            <button type="button" className="link" disabled={busy} onClick={() => onOtherSources(order.id, p.part_id, false)}>No answer: other sources</button>
-                          </>
-                        )}
+                        {req.state === 'requested' && <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'confirmed', req)}>Confirmed</button>}
+                        <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'received', req)}>It is here</button>
+                        <button type="button" className="link" disabled={busy} aria-expanded={lateFor === lateKey(p)}
+                          onClick={() => setLateFor(lateFor === lateKey(p) ? null : lateKey(p))}>
+                          {lateFor === lateKey(p) ? 'Close' : 'New time'}
+                        </button>
+                        <button type="button" className="link" disabled={busy} onClick={() => onOtherSources(order.id, p.part_id, true, req)}>Cannot supply</button>
+                        <button type="button" className="link" disabled={busy} onClick={() => onOtherSources(order.id, p.part_id, false, req)}>No answer: other sources</button>
                       </p>
                     )}
                   </div>
                 )}
-                {onItsWay && canReport && lateFor === lateKey(p) && (
+                {req && expected && canReport && lateFor === lateKey(p) && (
                   <LateControl key={lateKey(p)} order={order} part={p} busy={busy}
-                    onConfirm={(t) => { setLateFor(null); onLateConfirm(order.id, p.part_id, t) }}
+                    onConfirm={(t) => { setLateFor(null); onLateConfirm(order.id, p.part_id, t, req) }}
                     onReplan={(proposal) => { setLateFor(null); onLateReplan(proposal) }} />
                 )}
               </li>

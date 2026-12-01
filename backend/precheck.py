@@ -57,7 +57,6 @@ def order_fixes(conn):
     if placed:
         conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'parts_ordered_ahead', ?)",
                      (now, json.dumps({"orders": placed, "total_cost": sum(p["cost"] for p in placed)})))
-    conn.commit()
     if placed:
         db.bump_plan_version(conn)  # stock and release times changed: older proposals are stale
     return placed

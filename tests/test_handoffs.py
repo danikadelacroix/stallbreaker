@@ -14,14 +14,18 @@ os.environ["LLM_PROVIDER"] = os.environ["LLM_API_KEY"] = os.environ["LLM_MODEL"]
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from backend import app as app_module, db, repo, seed  # noqa: E402
+from backend import app as app_module, claims, db, repo, seed  # noqa: E402
 from shopcore import Assign, Plan, Seg, Source, Stall, validate  # noqa: E402
+
+from supplier_events import supplier_event  # noqa: E402
 
 client = TestClient(app_module.app)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 
 def post(path, body=None):
+    if path.startswith(("/api/late/", "/api/requests/")):
+        return supplier_event(client, path, body)
     return client.post(path, json=body)
 
 
@@ -96,10 +100,12 @@ def test_an_unreceived_part_keeps_the_job_waiting():
     post("/api/clock", {"now_min": 600})
     o = order("RO-1017")
     request = next(p["request"] for p in o["parts"] if p["request"])
-    assert o["status"] == "waiting_for_part" and request["state"] == "requested"
+    assert o["status"] == "waiting_for_part" and o["parts_blocked"] and request["state"] == "requested"
     assert request["chase"] in ("no_answer", "not_here"), "it stays on the chase list"
     post("/api/requests/answer", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "received"})
-    assert order("RO-1017")["status"] != "waiting_for_part", "once the part is here the job carries on"
+    resumed = order("RO-1017")
+    assert resumed["status"] == "scheduled" and resumed["start_min"] >= 600
+    assert resumed["end_min"] - resumed["start_min"] == o["end_min"] - o["start_min"]
 
 
 def test_a_refusal_keeps_the_work_that_was_left():
@@ -113,6 +119,35 @@ def test_a_refusal_keeps_the_work_that_was_left():
     for option in refused.json()["options"]:
         resume = option["stalled_job"]
         assert resume["end_min"] - resume["start_min"] == 165, option["key"]
+
+
+def test_refusal_preserves_the_mechanics_other_work(monkeypatch):
+    conn = db.connect(":memory:")
+    monkeypatch.setattr(app_module, "_conn", conn)
+    try:
+        conn.executescript("""
+            INSERT INTO stores VALUES ('home', 'Home', 1, 0);
+            INSERT INTO technicians VALUES ('A', 'A', '["repair"]');
+            INSERT INTO bays VALUES ('B1', 'Bay 1', 'lift'), ('B2', 'Bay 2', 'lift');
+            INSERT INTO suppliers VALUES ('old', 'Old', 'supplier', 85, 0), ('vendor', 'Vendor', 'supplier', 15, 0);
+            INSERT INTO parts VALUES ('WTR-GSK', 'Gasket', 0, NULL);
+            INSERT INTO repair_orders (id, vehicle, job_code, description, minutes, skill, bay_kinds, release_min, promise_min)
+            VALUES ('RO-1013', 'Held car', 'repair', 'Held car', 50, 'repair', '["lift"]', 0, 200),
+                   ('RO-1014', 'Other car', 'repair', 'Other car', 30, 'repair', '["lift"]', 0, 200);
+            INSERT INTO ro_parts VALUES ('RO-1013', 'WTR-GSK', 1);
+            INSERT INTO assignments VALUES ('RO-1013', 85, 115, 'A', 'B1'), ('RO-1014', 45, 75, 'A', 'B2');
+            INSERT INTO segments (ro_id, kind, start_min, end_min, tech_id, bay_id)
+            VALUES ('RO-1013', 'done', 0, 20, 'A', 'B1'), ('RO-1013', 'hold', 20, 85, NULL, 'B1');
+        """)
+        claims.place(conn, "RO-1013", "WTR-GSK", 1, "old", "Old", 85, 0, 20)
+        db.set_meta(conn, "now_min", 60)
+        response = post("/api/late/replan", {**GASKET, "cannot_supply": True})
+        assert response.status_code == 200, response.text
+        for option in response.json()["options"]:
+            assert option["assignments"]["RO-1014"] == {"start_min": 45, "end_min": 75, "technician": "A", "bay": "B2"}
+            assert option["stalled_job"] == {"start_min": 75, "end_min": 105, "technician": "A", "bay": "B1"}
+    finally:
+        conn.close()
 
 
 def test_a_plan_past_closing_needs_the_manager():

@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
+REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/late/confirm"}
 SHORTAGE_PATH = "/api/shortages"
 SHORTAGE_SAVE_ATTEMPTS = 3
 DAY_CONFLICT = "The demo day changed. Refresh and review your action before retrying."
@@ -80,6 +81,7 @@ async def _serve_day(request, call_next, day, known):
     if request.method == "POST" and request.url.path == SHORTAGE_PATH:
         # This endpoint can replay its validated input after a competing snapshot write.
         request.state.known_day_version = known
+        request.state.look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None  # spec 123 rule 1
         return await call_next(request)
     version = None
     before = None
@@ -91,13 +93,15 @@ async def _serve_day(request, call_next, day, known):
         # Storage is searched for newer versions only for a shared day, or a caller that keeps no version (spec 123 rule 1).
         look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
         version = await run_in_threadpool(days.catch_up, day, known, look)
-        if changed and known != version and request.headers.get("x-day-version") is not None:
+        if (changed and known != version and request.headers.get("x-day-version") is not None
+                and request.url.path not in REQUEST_BOUND_POSTS):
             raise days.StoreConflict(day)
         if changed:
             before = await run_in_threadpool(days.snapshot, day)
         response = await call_next(request)
         if changed and response.status_code < 400:
-            version = await run_in_threadpool(days.saved, day, version)
+            if not getattr(request.state, "unchanged", False):
+                version = await run_in_threadpool(days.saved, day, version)
         elif before is not None:
             await run_in_threadpool(days.restore, day, before)
     except days.StoreConflict:
@@ -128,23 +132,22 @@ class StallReport(ShortageReport):
     force_bay: str | None = Field(default=None, pattern=r"^(hold|roll_out)$", description="Keep the car in its bay, or roll it out, whatever the engine advises")
 
 
-class LatePart(BaseModel):
-    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
-    part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+class SupplierEvent(ShortageReport):
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    request_revision: int = Field(ge=1)
+
+
+class LatePart(SupplierEvent):
     arrives_min: int = Field(ge=0, le=900, description="New arrival time, minutes after 08:00")
 
 
-class Replan(BaseModel):
-    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
-    part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+class Replan(SupplierEvent):
     arrives_min: int | None = Field(default=None, ge=0, le=900, description="The new arrival time the source gave, if it gave one")
     cannot_supply: bool = Field(default=False, description="The source said it cannot supply the part")
     force_source: str | None = Field(default=None, max_length=20, pattern=r"^[a-z]+$")
 
 
-class Answer(BaseModel):
-    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
-    part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+class Answer(SupplierEvent):
     answer: str = Field(pattern=r"^(confirmed|received)$")
 
 
@@ -158,7 +161,7 @@ class WordsFor(BaseModel):
 
 
 class Approval(BaseModel):
-    plan_version: int | None = Field(default=None, ge=1)
+    plan_version: int = Field(ge=1)
     ro_id: str | None = Field(default=None, pattern=r"^RO-\d{1,6}$")
     option: str = Field(pattern=r"^[a-z_]{1,30}$")
 
@@ -189,7 +192,7 @@ def get_day():
 def set_clock(body: Clock):
     """Move the demo clock. The plan does not change; only what counts as done, running or still to come."""
     if db.get_meta(conn(), "now_min", 0) != body.now_min:
-        db.set_meta(conn(), "now_min", body.now_min)
+        db.set_meta(conn(), "now_min", body.now_min, commit=False)
         db.bump_plan_version(conn())  # a plan drafted at another time of day must not be approved
     return repo.day(conn())
 
@@ -233,7 +236,7 @@ def report_shortage(body: ShortageReport, request: Request):
     version = None
     try:
         for _ in range(SHORTAGE_SAVE_ATTEMPTS):
-            version = days.catch_up(day, request.state.known_day_version)
+            version = days.catch_up(day, request.state.known_day_version, request.state.look)
             before = days.snapshot(day)
             if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id)):
                 break
@@ -261,27 +264,28 @@ def report_shortage(body: ShortageReport, request: Request):
 
 @app.get("/api/proposals/{proposal_id}")
 @one_at_a_time
-def get_proposal(proposal_id: int):
+def get_proposal(proposal_id: str):
     return _guard(lambda: stalls.get(conn(), proposal_id))
 
 
 @app.post("/api/proposals/{proposal_id}/approve")
 @one_at_a_time
-def approve_proposal(proposal_id: int, body: Approval):
-    decided = _guard(lambda: stalls.approve(conn(), proposal_id, body.option, body.plan_version, body.ro_id))
-    return {"decided": decided, "day": repo.day(conn())}
+def approve_proposal(proposal_id: str, body: Approval):
+    with conn() as day_conn:
+        decided = _guard(lambda: stalls.approve(day_conn, proposal_id, body.option, body.plan_version, body.ro_id))
+        return {"decided": decided, "day": repo.day(day_conn)}
 
 
 @app.post("/api/proposals/{proposal_id}/words")
 @one_at_a_time
-def proposal_words(proposal_id: int, body: WordsFor):
+def proposal_words(proposal_id: str, body: WordsFor):
     """Why this plan, and a draft message for each customer it makes late (spec 103). Changes no plan."""
     return _guard(lambda: stalls.words_for(conn(), proposal_id, body.option))
 
 
 @app.post("/api/proposals/{proposal_id}/dismiss")
 @one_at_a_time
-def dismiss_proposal(proposal_id: int):
+def dismiss_proposal(proposal_id: str):
     _guard(lambda: stalls.dismiss(conn(), proposal_id))
     return repo.day(conn())
 
@@ -340,27 +344,32 @@ def order_precheck():
 @one_at_a_time
 def check_late_part(body: LatePart):
     """A part on its way will arrive at a new time. Says whether the plan holds. Saves nothing."""
-    return _guard(lambda: stalls.check_late(conn(), body.ro_id, body.part_id, body.arrives_min))
+    return _guard(lambda: stalls.check_late(conn(), body.ro_id, body.part_id, body.arrives_min, body.request_id, body.request_revision))
 
 
 @app.post("/api/late/replan")
 @one_at_a_time
 def replan_late_part(body: Replan):
     """The source slipped, said no, or has not answered: plan the day again with every source in the running."""
-    return _guard(lambda: stalls.replan_late(conn(), body.ro_id, body.part_id, body.arrives_min, body.cannot_supply, body.force_source))
+    return _guard(lambda: stalls.replan_late(conn(), body.ro_id, body.part_id, body.request_id, body.request_revision,
+                                            body.arrives_min, body.cannot_supply, body.force_source))
 
 
 @app.post("/api/requests/answer")
 @one_at_a_time
-def answer_request(body: Answer):
-    """Record that a source confirmed a part, or that the part has been received. The plan is not touched."""
-    _guard(lambda: stalls.answer(conn(), body.ro_id, body.part_id, body.answer))
-    return {"day": repo.day(conn())}
+def answer_request(body: Answer, request: Request):
+    """Record the answer for a specific request. A late receipt may need a new work slot."""
+    with conn() as day_conn:
+        changed = _guard(lambda: stalls.answer(day_conn, body.ro_id, body.part_id, body.answer, body.request_id, body.request_revision))
+        request.state.unchanged = not changed
+        return {"day": repo.day(day_conn)}
 
 
 @app.post("/api/late/confirm")
 @one_at_a_time
-def confirm_late_part(body: LatePart):
+def confirm_late_part(body: LatePart, request: Request):
     """Record a new arrival time that the plan can absorb without changes."""
-    result = _guard(lambda: stalls.confirm_late(conn(), body.ro_id, body.part_id, body.arrives_min))
-    return {"result": result, "day": repo.day(conn())}
+    with conn() as day_conn:
+        result, changed = _guard(lambda: stalls.confirm_late(day_conn, body.ro_id, body.part_id, body.arrives_min, body.request_id, body.request_revision))
+        request.state.unchanged = not changed
+        return {"result": result, "day": repo.day(day_conn)}

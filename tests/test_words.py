@@ -10,6 +10,7 @@ os.environ.setdefault("STALLBREAKER_DB", os.path.join(tempfile.mkdtemp(), "test.
 os.environ["LLM_PROVIDER"] = os.environ["LLM_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
 
 from fastapi.testclient import TestClient  # noqa: E402
+from supplier_events import supplier_event  # noqa: E402
 
 from backend import app as app_module, llm  # noqa: E402
 
@@ -40,7 +41,10 @@ class StandIn:
 
 
 def post(path, body=None, status=200):
-    r = client.post(path, json=body)
+    if path.startswith(("/api/late/", "/api/requests/")):  # a reply about an ordered part names which order (Anjali's request ids)
+        r = supplier_event(client, path, body)
+    else:
+        r = client.post(path, json=body)
     assert r.status_code == status, r.text
     return r.json()
 
