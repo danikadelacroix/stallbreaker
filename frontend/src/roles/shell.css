@@ -110,3 +110,21 @@ li.step-next .journey-label, li.step-idle .journey-label { color: var(--slate); 
   .journey-label small { display: none; }
   .journey-says { font-size: 14px; }
 }
+
+/* use another device (spec 123) */
+.share-btn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 6px; background: transparent; color: inherit; border: 1px solid currentColor; opacity: 0.85; }
+.share-btn:hover { opacity: 1; }
+.top .share-btn { color: #fff; border-color: var(--header-line); opacity: 1; }
+.top .share-btn:hover { border-color: #fff; }
+.share-btn.on, .top .share-btn.on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); opacity: 1; }
+dialog.share { width: min(430px, calc(100vw - 28px)); padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
+dialog.share::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog.share h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 6px; }
+dialog.share p { font-size: 14px; line-height: 1.5; }
+.share-code { display: grid; place-items: center; min-height: 228px; margin: 14px 0; }
+.share-code svg { width: 228px; height: 228px; border-radius: 8px; }
+.share-link { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--slate); margin-bottom: 12px; }
+.share-link input { font: 13px var(--font-mono); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+dialog.share .actions { margin-bottom: 12px; }
+dialog.share .small { font-size: 12.5px; margin-top: 6px; }
+@media (max-width: 760px) { .share-btn span { display: none; } .share-btn { padding: 7px 9px; } }

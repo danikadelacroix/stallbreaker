@@ -1,6 +1,6 @@
 # 123 One day on several devices, and storage read only when needed
 
-**Status:** In progress: rules 1 to 4 built, rules 5 to 9 next · **Owner:** danikadelacroix · **Depends on:** 116, 117, 122 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`, `frontend/src/roles/`
+**Status:** Built; two real devices on the hosted copy still to try · **Owner:** danikadelacroix · **Depends on:** 116, 117, 122 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`, `frontend/src/roles/`
 
 ## Why
 
@@ -46,7 +46,28 @@ No new endpoint. A request may carry `X-Day-Shared: 1` next to `X-Demo-Day` and 
 | A3 | Rules 1, 6, 8: a second device joins on a fresh server copy, sees the day as it is, changes it, and the first device sees the change | `test_a_second_device_joins_and_both_see_each_other` |
 | A4 | Rule 4: a device that is behind cannot change the day, and can after its next refresh | `test_a_device_that_is_behind_cannot_change_the_day` |
 | A5 | Rule 1: a fresh server copy, and a request that names no version, still reach the newest version | the checks of 117 (A4 to A7 there) still pass |
-| A6 | Rules 5 to 7: in two browsers, the link and the QR code join the day, the id leaves the address bar, both say "Shared day", and leaving gives a day of one's own | manual check, written down below once done |
+| A6 | Rules 5 to 7: in two browsers, the link and the QR code join the day, the id leaves the address bar, both say "Shared day", and leaving gives a day of one's own | manual check, below |
+
+## Manual check (2 Dec 2026, local, Chrome)
+
+Two browsers were stood in for by two addresses of the same local site, which keep separate
+browser storage. Locally there is one server copy and no private storage, so this checks the
+link, the screens and the handoff; rules 1 to 4 are checked by the tests with a stand-in store.
+
+- Device 1, service manager screen: "Use another device" opens a box with a QR code, the link
+  (`/demo#join=` and the day's id), "Copy the link" and "Done". The top bar then says "Shared day".
+- Device 2, phone width, opening the link: the role picker says "You joined a shared day", the
+  address bar shows `/demo` with no id, and the browser now uses device 1's day.
+- Device 2 as Pooja pressed "Report it now": device 1 showed 1 waiting on the service manager and
+  the decision card. Device 1 approved: device 2 showed RO-1013 in Bay 4, 11:30 to 14:30, with the
+  part arriving 11:30. Each showed within the next refresh.
+- Device 2, "Leave this shared day and start a day of my own": back on the role picker with a new
+  day of its own at step 1; device 1's day was unchanged.
+
+## Still to try
+
+Two real devices on the hosted copy, where two server copies and private storage are in play,
+and the QR code scanned with a phone camera.
 
 ## Out of scope
 

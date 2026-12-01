@@ -309,7 +309,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
   night for the next day.
 - No model reader has been scored yet; the published score is for the plain rules. A note that
   names a part the repair order does not list comes out as unclear.
-- The hosted copy runs on Vercel, with each visitor's day in private storage. Every push runs the
+- The hosted copy runs on Vercel, with each visitor's day in private storage. "Use another device" on any
+  role screen gives a link and a QR code that open the same day on a second phone or laptop (spec 123).
+  Sharing has been checked on one machine, not yet with two real devices on the hosted copy. Every push runs the
   checks and builds the web app on GitHub; the screens themselves are checked by hand.
 
 ## Next

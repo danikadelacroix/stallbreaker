@@ -3,8 +3,11 @@ import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Prec
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
 const DAY_KEY = 'sb-day'
+const SHARED_KEY = 'sb-day-shared'
+const SHARED_FOR_MS = 12 * 60 * 60 * 1000  // a day stays marked as shared for 12 hours after the link was last shown or opened
 let memoryDay: string | null = null
 let memoryVersion = 0
+let memoryShared = 0
 function dayId(): string {
   try {
     const saved = localStorage.getItem(DAY_KEY)
@@ -25,8 +28,44 @@ function seeVersion(v: number) {
   try { localStorage.setItem(`${DAY_KEY}-v`, String(v)) } catch { /* this page only */ }
 }
 
+/** True when this browser's day is also used from another device (spec 123 rule 6). The server then looks for the other device's changes. */
+export function dayIsShared(): boolean {
+  let since = memoryShared
+  try { since = Math.max(since, Number(localStorage.getItem(SHARED_KEY) ?? 0) || 0) } catch { /* this page only */ }
+  return Date.now() - since < SHARED_FOR_MS
+}
+function markShared() {
+  memoryShared = Date.now()
+  try { localStorage.setItem(SHARED_KEY, String(memoryShared)) } catch { /* this page only */ }
+}
+/** The link that opens this day in another browser. Asking for it marks the day as shared. */
+export function shareLink(): string {
+  markShared()
+  return `${window.location.origin}/demo#join=${dayId()}`
+}
+/** If the address carries a day to join, use that day from now on and take its id out of the address bar. True if it did. */
+export function joinFromAddress(): boolean {
+  const found = /^#join=([a-f0-9]{16,64})$/.exec(window.location.hash)
+  if (!found) return false
+  memoryDay = found[1]
+  memoryVersion = 0
+  try { localStorage.setItem(DAY_KEY, found[1]); localStorage.removeItem(`${DAY_KEY}-v`) } catch { /* this page only */ }
+  markShared()
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  return true
+}
+/** Leave a shared day: this browser gets a day of its own again on its next request. */
+export function leaveSharedDay() {
+  memoryDay = null
+  memoryVersion = 0
+  memoryShared = 0
+  try { localStorage.removeItem(DAY_KEY); localStorage.removeItem(`${DAY_KEY}-v`); localStorage.removeItem(SHARED_KEY) } catch { /* this page only */ }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) } })
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) }
+  if (dayIsShared()) headers['X-Day-Shared'] = '1'
+  const res = await fetch(path, { ...init, headers })
   const v = Number(res.headers.get('X-Day-Version'))
   if (v) seeVersion(v)
   if (!res.ok) {

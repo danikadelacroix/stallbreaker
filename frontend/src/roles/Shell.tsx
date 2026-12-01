@@ -5,6 +5,7 @@ import type { Journey, RolesNow } from '../types'
 import { Logo } from '../Logo'
 import { ThemeToggle } from '../theme'
 import { Icon } from './Icon'
+import { ShareDay } from './ShareDay'
 import { ROLES, roleOf, waitingOn } from './roleInfo'
 import type { Role } from './roleInfo'
 
@@ -43,7 +44,7 @@ export function Shell({ role, store, now, me, actions, panel, children }: Props)
             <p>{store} · {r.name.toLowerCase()} · simulated data</p>
           </div>
         </a>
-        <div className="top-actions">{actions}<ThemeToggle /></div>
+        <div className="top-actions">{actions}<ShareDay /><ThemeToggle /></div>
       </header>
       <div className={`shell ${open ? '' : 'collapsed'}`}>
         <nav className="rail" aria-label="Roles">

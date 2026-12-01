@@ -52,4 +52,4 @@ on the hosted copy.
 
 ## Out of scope
 
-Sharing a day across devices with a link. Deleting old saved versions (each is about 30 KB).
+Sharing a day across devices with a link (now 123). Deleting old saved versions (each is about 30 KB).
