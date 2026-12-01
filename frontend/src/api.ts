@@ -1,4 +1,4 @@
-import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, Precheck, Proposal, RolesNow, WayBack } from './types'
+import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RolesNow, WayBack } from './types'
 
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
@@ -48,6 +48,20 @@ export const reportStall = (ro_id: string, part_id: string, force_source: string
 export const getProposal = (id: number) => call<Proposal>(`/api/proposals/${id}`)
 export const approveProposal = (proposal: Proposal, option: string) => call<{ day: Day }>(`/api/proposals/${proposal.id}/approve`, post({ option, plan_version: proposal.plan_version, ro_id: proposal.ro_id })).then((r) => r.day)
 export const dismissProposal = (id: number) => call<Day>(`/api/proposals/${id}/dismiss`, post())
+
+const wordsOnTheirWay = new Map<string, Promise<PlanWords>>()
+/** Why this plan, and what the customer is told (spec 103). One request per plan at a time; asked again once if the day moved on meanwhile. */
+export function getWords(proposalId: number, option: string): Promise<PlanWords> {
+  const key = `${proposalId}:${option}`
+  const running = wordsOnTheirWay.get(key)
+  if (running) return running
+  const ask = () => call<PlanWords>(`/api/proposals/${proposalId}/words`, post({ option }))
+  const asked = ask()
+    .catch((e: unknown) => { if (e instanceof Error && e.message.startsWith('The demo day changed')) return ask(); throw e })
+    .finally(() => wordsOnTheirWay.delete(key))
+  wordsOnTheirWay.set(key, asked)
+  return asked
+}
 export const readNote = (text: string) => call<NoteReading>('/api/intake', post({ text }))
 export const getIntakeInfo = () => call<IntakeInfo>('/api/intake/info')
 export const getPrecheck = () => call<Precheck>('/api/precheck')

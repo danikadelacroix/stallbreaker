@@ -53,14 +53,14 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                     : `${String(d.part)} sourced from ${String(d.source)} (${money(d.cost)}), arriving ${clock(Number(d.arrives_min))}.`}
                   {' '}Plan approved ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
                 </p>
+                {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason} <span className="muted small">({d.reason_by})</span></p>}
                 {byHand.length > 0 && <p className="by-hand"><strong>To do by hand:</strong> {byHand.join(' ')}</p>}
                 {(d.customer_messages ?? []).map((m) => (
                   <blockquote key={m.ro_id}>
-                    <span className="msg-label">Draft message to the customer of {m.ro_id}</span>
+                    <span className="msg-label">Draft message to the customer of {m.ro_id}{m.written_by ? ` · ${m.written_by}` : ''}</span>
                     {m.text}
                   </blockquote>
                 ))}
-                {(d.customer_messages ?? []).length > 0 && <p className="muted small">Written by: {String(d.messages_written_by)}</p>}
               </li>
             )
           }

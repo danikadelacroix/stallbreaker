@@ -86,3 +86,14 @@
 /* a job's details, at the side */
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 30; overflow-y: auto; padding: 14px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -16px 0 40px rgba(0, 0, 0, 0.16); }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+
+/* why this plan, and what the customer is told (spec 103) */
+.plan-why { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin: 0 0 14px; }
+.plan-why-h { font: 600 12px var(--font-mono); color: var(--accent-ink); margin-bottom: 3px; }
+.plan-why-h span { color: var(--slate); font-weight: 500; margin-left: 8px; }
+.plan-why-text { font-size: 15.5px; line-height: 1.5; }
+.plan.alt .plan-why-text { font-size: 14px; color: var(--slate); margin-bottom: 8px; }
+.plan-told { margin-bottom: 10px; }
+.plan-told blockquote { margin: 6px 0 0; padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; line-height: 1.5; }
+.plan-by { font-size: 12.5px; color: var(--slate); margin-bottom: 12px; }
+.log-why { font-size: 13.5px; margin-top: 4px; }

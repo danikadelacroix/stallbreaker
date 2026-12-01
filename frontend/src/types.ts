@@ -93,7 +93,7 @@ export interface Proposal {
 
 export interface LogEntry {
   id: number; at_min: number; kind: string
-  detail: Record<string, unknown> & { customer_messages?: { ro_id: string; text: string }[] }
+  detail: Record<string, unknown> & { customer_messages?: { ro_id: string; text: string; written_by?: string }[]; reason?: string; reason_by?: string }
 }
 
 export interface PrecheckItem {
@@ -154,3 +154,11 @@ export interface TodoItem {
 export interface Journey { step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string }
 
 export interface RolesNow { now_min: number; journey: Journey; todo: Record<RoleId, TodoItem[]>; later: TodoItem[] }
+
+/** Why a plan, and a draft message for each customer it makes late (spec 103). Written by a model or as fixed wording. */
+export interface PlanWords {
+  option: string; reason: string; reason_by: string
+  messages: { ro_id: string; vehicle: string; text: string; written_by: string }[]
+  /** Set when a model was set up and some piece of its text was not used. */
+  fell_back_because: string | null
+}

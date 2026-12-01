@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from shopcore import Assign, Plan, Source, Stall, _stall_in_progress, hold_or_roll_out, metrics, right_shift, validate  # noqa: E402
 
-from . import claims, db, policy, repo, sourcing  # noqa: E402
+from . import claims, db, llm, policy, repo, sourcing, words  # noqa: E402
 
 OPTIONS = [
     ("keep_promises", "Fewest missed promises", ("late", "tard", "cost", "moves", "shift", "hold")),
@@ -405,13 +405,28 @@ def get(conn, proposal_id):
     return {"id": row["id"], "status": row["status"], "plan_version": row["plan_version"], **json.loads(row["payload"])}
 
 
-def _customer_message(vehicle, ro_id, promise_min, end_min, waiting_for_part):
-    """Fixed wording for now. An LLM will draft this later; it will never change the plan.
-    Only the customer whose car is waiting for the part is told about a part."""
-    why = ("a part for the repair had to be brought in from another location" if waiting_for_part
-           else "we had to re-arrange today's work after a delay on another repair")
-    return (f"Update on your {vehicle} ({ro_id}): {why}. "
-            f"It will be ready at {repo.clock(end_min)}, not {repo.clock(promise_min)} as promised. We are sorry for the delay.")
+_customer_message = words.customer_message  # the fixed wording for a customer (spec 103)
+
+
+def words_for(conn, proposal_id, option_key):
+    """The reason for one plan and its customer messages (spec 103). A model's words are written once and kept with the proposal."""
+    p = get(conn, proposal_id)
+    if p["status"] != "open":
+        raise StallError(409, "This proposal is no longer open.")
+    opt = next((o for o in p["options"] if o["key"] == option_key), None)
+    if opt is None:
+        raise StallError(422, "That plan option does not exist.")
+    kept = (p.get("words") or {}).get(option_key)
+    if kept:
+        return kept
+    ask = llm.reader()
+    written = words.write(p, opt, ask)
+    if ask is not None:  # fixed wording is the same every time; only a model's words need keeping
+        payload = json.loads(conn.execute("SELECT payload FROM proposals WHERE id = ?", (proposal_id,)).fetchone()["payload"])
+        payload.setdefault("words", {})[option_key] = written
+        conn.execute("UPDATE proposals SET payload = ? WHERE id = ?", (json.dumps(payload), proposal_id))
+        conn.commit()
+    return written
 
 
 def approve(conn, proposal_id, option_key, expected_version=None, expected_ro=None):
@@ -460,16 +475,16 @@ def approve(conn, proposal_id, option_key, expected_version=None, expected_ro=No
         claims.cancel(conn, ro_id, p["part_id"], p["qty"], give_back=not said_no)
         claims.place(conn, ro_id, p["part_id"], p["qty"], opt["source_id"], opt["source_name"], opt["arrives_min"], opt["cost"], now,
                      moved_from=p["old_source_id"] if late else None)
-    provisional = {part["ro_id"] for part in opt.get("unresolved_parts", [])}
-    messages = [{"ro_id": o["ro_id"], "text": _customer_message(o["vehicle"], o["ro_id"], o["promise_min"], o["end_min"], o["ro_id"] == ro_id)}
-                for o in opt["late_orders"] if (not o["late_before"] or o["ro_id"] == ro_id)
-                and o["ro_id"] not in provisional]
+    # The words that were on the card when the manager approved, or the fixed wording if the card never asked (spec 103 rule 8).
+    said = (p.get("words") or {}).get(option_key) or words.fixed(p, opt)
+    messages = [{"ro_id": m["ro_id"], "text": m["text"], "written_by": m["written_by"]} for m in said["messages"]]
     detail = {"ro_id": ro_id, "part": p["part_name"], "source": opt["source_name"], "arrives_min": opt["arrives_min"], "cost": 0 if kept else opt["cost"],
               "option": opt["title"], "missed_promises": opt["missed_promises"], "jobs_moved": [c["ro_id"] for c in opt["changes"]],
               "bay_blocked_min": opt["bay_blocked_min"], "bay_decision": opt.get("bay_decision"), "bay_note": opt.get("bay_note"),
               "proven_best": opt["proven_best"],
               "needed_a_person_because": opt.get("needs_you", []), "decided_by": "manager",
-              "customer_messages": messages, "messages_written_by": "fixed template (LLM not connected)"}
+              "reason": said["reason"], "reason_by": said["reason_by"],
+              "customer_messages": messages, "messages_written_by": words.written_by(messages)}
     if late:
         detail.update(old_arrives_min=p["old_arrives_min"], why=p["why"])
     if late and not kept:

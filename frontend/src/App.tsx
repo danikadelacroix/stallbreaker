@@ -198,7 +198,7 @@ export default function App() {
       <div className="mgr-main">
         {proposal && (
           <StallCard
-            proposal={proposal} previewKey={option!.key} busy={busy}
+            key={proposal.id} proposal={proposal} previewKey={option!.key} busy={busy}
             onPreview={setPreviewKey}
             onForce={(src) => {
               if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, src, proposal.forced_bay)

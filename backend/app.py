@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import days, db, intake, precheck, repo, roles, seed, stalls
+from . import days, db, intake, llm, precheck, repo, roles, seed, stalls
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -75,7 +75,10 @@ async def _serve_day(request, call_next, day, known):
         return JSONResponse({"detail": "Hosted demo storage is unavailable."}, status_code=503)
     version = None
     before = None
-    changed = request.method == "POST" and request.url.path not in READ_ONLY_POSTS
+    path = request.url.path
+    # With no model set up, a plan's words are worked out from the plan each time and nothing is saved (spec 103 rule 9).
+    just_words = path.endswith("/words") and llm.reader() is None
+    changed = request.method == "POST" and path not in READ_ONLY_POSTS and not just_words
     try:
         version = await run_in_threadpool(days.catch_up, day, known)
         if changed and known != version and request.headers.get("x-day-version") is not None:
@@ -134,6 +137,10 @@ class Answer(BaseModel):
 
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=600, description="What the technician typed or said")
+
+
+class WordsFor(BaseModel):
+    option: str = Field(pattern=r"^[a-z_]{1,30}$")
 
 
 class Approval(BaseModel):
@@ -209,6 +216,13 @@ def get_proposal(proposal_id: int):
 def approve_proposal(proposal_id: int, body: Approval):
     decided = _guard(lambda: stalls.approve(conn(), proposal_id, body.option, body.plan_version, body.ro_id))
     return {"decided": decided, "day": repo.day(conn())}
+
+
+@app.post("/api/proposals/{proposal_id}/words")
+@one_at_a_time
+def proposal_words(proposal_id: int, body: WordsFor):
+    """Why this plan, and a draft message for each customer it makes late (spec 103). Changes no plan."""
+    return _guard(lambda: stalls.words_for(conn(), proposal_id, body.option))
 
 
 @app.post("/api/proposals/{proposal_id}/dismiss")

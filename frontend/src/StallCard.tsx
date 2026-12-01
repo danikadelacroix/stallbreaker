@@ -1,5 +1,6 @@
-import type { PlanOption, Proposal } from './types'
-import { clock, span, wayBackText } from './api'
+import { useEffect, useState } from 'react'
+import type { PlanOption, PlanWords, Proposal } from './types'
+import { clock, getWords, span, wayBackText } from './api'
 
 interface Props {
   proposal: Proposal
@@ -29,6 +30,10 @@ function marginText(o: PlanOption, roId: string): string {
 
 interface PlanProps {
   o: PlanOption; proposal: Proposal; title: string; hero: boolean; chosen: boolean; busy: boolean
+  /** Why this plan and what the customer is told; null while they are being written or if they could not be. */
+  words: PlanWords | null
+  /** True while this plan's words are being written. */
+  writing: boolean
   /** True when this plan stays with a source that has already been ordered from. */
   alreadyOrdered: boolean
   /** What the manager may switch the bay decision to, if anything. */
@@ -73,7 +78,15 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
   )
 }
 
-function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
+/** Who wrote the words on a plan, and that they were checked (spec 103 rule 8). */
+function byLine(w: PlanWords): string {
+  const model = [w.reason_by, ...w.messages.map((m) => m.written_by)].find((by) => by.startsWith('model: '))?.replace('model: ', '')
+  if (w.fell_back_because) return `Fixed wording was used where the model's text could not be: ${w.fell_back_because}.`
+  if (model) return `Written by ${model}. Every time and number in it was checked against the plan.`
+  return 'Fixed wording, built from the plan. A model writes this once one is set up.'
+}
+
+function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
   const nr = p.no_replan
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
   const proven = (
@@ -100,6 +113,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
         <p className="plan-inline">
           <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
         </p>
+        {words && <p className="plan-why-text">{words.reason}</p>}
         {needs}
         <details><summary>What moves, and how much room there is</summary><Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} /></details>
         {buttons}
@@ -110,6 +124,10 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
     <article className={`plan hero ${chosen ? 'chosen' : ''}`}>
       <header><p className="plan-kicker">{title}</p>{proven}</header>
       <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+      <div className="plan-why" aria-live="polite">
+        <p className="plan-why-h">Why this plan</p>
+        <p className="plan-why-text">{words ? words.reason : writing ? 'Writing the reason…' : 'The reason could not be loaded. The numbers below are the plan.'}</p>
+      </div>
       <ul className="plan-numbers">
         <li className={o.missed_promises ? 'bad' : 'good'}>
           <strong>{o.missed_promises}</strong><span>{promises(o.missed_promises)}</span><small>{nr.missed_promises} if nobody re-plans</small>
@@ -121,14 +139,38 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
       <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and changing nothing else.</p>
       {needs}
       <Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} />
+      {words && words.messages.length > 0 && (
+        <div className="plan-told">
+          <p className="plan-why-h">What the customer is told <span>a draft: nothing is sent</span></p>
+          {words.messages.map((m) => (
+            <blockquote key={m.ro_id}><span className="msg-label">{m.ro_id} · {m.vehicle}</span>{m.text}</blockquote>
+          ))}
+        </div>
+      )}
+      {words && <p className="plan-by">{byLine(words)}</p>}
       {buttons}
     </article>
   )
 }
 
 /** One stall: where the part could come from, and the plans the engine offers. */
-export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, onBay, onApprove, onDismiss }: Props) {
+export function StallCard({ proposal: p, previewKey, busy: working, onPreview, onForce, onBay, onApprove, onDismiss }: Props) {
   const shown = p.options.find((o) => o.key === previewKey) ?? p.options[0]
+  // The words for each plan looked at so far. They are asked for once per plan; until they are back the card's buttons wait,
+  // so an approval never crosses a save in flight (spec 103 rules 3, 9).
+  const [words, setWords] = useState<Record<string, PlanWords>>({})
+  const [writing, setWriting] = useState<string | null>(null)
+  useEffect(() => {
+    if (words[shown.key]) return
+    let alive = true
+    setWriting(shown.key)
+    getWords(p.id, shown.key)
+      .then((w) => { if (alive) setWords((all) => ({ ...all, [shown.key]: w })) })
+      .catch(() => { /* the card says the reason could not be loaded */ })
+      .finally(() => { if (alive) setWriting(null) })
+    return () => { alive = false }
+  }, [p.id, shown.key, words])
+  const busy = working || writing !== null
   const nr = p.no_replan
   const late = p.kind === 'late_part'
   const gone = p.why === 'cannot_supply' ? 'cannot supply' : 'past its time'
@@ -152,6 +194,7 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
       <div className="plans">
         {p.options.map((o, i) => (
           <Plan key={o.key} o={o} proposal={p} hero={i === 0} chosen={o.key === shown.key} busy={busy}
+            words={words[o.key] ?? null} writing={writing === o.key}
             title={p.forced_source ? (p.options.length === 1 ? 'Plan with the source you chose' : `With the source you chose · ${o.title.toLowerCase()}`)
               : i === 0 ? `Recommended · ${o.title === 'Recommended plan' ? 'the best plan found' : o.title.toLowerCase()}` : o.title}
             alreadyOrdered={late && o.source_id === p.old_source_id}

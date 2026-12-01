@@ -1,6 +1,6 @@
 # 103 Why this plan, and what the customer is told
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
+**Status:** Built; no real model has written yet · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
 
 ## Why
 
@@ -52,15 +52,34 @@ messages as approved.
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rules 1, 4: with no model, the reason and one message per newly late customer come from fixed wording and say so | `test_without_a_model_the_words_are_fixed_wording` (to write) |
-| A2 | Rules 5, 8: a model's reason and messages that pass are used and labelled with its name | `test_a_models_words_are_used_and_labelled` (to write) |
-| A3 | Rule 6: a time or number that is not in the facts throws that piece away, and only that piece | `test_an_invented_time_or_number_is_thrown_away` (to write) |
-| A4 | Rule 6: a customer message with money, another repair order, the source's name, or without the new ready time is thrown away; a missing or extra message is too | `test_a_customer_message_keeps_to_its_own_repair` (to write) |
-| A5 | Rule 5: the request holds the plan's facts and nothing else about a person | `test_the_model_is_given_only_the_plans_facts` (to write) |
-| A6 | Rule 7: a busy provider gives fixed wording at once and the reason is named | `test_a_busy_provider_gives_fixed_wording` (to write) |
-| A7 | Rule 9: the same plan's words are asked for once | `test_a_plans_words_are_written_once` (to write) |
-| A8 | Rules 2, 8: approving keeps the words that were on the card in the log, and the plan is the same with and without a model | `test_the_log_keeps_the_words_and_the_plan_is_unchanged` (to write) |
-| A9 | Rule 3 and the screen | manual check in a browser, written down below once done |
+| A1 | Rules 1, 4: with no model, the reason and one message per newly late customer come from fixed wording and say so | `test_without_a_model_the_words_are_fixed_wording` |
+| A2 | Rules 5, 8: a model's reason and messages that pass are used and labelled with its name | `test_a_models_words_are_used_and_labelled` |
+| A3 | Rule 6: a time or number that is not in the facts throws that piece away, and only that piece | `test_an_invented_time_or_number_is_thrown_away` |
+| A4 | Rule 6: a customer message with money, another repair order, the source's name, or without the new ready time is thrown away; a missing or extra message is too | `test_a_customer_message_keeps_to_its_own_repair` |
+| A5 | Rule 5: the request holds the plan's facts and nothing else about a person | `test_the_model_is_given_only_the_plans_facts` |
+| A6 | Rule 7: a busy provider gives fixed wording at once and the reason is named | `test_a_busy_provider_gives_fixed_wording` |
+| A7 | Rule 9: the same plan's words are asked for once | `test_a_plans_words_are_written_once` |
+| A8 | Rules 2, 8: approving keeps the words that were on the card in the log, and the plan is the same with and without a model | `test_the_log_keeps_the_words_and_the_plan_is_unchanged` |
+| A9 | Rule 3 and the screen | manual check, below |
+
+## Manual check (2 Dec 2026, local, Chrome)
+
+- No model set up, phone width (375 px): the recommended plan opens with "Why this plan" and the fixed
+  reason ("Local vendor gets the water pump gasket kit here at 11:30, the earliest any safe source can…"),
+  the draft message for RO-1013 sits under the facts, and the line under it says "Fixed wording, built
+  from the plan."
+- A stand-in model in place of a provider (a local script, no provider reached), wide screen: its reason
+  and message show on the card with "Written by demo stand-in. Every time and number in it was checked
+  against the plan." After approving, the decision log shows the same reason and message, each marked
+  "model: demo stand-in". The card's buttons wait until the words are back.
+- Still to do with a real key: read what a real model writes for the demo day's stalls.
+
+## Where it stands
+
+Built and tested with stand-ins. The hosted copy has no key yet, so it shows the fixed wording.
+Once `LLM_PROVIDER` and `LLM_API_KEY` are set (121), the model writes the reason and the messages
+straight away: unlike the note reader, wording has no score to beat first, because each text is
+checked against the plan and a person reads it before it goes anywhere.
 
 ## Out of scope
 

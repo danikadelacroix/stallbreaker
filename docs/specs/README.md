@@ -18,7 +18,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [006 Web app](006-web-app.md) | Built | manual checks (no UI tests yet) |
 | [101 Results page](101-results-page.md) | Proposed | |
 | [102 Busy demo day](102-busy-day.md) | Not planned | |
-| [103 Why this plan, and what the customer is told](103-llm-explanations.md) | Proposed | |
+| [103 Why this plan, and what the customer is told](103-llm-explanations.md) | Built; no real model has written yet | `tests/test_words.py`, manual checks |
 | [104 Every demo case solves](104-every-case-solves.md) | Fast version built | `tests/test_api.py` |
 | [105 Run anywhere: deployed and offline](105-deploy-and-offline.md) | Proposed | |
 | [106 UI tests](106-ui-tests.md) | Proposed | |

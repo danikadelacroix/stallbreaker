@@ -123,10 +123,12 @@ demand was higher than what the lending store would have left. A store above 30%
 unsafe and is not chosen unless a manager forces it. This is a simple frequency that anyone
 can check, not a forecast model.
 
-**Reading notes** (`backend/intake.py`, `backend/llm.py`)
+**Where a language model is used** (`backend/llm.py`, `backend/intake.py`, `backend/words.py`)
 
-A language model has one job here: reading messy notes. It never chooses a source, a schedule
-or a time in the plan.
+A language model has two jobs here, both with words: reading messy notes, and wording a plan
+the solver has already chosen. It never chooses a source, a schedule or a time in the plan.
+
+Reading notes:
 
 - A reader turns a note into a repair order, a part, and what happened. It may only choose
   from the day's open repair orders and the parts each one needs.
@@ -146,7 +148,16 @@ or a time in the plan.
   on the outside notes: `.venv/bin/python experiments/intake_eval.py --live --outside`. One note
   is about 1,900 tokens of prompt.
 
-Customer messages still use a fixed template and are labelled as such.
+Wording a plan (spec 103):
+
+- The decision card opens with "Why this plan", one or two sentences, and shows a draft message
+  for each customer the plan makes late, before the manager approves. Nothing is sent.
+- With no model set up the wording is fixed and built from the plan's own facts, and says so.
+- With a model, one request per plan holds only that plan's facts. Its text is used only if every
+  time, number and repair order in it is in those facts, and a customer message must name its own
+  repair order and new ready time and nothing about money, another repair or the source. A piece
+  that fails is replaced by the fixed wording, and the card says why.
+- The log keeps the words that were on the card when the plan was approved, and who wrote them.
 
 ## Project layout
 
@@ -157,13 +168,13 @@ Customer messages still use a fixed template and are labelled as such.
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 114 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role |
+| `tests/` | 122 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 8 on the words for a plan |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 114 checks
+.venv/bin/python -m pytest -q                      # 122 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

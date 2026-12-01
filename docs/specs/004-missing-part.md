@@ -34,7 +34,7 @@ plan costs in missed promises, approves once, and the day is re-planned.
 12. The options are saved as an open proposal. A new report replaces any open proposal.
 13. Approving one option makes it the live plan. For a job in progress, the work done so far and the blocked bay are stored as segments, and the job is pinned for later stalls.
 14. The part is recorded as on its way and the lending store's stock goes down.
-15. The log gets a `stall_resolved` entry with the decision, the jobs moved, and a draft message for every customer whose promise is newly missed. Messages come from a fixed template and say so.
+15. The log gets a `stall_resolved` entry with the decision, the jobs moved, and a draft message for every customer whose promise is newly missed. Messages are fixed wording unless a model is set up, and say who wrote them (103).
 16. A proposal can be approved once. A proposal made before the plan changed (older `plan_version`) cannot be approved: 409, report again.
 17. A proposal can be dismissed without deciding.
 18. A later stall plans around earlier ones: the earlier stalled job does not move and its bay stays blocked.
