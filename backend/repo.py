@@ -55,6 +55,13 @@ def reported_shortages(conn):
     return {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
 
 
+def parts_blocked(conn):
+    requests = {(r["ro_id"], r["part_id"]): r["state"] for r in conn.execute("SELECT ro_id, part_id, state FROM sourced")}
+    return {key for key, state in requests.items() if state != "received"} | {
+        key for key in reported_shortages(conn) if requests.get(key) != "received"
+    }
+
+
 def peg(conn, now, planned=None, covered=None):
     """Hand out the home store's stock to the jobs that were open when it was counted, in the
     order they start. Jobs that have finished since still used their parts, so they count against
@@ -125,10 +132,12 @@ def day(conn):
             "start_min": a["start_min"] if a else None, "end_min": a["end_min"] if a else None,
             "technician": a["tech_id"] if a else None, "bay": a["bay_id"] if a else None,
             # A job cannot get past its start without an ordered part that never arrived (spec 118 rule 3).
-            "status": ("waiting_for_part" if (r["id"] in stalled and now < a["start_min"]) or (r["id"] in unreceived and now >= a["start_min"])
+            "status": ("waiting_for_part" if (r["id"] in stalled and now < a["start_min"]) or (
+                now >= a["start_min"] and (r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], []))))
                        else status_of(a["start_min"], a["end_min"], now)) if a else "unplanned",
             "late": bool(a and a["end_min"] > r["promise_min"]),
             "short_of_parts": any(p["shortfall"] or p["reported_missing"] for p in needs.get(r["id"], [])),
+            "parts_blocked": r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], [])),
         })
     requests = claims.of_day(conn, now, orders)
     for o in orders:
@@ -144,7 +153,8 @@ def day(conn):
         "bays": [{"id": r["id"], "name": r["name"], "kind": r["kind"]} for r in conn.execute("SELECT * FROM bays ORDER BY rowid")],
         "orders": orders,
         "segments": segments,
-        "open_proposal_id": (conn.execute("SELECT id FROM proposals WHERE status = 'open' ORDER BY id DESC LIMIT 1").fetchone() or [None])[0],
+        "open_proposal_id": (conn.execute("SELECT public_id FROM proposals WHERE status = 'open' AND plan_version = ? ORDER BY id DESC LIMIT 1",
+                                          (db.get_meta(conn, "plan_version", 1),)).fetchone() or [None])[0],
         "summary": {
             "orders": len(orders),
             "done": sum(o["status"] == "done" for o in orders),

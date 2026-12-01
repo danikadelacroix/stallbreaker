@@ -16,6 +16,7 @@ technician's first action below the fold, notes lost on failure, numbers that mi
 
 1. `POST /api/shortages` saves one observation per repair and part before planning. It accepts reports while any draft is open and returns the saved repair and part. A duplicate succeeds without creating another row or publishing another revision. For a visitor's day, a report is checked against the latest saved revision and can retry a competing storage write up to two times. Closing or recalculating a draft leaves its observation intact. The existing combined report-and-plan action still returns a draft and allows one current draft at a time during the role-view transition.
 2. When the server refuses or fails, nothing the person typed is lost: the note stays in the box with its reading.
+   Each draft has its own immutable ID. Approval requires the draft's plan revision and checks it against the current day. A reset, recalculation, or intervening plan change makes the old approval fail with 409.
 
 **Physical progress**
 
@@ -53,7 +54,7 @@ technician's first action below the fold, notes lost on failure, numbers that mi
 |---|---|---|
 | A1 | Rule 1 | `test_reports_survive_draft_recalculation_and_dismissal`, `test_two_tabs_can_report_using_the_same_day_revision`, `test_report_retries_a_competing_saved_revision`, `test_report_stops_after_two_saved_revision_retries` |
 | A2 | Rule 3 | `test_an_unreceived_part_keeps_the_job_waiting` |
-| A3 | Rule 4 | `test_a_refusal_keeps_the_work_that_was_left` |
+| A3 | Rule 4 | `test_a_refusal_keeps_the_work_that_was_left`, `test_refusal_preserves_the_mechanics_other_work` |
 | A4 | Rule 5 | `test_a_plan_past_closing_needs_the_manager` |
 | A5 | Rule 6 | `test_the_checker_refuses_an_incomplete_stalled_job` |
 | A6 | Rules 7, 13 | `test_the_three_role_handoff` |

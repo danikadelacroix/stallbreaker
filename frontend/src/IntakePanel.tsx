@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { IntakeInfo, NoteReading } from './types'
+import type { IntakeInfo, NoteReading, SupplierRef } from './types'
 import { clock, getIntakeInfo, readNote } from './api'
 import { useDictation } from './useDictation'
 import { useReadBack } from './useReadBack'
@@ -12,11 +12,11 @@ interface Props {
   /** The reading was confirmed: open the stall for this job and part. */
   onMissing: (roId: string, partId: string) => Done
   /** The reading was confirmed: a part on its way will arrive at a new time. */
-  onLate: (roId: string, partId: string, arrives: number) => Done
+  onLate: (roId: string, partId: string, arrives: number, ref: SupplierRef) => Done
   /** The reading was confirmed: the source said yes, or the part is here. */
-  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received') => Done
+  onAnswer: (roId: string, partId: string, answer: 'confirmed' | 'received', ref: SupplierRef) => Done
   /** The reading was confirmed: the source cannot supply the part. */
-  onCannotSupply: (roId: string, partId: string) => Done
+  onCannotSupply: (roId: string, partId: string, ref: SupplierRef) => Done
   /** The question above the box, and its example. Each role asks in its own words. */
   label?: string; placeholder?: string
   /** The readings this role acts on. Any other reading is shown with `notYours` instead of a yes button. */
@@ -144,9 +144,14 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 <button type="button" className="ghost" disabled={busy} onClick={() => { setReading(null); voice.stop() }}>{mine ? 'No, that is wrong' : 'Close'}</button>
                 {mine && !paused && <button type="button" className="primary" disabled={busy} onClick={async () => {
                   const ro = reading.ro_id!, part = reading.part_id!
-                  const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!)
-                    : reading.kind === 'confirmed' || reading.kind === 'received' ? await onAnswer(ro, part, reading.kind)
-                    : reading.kind === 'cannot_supply' ? await onCannotSupply(ro, part)
+                  const ref = reading.request
+                  if (reading.kind !== 'missing_part' && !ref) {
+                    setProblem('Read the note again to identify the current supplier request.')
+                    return
+                  }
+                  const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!, ref!)
+                    : reading.kind === 'confirmed' || reading.kind === 'received' ? await onAnswer(ro, part, reading.kind, ref!)
+                    : reading.kind === 'cannot_supply' ? await onCannotSupply(ro, part, ref!)
                     : await onMissing(ro, part)
                   if (accepted !== false) clear()
                 }}>{yes?.[reading.kind] ?? YES[reading.kind]}</button>}

@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+from uuid import NAMESPACE_URL, uuid5
 
 DB_PATH = os.environ.get("STALLBREAKER_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "stallbreaker.db"))
 
@@ -51,6 +52,21 @@ def connect(path=None):
         for t in TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {t}")
         conn.executescript(SCHEMA)
+    # Older snapshots can be opened independently by multiple workers. Give legacy requests the
+    # same identity on each worker until the first new snapshot is published.
+    with conn:
+        if "public_id" not in columns("proposals"):
+            conn.execute("ALTER TABLE proposals ADD COLUMN public_id TEXT")
+            conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open'")
+        if "request_id" not in columns("sourced"):
+            conn.execute("ALTER TABLE sourced ADD COLUMN request_id TEXT")
+            conn.execute("ALTER TABLE sourced ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+            namespace = uuid5(NAMESPACE_URL, os.path.basename(path or DB_PATH))
+            for row in conn.execute("SELECT rowid, ro_id, part_id, source_id, requested_min FROM sourced").fetchall():
+                identity = uuid5(namespace, repr(tuple(row)))
+                conn.execute("UPDATE sourced SET request_id = ? WHERE rowid = ?", (identity.hex, row["rowid"]))
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS proposal_public_id ON proposals(public_id)")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS supplier_request_id ON sourced(request_id)")
     seed_value = get_meta(conn, "seed")
     if seed_value is not None and not get_meta(conn, "separate_readiness"):
         from .seed import restore_legacy_readiness
@@ -78,6 +94,7 @@ def bump_plan_version(conn):
     set_meta(conn, "plan_version", get_meta(conn, "plan_version", 1) + 1)
 
 
-def set_meta(conn, key, value):
+def set_meta(conn, key, value, *, commit=True):
     conn.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
-    conn.commit()
+    if commit:
+        conn.commit()

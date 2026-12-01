@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import app as app_module, intake, llm  # noqa: E402
 
+from supplier_events import supplier_event  # noqa: E402
+
 client = TestClient(app_module.app)
 
 
@@ -166,19 +168,19 @@ def test_a_reply_that_cannot_be_read_says_why():
     assert two["kind"] == "unclear" and "repair order number" in two["why_unclear"]
     wrong = read("vendor confirmed the tensioner for 1017")
     assert wrong["kind"] == "unclear" and "Sister store North" in wrong["why_unclear"]
-    client.post("/api/requests/answer", json={"ro_id": "RO-1035", "part_id": "BRK-PAD-F", "answer": "confirmed"})
+    supplier_event(client, "/api/requests/answer", {"ro_id": "RO-1035", "part_id": "BRK-PAD-F", "answer": "confirmed"})
     again = read("east confirmed 1035 pads")
     assert again["kind"] == "unclear" and "already confirmed" in again["why_unclear"]
-    client.post("/api/requests/answer", json={"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "received"})
+    supplier_event(client, "/api/requests/answer", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "answer": "received"})
     for note in ("tensioner for 1017 is here", "north says tensioner for 1017 wont be here till 12:30"):
         got = read(note)
         assert got["kind"] == "unclear" and "already" in got["why_unclear"], note
-    client.post("/api/requests/answer", json={"ro_id": "RO-1035", "part_id": "BRK-PAD-F", "answer": "received"})
+    supplier_event(client, "/api/requests/answer", {"ro_id": "RO-1035", "part_id": "BRK-PAD-F", "answer": "received"})
     other = read("pads from east arrived")
     assert (other["kind"], other["ro_id"]) == ("received", "RO-1040"), "the pads already here for RO-1035 do not count"
-    client.post("/api/clock", json={"now_min": 345})  # RO-1040 (13:30) is under way and its pads never came
-    started = read("east cant get the brake pads for 1040")
-    assert started["kind"] == "unclear" and "report it missing" in started["why_unclear"]
+    client.post("/api/clock", json={"now_min": 345})
+    overdue = read("east cant get the brake pads for 1040")
+    assert overdue["kind"] == "cannot_supply" and overdue["request"]["request_id"]
 
 
 def test_reading_a_reply_changes_nothing():

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
-import type { Day, Order, PartNeed } from '../types'
+import type { Day, Order, PartNeed, SupplierRef } from '../types'
 import { answerRequest, clock, getDay, reportShortage } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { StartHere } from '../StartHere'
@@ -48,8 +48,8 @@ export function TechnicianView() {
     // The report is already saved. Poll again if the immediate refresh fails.
     await load().catch(() => undefined)
   })
-  const here = (roId: string, partId: string) => run(async () => {
-    setDay(await answerRequest(roId, partId, 'received'))
+  const here = (roId: string, partId: string, ref: SupplierRef) => run(async () => {
+    setDay(await answerRequest(roId, partId, 'received', ref))
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
   const pick = (name: string) => { setMe(name); try { localStorage.setItem(ME, name) } catch { /* this visit only */ } }
@@ -71,8 +71,8 @@ export function TechnicianView() {
           </div>
           <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
         </div>
-        {o.short_of_parts && <p className="job-late">Planned times are provisional while parts are missing.</p>}
-        {o.late && !o.short_of_parts && <p className="job-late">This job will finish after its promise time.</p>}
+        {(o.short_of_parts || o.parts_blocked) && <p className="job-late">Planned times are provisional while parts are missing.</p>}
+        {o.late && !o.short_of_parts && !o.parts_blocked && <p className="job-late">This job will finish after its promise time.</p>}
         {o.parts.length > 0 && (
           <ul className="job-parts">
             {o.parts.map((p) => {
@@ -81,7 +81,7 @@ export function TechnicianView() {
                 <li key={p.part_id}>
                   <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
                   {o.status !== 'done' && p.request?.state !== 'received' && !p.reported_missing && <button type="button" className="link" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
-                  {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id)}>It is here</button>}
+                  {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id, p.request!)}>It is here</button>}
                 </li>
               )
             })}
@@ -124,7 +124,7 @@ export function TechnicianView() {
           <IntakePanel busy={busy} label="What is wrong? Say it or type it." placeholder="For example: 1013 no gasket kit in the bin"
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
             yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }}
-            onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part) => here(ro, part)}
+            onMissing={report} onAnswer={(ro, part, _what, ref) => here(ro, part, ref)}
             onLate={() => undefined} onCannotSupply={() => undefined} />
         </div>
 

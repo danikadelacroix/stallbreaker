@@ -318,9 +318,6 @@ def check(conn, reading, text):
             return _unclear(f"The {name} for {order['id']} was ordered from {req['source_name']}, not {row['name'] if row else source}.")
         if kind == "confirmed" and req["state"] == "confirmed":
             return _unclear(f"{req['source_name']} already confirmed the {name} for {order['id']}.")
-        waiting_in_bay = conn.execute("SELECT 1 FROM segments WHERE ro_id = ?", (order["id"],)).fetchone() is not None
-        if kind == "cannot_supply" and order["start_min"] is not None and order["start_min"] < now and not waiting_in_bay:  # under way without it
-            return _unclear(f"{order['id']} is already under way without the {name}. If it is not here, report it missing from the job panel.")
         if kind == "late_part" and (not isinstance(arrives, int) or arrives <= now or arrives > 900):
             return _unclear("Could not read a new arrival time later than now.")
     return {"kind": reading["kind"], "ro_id": order["id"], "part_id": need["part_id"],
@@ -380,7 +377,8 @@ def _describe(conn, reading):
     part = next((p for p in order["parts"] if p["part_id"] == reading["part_id"]), None) if order else None
     req = part["request"] if part and reading["kind"] not in ("missing_part", "unclear") else None
     return {**reading, "vehicle": order["vehicle"] if order else None, "description": order["description"] if order else None,
-            "part_name": part["name"] if part else None, "source_name": req["source_name"] if req else None}
+            "part_name": part["name"] if part else None, "source_name": req["source_name"] if req else None,
+            "request": {"request_id": req["request_id"], "revision": req["revision"]} if req else None}
 
 
 def read(conn, text):

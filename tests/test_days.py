@@ -113,6 +113,26 @@ def test_a_server_copy_that_is_behind_catches_up(store):
     assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 180
 
 
+def test_receipt_retry_from_an_old_day_revision_preserves_receipt(store):
+    day = "f8" * 16
+    ordered = client.post("/api/precheck/order", headers=visitor(day, 0))
+    assert ordered.status_code == 200
+    job = next(o for o in ordered.json()["day"]["orders"] if o["id"] == "RO-1017")
+    part = next(p for p in job["parts"] if p["part_id"] == "TMG-TNS")
+    req = part["request"]
+    body = {"ro_id": job["id"], "part_id": part["part_id"], "answer": "received",
+            "request_id": req["request_id"], "request_revision": req["revision"]}
+    tab = visitor(day, version(ordered))
+    first = client.post("/api/requests/answer", headers=tab, json=body)
+    retry = client.post("/api/requests/answer", headers=tab, json=body)
+    assert first.status_code == retry.status_code == 200
+    assert first.json() == retry.json()
+    assert version(first) == version(retry) == version(ordered) + 1
+    stale = client.post("/api/requests/answer", headers=tab, json={**body, "answer": "confirmed"})
+    assert stale.status_code == 409
+    assert store.puts == 2
+
+
 def reported_shortages(day):
     rows = days.connection(day).execute("SELECT ro_id, part_id FROM reported_shortages")
     return {tuple(row) for row in rows}

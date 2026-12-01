@@ -5,13 +5,15 @@ and 'received' when the part is here. For each request this module works out, fr
 stands, when the part is needed, which other source could step in, and the last moment to switch
 to it without changing the plan. Nothing here contacts a source or changes the plan.
 """
+from uuid import uuid4
+
 from . import sourcing
 
 
 def place(conn, ro_id, part_id, qty, source_id, source_name, arrives_min, cost, now, moved_from=None):
     """Record a new request and take the part off the lending store's count."""
-    conn.execute("""INSERT INTO sourced (ro_id, part_id, source_id, source_name, arrives_min, cost, state, requested_min, moved_from)
-                    VALUES (?, ?, ?, ?, ?, ?, 'requested', ?, ?)""", (ro_id, part_id, source_id, source_name, arrives_min, cost, now, moved_from))
+    conn.execute("""INSERT INTO sourced (ro_id, part_id, source_id, source_name, arrives_min, cost, state, requested_min, moved_from, request_id)
+                    VALUES (?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?)""", (ro_id, part_id, source_id, source_name, arrives_min, cost, now, moved_from, uuid4().hex))
     conn.execute("UPDATE stock SET on_hand = on_hand - ? WHERE store_id = ? AND part_id = ?", (qty, source_id, part_id))
 
 
@@ -51,5 +53,6 @@ def of_day(conn, now, orders):
                 chase = "no_answer"
             elif now >= r["arrives_min"]:
                 chase = "not_here"
-        out[key] = {"state": r["state"], "source_id": r["source_id"], "source_name": r["source_name"], "arrives_min": r["arrives_min"], **back, "chase": chase}
+        out[key] = {"request_id": r["request_id"], "revision": r["revision"], "state": r["state"], "source_id": r["source_id"],
+                    "source_name": r["source_name"], "arrives_min": r["arrives_min"], **back, "chase": chase}
     return out

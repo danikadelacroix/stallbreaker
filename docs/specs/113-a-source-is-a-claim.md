@@ -26,7 +26,7 @@ source when the first one fails.
 
 **Recording the answer**
 
-7. A person records what the source said: confirmed, received, a new time, or cannot supply. Confirmed and received change the state only; the plan is not touched, the answer goes in the log, and any open proposal for that part is closed.
+7. Each request has its own ID and revision. Supplier actions use both. Replaying an already recorded answer is safe, and a reply to a replaced request or a change after receipt returns 409. Receipt before the planned slot leaves the plan in place. If the last required part arrives after the slot started, the repair gets a new slot at or after receipt. Answers go in the log and close any open proposal for the part.
 8. A new time the plan can absorb (the part still arrives by `needed_by_min`) is recorded as in 005, and the request is confirmed, since the source gave the time.
 9. A new time the plan cannot absorb, a source that cannot supply, or a manager who has waited long enough, all lead to the same thing: the source is re-planned.
 
@@ -36,18 +36,19 @@ source when the first one fails.
 11. The result is a proposal like any other: the source table with the outcome of each source and why the engine did not choose it (107), plans to approve (004 rules 12 to 17), and the manager may force a source, including staying with the current one while it is in the running.
 12. A car already waiting in its bay stays there (005 rule 6). Bays and technicians busy with another car that is being rolled out stay blocked.
 13. Approving a plan that keeps the source records its new time, and confirms the request if the source gave that time; the log entry is `part_late_replanned`. Approving a plan with another source cancels the old request and places the new one as `requested`; the log entry is `source_switched`, with both sources, the cost, and what a person must now do by hand (cancel with the old source, order from the new one). A sister store whose request is cancelled gets the part back on its count, unless it said it cannot supply it.
-14. If the clock has passed the start of a job whose part was never received, the job has been taken apart without it. That is a missing part (004): reporting it replaces the request when a plan is approved, and the old store gets the part back on its count.
+14. A slot for a repair with an unreceived part is provisional. Passing the slot never marks the job started or done. The manager can replan an overdue request. A car already held in its bay keeps its recorded work and remaining duration, and the mechanic's other work stays in place.
 15. The app never contacts a source. Asking, chasing, ordering and cancelling are done by a person.
 
 ## API
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/day` | | each part need gains `request`: `null`, or `{state, source_id, source_name, arrives_min, needed_by_min, switch_by_min, backup_name, backup_eta_min, chase}` with `chase` one of `null`, `no_answer`, `not_here`; `summary.requests_to_chase` |
+| GET | `/api/day` | | each part need has `request`: `null`, or `{request_id, revision, state, source_id, source_name, arrives_min, needed_by_min, switch_by_min, backup_name, backup_eta_min, chase}` with `chase` one of `null`, `no_answer`, `not_here`; `summary.requests_to_chase` |
 | POST | `/api/stalls`, `/api/late/replan` | | each plan option gains `needed_by_min`, `switch_by_min` (`null` when it is not later than now), `backup_name`, `backup_eta_min` |
-| POST | `/api/requests/answer` | `{ro_id, part_id, answer}` with `answer` `confirmed` or `received` | `{day}`; 409 if no part is on its way for that job |
-| POST | `/api/late/confirm` | as 005 | as 005; the request also becomes `confirmed` |
-| POST | `/api/late/replan` | `{ro_id, part_id, arrives_min?, cannot_supply?, force_source?}` | a `late_part` proposal that now lists every source, with `why` one of `new_time`, `cannot_supply`, `no_answer`, and `old_source_id`, `old_source_name`; 409 if a new time is given that the plan can absorb; 422 if the forced source is not in the running |
+| POST | `/api/requests/answer` | `{ro_id, part_id, request_id, request_revision, answer}` with `answer` `confirmed` or `received` | `{day}`; 409 for a stale request or revision |
+| POST | `/api/late/check` | `{ro_id, part_id, request_id, request_revision, arrives_min}` | read-only preview of whether the plan can absorb the new ETA |
+| POST | `/api/late/confirm` | same as `/api/late/check` | the plan check and day; the request becomes `confirmed` at the new ETA |
+| POST | `/api/late/replan` | `{ro_id, part_id, request_id, request_revision, arrives_min?, cannot_supply?, force_source?}` | a `late_part` proposal listing source options; 409 for a stale request or a new time the plan can absorb; 422 if the forced source is unavailable |
 
 ## Acceptance checks
 
@@ -63,7 +64,7 @@ source when the first one fails.
 | A8 | Rules 10, 11, 13: a new time the plan cannot absorb: the old source competes at its new time, every source has an outcome, and the manager can stay with it | `test_a_new_time_the_plan_cannot_absorb_puts_the_old_source_up_against_the_others` |
 | A9 | Rules 10, 11: no answer: the current source competes at its recorded time; a source that cannot supply cannot be forced | `test_with_no_answer_the_current_source_stays_in_the_running_at_its_recorded_time` |
 | A10 | Rule 13: a sister store gets its part back when its request is cancelled, but not when it said it cannot supply | `test_a_cancelled_sister_store_gets_its_part_back_unless_it_said_no` |
-| A11 | Rule 14 | `test_a_job_taken_apart_without_its_part_is_a_missing_part_that_replaces_the_request` |
+| A11 | Rule 14 | `test_an_overdue_unreceived_job_replans_without_assuming_it_started`, `test_refusal_preserves_the_mechanics_other_work` |
 
 ## Demo numbers (seed 2026)
 

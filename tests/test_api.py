@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+from uuid import UUID
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -11,6 +12,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import app as app_module, repo  # noqa: E402
 from shopcore import validate  # noqa: E402
+
+from supplier_events import supplier_event  # noqa: E402
 
 client = TestClient(app_module.app)
 
@@ -88,7 +91,7 @@ def test_approving_a_plan_changes_the_day_and_is_recorded():
     at_eleven()
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     opt = p["options"][0]
-    r = client.post(f"/api/proposals/{p['id']}/approve", json={"option": opt["key"]})
+    r = client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": opt["key"]})
     assert r.status_code == 200
     day = r.json()["day"]
     job = [o for o in day["orders"] if o["id"] == "RO-1013"][0]
@@ -104,14 +107,14 @@ def test_approving_a_plan_changes_the_day_and_is_recorded():
     assert "RO-1013" in pinned and blocks
     assert validate(shop, jobs, plan, day["now_min"], plan, pinned=pinned, blocks=blocks)
     # the same proposal cannot be approved twice, and the part cannot be reported again
-    assert client.post(f"/api/proposals/{p['id']}/approve", json={"option": opt["key"]}).status_code == 409
+    assert client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": opt["key"]}).status_code == 409
     assert client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).status_code == 409
 
 
 def test_a_second_stall_plans_around_the_first():
     at_eleven()
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
-    client.post(f"/api/proposals/{p['id']}/approve", json={"option": p["options"][0]["key"]})
+    client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": p["options"][0]["key"]})
     day = client.get("/api/day").json()
     later = [o for o in day["orders"] if o["status"] == "scheduled" and o["parts"]][0]
     q = client.post("/api/stalls", json={"ro_id": later["id"], "part_id": later["parts"][0]["part_id"]}).json()
@@ -121,7 +124,7 @@ def test_a_second_stall_plans_around_the_first():
         a = opt["assignments"]["RO-1013"]
         assert (a["start_min"], a["bay"]) == (first["start_min"], first["bay"]), "the first stalled job must not move"
         assert opt["stalled_job"]["start_min"] >= opt["arrives_min"]
-    r = client.post(f"/api/proposals/{q['id']}/approve", json={"option": q["options"][-1]["key"]})
+    r = client.post(f"/api/proposals/{q['id']}/approve", json={"plan_version": q["plan_version"], "option": q["options"][-1]["key"]})
     assert r.status_code == 200
     shop, jobs, plan, pinned, blocks = repo.load_engine(app_module.conn())
     assert validate(shop, jobs, plan, day["now_min"], plan, pinned=pinned, blocks=blocks)
@@ -131,7 +134,7 @@ def test_a_stale_proposal_cannot_be_approved():
     client.post("/api/reset")
     a = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     b = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK", "force_source": "east"}).json()
-    assert client.post(f"/api/proposals/{a['id']}/approve", json={"option": a["options"][0]["key"]}).status_code == 409
+    assert client.post(f"/api/proposals/{a['id']}/approve", json={"plan_version": a["plan_version"], "option": a["options"][0]["key"]}).status_code == 409
     assert client.get(f"/api/proposals/{b['id']}").json()["status"] == "open"
     assert client.post(f"/api/proposals/{b['id']}/dismiss").status_code == 200
     assert client.get(f"/api/proposals/{b['id']}").json()["status"] == "dismissed"
@@ -173,38 +176,38 @@ def test_a_late_part_within_the_spare_time_changes_nothing():
     spare = job["job_starts_min"] - job["arrives_min"]
     order = [o for o in r["day"]["orders"] if o["id"] == job["ro_id"]][0]
     part_id = [p["part_id"] for p in order["parts"] if p["sourced_from"]][0]
-    ok = client.post("/api/late/check", json={"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]}).json()
+    ok = supplier_event(client, "/api/late/check", {"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]}).json()
     assert ok["holds"] is True and ok["spare_min"] == 0 and spare >= 0
-    done = client.post("/api/late/confirm", json={"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]})
+    done = supplier_event(client, "/api/late/confirm", {"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]})
     assert done.status_code == 200
     again = [o for o in done.json()["day"]["orders"] if o["id"] == job["ro_id"]][0]
     assert again["start_min"] == order["start_min"]
     assert [p["arrives_min"] for p in again["parts"] if p["sourced_from"]] == [job["job_starts_min"]]
     # past the spare time it is no longer a simple confirmation
-    assert client.post("/api/late/confirm", json={"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"] + 60}).status_code == 409
+    assert supplier_event(client, "/api/late/confirm", {"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"] + 60}).status_code == 409
 
 
 def test_a_late_part_for_a_dismantled_car_extends_the_blocked_bay():
     at_eleven()
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     first = p["options"][0]
-    client.post(f"/api/proposals/{p['id']}/approve", json={"option": first["key"]})
+    client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": first["key"]})
     new_arrival = first["arrives_min"] + 60
     body = {"ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": new_arrival}
-    assert client.post("/api/late/check", json=body).json()["holds"] is False
+    assert supplier_event(client, "/api/late/check", body).json()["holds"] is False
     # other sources may now take over a late part (spec 113); this check is about staying with the same one
-    proposal = client.post("/api/late/replan", json={**body, "force_source": first["source_id"]}).json()
+    proposal = supplier_event(client, "/api/late/replan", {**body, "force_source": first["source_id"]}).json()
     assert proposal["kind"] == "late_part"
     opt = proposal["options"][0]
     assert opt["stalled_job"]["start_min"] >= new_arrival and opt["stalled_job"]["bay"] == first["stalled_job"]["bay"]
     assert opt["stalled_job"]["end_min"] - opt["stalled_job"]["start_min"] == first["stalled_job"]["end_min"] - first["stalled_job"]["start_min"]
-    day = client.post(f"/api/proposals/{proposal['id']}/approve", json={"option": opt["key"]}).json()["day"]
+    day = client.post(f"/api/proposals/{proposal['id']}/approve", json={"plan_version": proposal["plan_version"], "option": opt["key"]}).json()["day"]
     hold = [s for s in day["segments"] if s["ro_id"] == "RO-1013" and s["kind"] == "hold"][0]
     assert hold["end_min"] == opt["stalled_job"]["start_min"]
     assert client.get("/api/log").json()[0]["kind"] == "part_late_replanned"
     shop, jobs, plan, pinned, blocks = repo.load_engine(app_module.conn())
     assert validate(shop, jobs, plan, day["now_min"], plan, pinned=pinned, blocks=blocks)
-    assert client.post("/api/late/check", json={"ro_id": "RO-1001", "part_id": "OIL-FLT", "arrives_min": 300}).status_code == 409
+    assert supplier_event(client, "/api/late/check", {"ro_id": "RO-1001", "part_id": "OIL-FLT", "arrives_min": 300}).status_code == 409
 
 
 # --- spec 107: why not this source? ---
@@ -265,10 +268,10 @@ def test_a_plan_says_how_late_the_part_can_be():
     margin = opt["late_margin_min"]
     assert margin % 15 == 0 and 0 <= margin <= 240
     assert opt["late_margin_capped"] is (margin == 240)
-    client.post(f"/api/proposals/{p['id']}/approve", json={"option": opt["key"]})
+    client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": opt["key"]})
 
     def missed_if_late_by(extra):
-        r = client.post("/api/late/check", json={"ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": opt["arrives_min"] + extra}).json()
+        r = supplier_event(client, "/api/late/check", {"ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": opt["arrives_min"] + extra}).json()
         return opt["missed_promises"] if r["holds"] else r["missed_promises"]
 
     assert missed_if_late_by(margin) <= opt["missed_promises"], "inside the margin no extra promise is lost"
@@ -300,7 +303,7 @@ def test_confirming_a_late_part_keeps_the_job_from_starting_without_it():
     job = next(p for p in r["placed"] if p["arrives_min"] < p["job_starts_min"])  # needs some spare time
     order = _order(r["day"], job["ro_id"])
     part_id = [p["part_id"] for p in order["parts"] if p["sourced_from"]][0]
-    day = client.post("/api/late/confirm", json={"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]}).json()["day"]
+    day = supplier_event(client, "/api/late/confirm", {"ro_id": job["ro_id"], "part_id": part_id, "arrives_min": job["job_starts_min"]}).json()["day"]
     assert _order(day, job["ro_id"])["release_min"] == job["job_starts_min"]
 
 
@@ -308,23 +311,24 @@ def test_a_proposal_goes_stale_when_the_day_changes():
     client.post("/api/reset")
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     client.post("/api/clock", json={"now_min": 300})
-    assert client.post(f"/api/proposals/{p['id']}/approve", json={"option": p["options"][0]["key"]}).status_code == 409
+    assert client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": p["options"][0]["key"]}).status_code == 409
     client.post("/api/reset")
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     assert client.post("/api/precheck/order").json()["placed"]
-    assert client.post(f"/api/proposals/{p['id']}/approve", json={"option": p["options"][0]["key"]}).status_code == 409
+    assert client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": p["options"][0]["key"]}).status_code == 409
 
 
 def test_checking_a_late_part_saves_nothing_until_asked():
     at_eleven()
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     opt = p["options"][0]
-    client.post(f"/api/proposals/{p['id']}/approve", json={"option": opt["key"]})
+    client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": opt["key"]})
     body = {"ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": opt["arrives_min"] + 60}
-    check = client.post("/api/late/check", json=body).json()
+    before = client.get("/api/day").json()
+    check = supplier_event(client, "/api/late/check", body).json()
     assert check["holds"] is False and "proposal" not in check and check["missed_promises"] >= opt["missed_promises"]
-    assert client.get("/api/day").json()["open_proposal_id"] is None, "dragging the slider must not leave a stall card behind"
-    assert client.post("/api/late/replan", json=body).json()["status"] == "open"
+    assert client.get("/api/day").json() == before, "the preview must leave assignments, supplier ETA, and revision untouched"
+    assert supplier_event(client, "/api/late/replan", body).json()["status"] == "open"
     assert client.get("/api/day").json()["open_proposal_id"] is not None
 
 
@@ -500,7 +504,7 @@ def test_a_manager_can_roll_the_car_out_anyway_and_approve_it():
     assert rest["end_min"] - rest["start_min"] == left + job["set_up_min"], "what is left of the job, plus setting the car up again"
     assert rest["start_min"] >= opt["arrives_min"]
 
-    after = client.post(f"/api/proposals/{p['id']}/approve", json={"option": opt["key"]}).json()["day"]
+    after = client.post(f"/api/proposals/{p['id']}/approve", json={"plan_version": p["plan_version"], "option": opt["key"]}).json()["day"]
     mine = [s for s in after["segments"] if s["ro_id"] == job["id"]]
     assert [s["kind"] for s in mine] == ["done"], "no bay is held for a car that was rolled out"
     assert mine[0]["end_min"] == opt["rolled_out_until"] and mine[0]["bay"] == job["bay"]
@@ -513,7 +517,7 @@ def test_a_manager_can_roll_the_car_out_anyway_and_approve_it():
     log = client.get("/api/log").json()[0]["detail"]
     assert log["bay_decision"] == "roll_out"
     # its part can still run late like any other
-    late = client.post("/api/late/check", json={"ro_id": job["id"], "part_id": part_id, "arrives_min": opt["arrives_min"] + 15})
+    late = supplier_event(client, "/api/late/check", {"ro_id": job["id"], "part_id": part_id, "arrives_min": opt["arrives_min"] + 15})
     assert late.status_code == 200
 
 
@@ -543,7 +547,11 @@ def test_proposal_cannot_be_approved_after_reset():
     client.post("/api/reset")
     current = client.post("/api/stalls", json={"ro_id": "RO-1017", "part_id": "TMG-TNS"}).json()
     assert current["id"] != original["id"]
+    assert UUID(current["id"]).version == UUID(original["id"]).version == 4
     assert current["plan_version"] > original["plan_version"]
-    old = client.post(f"/api/proposals/{original['id']}/approve", json={"option": original["options"][0]["key"]})
+    old = client.post(f"/api/proposals/{original['id']}/approve", json={"plan_version": original["plan_version"], "option": original["options"][0]["key"]})
     assert old.status_code == 409
+    current_url = f"/api/proposals/{current['id']}/approve"
+    assert client.post(current_url, json={"plan_version": original["plan_version"], "option": current["options"][0]["key"]}).status_code == 409
+    assert client.post(current_url, json={"option": current["options"][0]["key"]}).status_code == 422
     assert client.get("/api/day").json()["open_proposal_id"] == current["id"]

@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from backend import app as app_module, claims, db, repo, sourcing  # noqa: E402
 from shopcore import validate  # noqa: E402
 
+from supplier_events import supplier_event  # noqa: E402
+
 client = TestClient(app_module.app)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}      # a car on the lift at 11:00 with no gasket kit
 TENSIONER = {"ro_id": "RO-1017", "part_id": "TMG-TNS"}   # ordered ahead from Sister store North
@@ -44,17 +46,17 @@ def the_plan(day):
 def stall_and_approve(which=GASKET):
     proposal = client.post("/api/stalls", json=which).json()
     option = proposal["options"][0]
-    day = client.post(f"/api/proposals/{proposal['id']}/approve", json={"option": option["key"]}).json()["day"]
+    day = client.post(f"/api/proposals/{proposal['id']}/approve", json={"plan_version": proposal["plan_version"], "option": option["key"]}).json()["day"]
     return option, day
 
 
 def replan(which, **more):
-    return client.post("/api/late/replan", json={**which, **more})
+    return supplier_event(client, "/api/late/replan", {**which, **more})
 
 
 def approve(proposal, option=None):
     option = option or proposal["options"][0]
-    r = client.post(f"/api/proposals/{proposal['id']}/approve", json={"option": option["key"]})
+    r = client.post(f"/api/proposals/{proposal['id']}/approve", json={"plan_version": proposal["plan_version"], "option": option["key"]})
     assert r.status_code == 200, r.text
     return r.json()["day"]
 
@@ -69,7 +71,7 @@ def on_hand(store_id, part_id):
 
 
 def answer(which, what):
-    return client.post("/api/requests/answer", json={**which, "answer": what})
+    return supplier_event(client, "/api/requests/answer", {**which, "answer": what})
 
 
 def test_an_ordered_part_is_only_requested_until_a_person_says_otherwise():
@@ -159,9 +161,12 @@ def test_a_new_time_the_plan_can_absorb_is_recorded_and_confirms_the_request():
     req = request_of(day, TENSIONER)
     later = req["arrives_min"] + 15
     assert later <= req["needed_by_min"]
-    day = client.post("/api/late/confirm", json={**TENSIONER, "arrives_min": later}).json()["day"]
+    body = {**TENSIONER, "arrives_min": later, "request_id": req["request_id"], "request_revision": req["revision"]}
+    day = client.post("/api/late/confirm", json=body).json()["day"]
     req = request_of(day, TENSIONER)
     assert (req["state"], req["arrives_min"]) == ("confirmed", later)
+    assert client.post("/api/late/confirm", json=body).json()["day"] == day
+    assert client.post("/api/late/confirm", json={**body, "arrives_min": later - 5}).status_code == 409
 
 
 def test_a_source_that_cannot_supply_is_replaced_for_a_car_waiting_in_its_bay():
@@ -203,7 +208,7 @@ def test_a_new_time_the_plan_cannot_absorb_puts_the_old_source_up_against_the_ot
     at_eleven()
     first, _ = stall_and_approve()
     new_time = first["arrives_min"] + 120
-    assert client.post("/api/late/check", json={**GASKET, "arrives_min": new_time}).json()["holds"] is False
+    assert supplier_event(client, "/api/late/check", {**GASKET, "arrives_min": new_time}).json()["holds"] is False
     proposal = replan(GASKET, arrives_min=new_time).json()
     assert (proposal["why"], proposal["old_source_id"], proposal["new_arrives_min"]) == ("new_time", first["source_id"], new_time)
     old = next(s for s in proposal["sources"] if s["id"] == first["source_id"])
@@ -247,17 +252,19 @@ def test_a_cancelled_sister_store_gets_its_part_back_unless_it_said_no():
     assert request_of(day, PADS_B)["source_id"] != "east" and on_hand("east", "BRK-PAD-F") == before - 1
 
 
-def test_a_job_taken_apart_without_its_part_is_a_missing_part_that_replaces_the_request():
+def test_an_overdue_unreceived_job_replans_without_assuming_it_started():
     day = at_eleven(order_ahead=True)
     start = order_of(day, "RO-1017")["start_min"]
     assert client.post("/api/stalls", json=TENSIONER).status_code == 409, "before the job starts, the part is simply on its way"
     north = on_hand("north", "TMG-TNS")
     clock(start + 15)
-    assert replan(TENSIONER, cannot_supply=True).status_code == 409, "the job is under way, so this is no longer a late part"
+    assert replan(TENSIONER, cannot_supply=True).status_code == 200
     r = client.post("/api/stalls", json=TENSIONER)
     assert r.status_code == 200, r.text
     proposal = r.json()
-    assert proposal["kind"] == "missing_part" and proposal["in_progress"] is True
+    assert proposal["kind"] == "missing_part" and proposal["in_progress"] is False
+    assert all(o["stalled_job"]["end_min"] - o["stalled_job"]["start_min"] == order_of(day, "RO-1017")["minutes"]
+               for o in proposal["options"])
     option = proposal["options"][0]
     day = approve(proposal, option)
     req = request_of(day, TENSIONER)
@@ -286,9 +293,27 @@ def test_refused_eta_does_not_delay_replacement():
     assert option["arrives_min"] == 255
     assert option["stalled_job"]["start_min"] == 275
     assert option["stalled_job"]["end_min"] == 425
-    approve(proposal)
+    old = request_of(repo.day(conn), TENSIONER)
+    assert old["arrives_min"] == 420
+    day = approve(proposal)
+    replacement = request_of(day, TENSIONER)
+    assert replacement["request_id"] != old["request_id"]
+    assert replacement["arrives_min"] == 255
+    old_identity = {"request_id": old["request_id"], "request_revision": old["revision"]}
+    new_identity = {"request_id": replacement["request_id"], "request_revision": replacement["revision"]}
+    assert supplier_event(client, "/api/requests/answer", {**TENSIONER, **old_identity, "answer": "received"}).status_code == 409
+    receipt = {**TENSIONER, **new_identity, "answer": "received"}
+    response = supplier_event(client, "/api/requests/answer", receipt)
+    assert response.status_code == 200, response.text
+    received = request_of(response.json()["day"], TENSIONER)
+    duplicate = supplier_event(client, "/api/requests/answer", receipt)
+    assert duplicate.status_code == 200
+    assert request_of(duplicate.json()["day"], TENSIONER) == received
+    assert supplier_event(client, "/api/requests/answer", {**receipt, "answer": "confirmed"}).status_code == 409
+    assert replan(TENSIONER, cannot_supply=True, **old_identity).status_code == 409
+    assert request_of(repo.day(conn), TENSIONER)["state"] == "received"
     job = next(j for j in repo.load_engine(conn)[1] if j.id == ro_id)
-    assert job.release == max(275, option["arrives_min"])
+    assert job.release == 275
 
 
 def test_second_shortage_on_held_repair_is_visible_and_reportable():

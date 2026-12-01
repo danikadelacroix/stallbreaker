@@ -1,4 +1,4 @@
-import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, Precheck, Proposal, WayBack } from './types'
+import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, Precheck, Proposal, SupplierRef, WayBack } from './types'
 
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
@@ -47,21 +47,24 @@ export const reportShortage = (ro_id: string, part_id: string) =>
   call<{ ro_id: string; part_id: string }>('/api/shortages', post({ ro_id, part_id }))
 export const reportStall = (ro_id: string, part_id: string, force_source: string | null = null, force_bay: 'hold' | 'roll_out' | null = null) =>
   call<Proposal>('/api/stalls', post({ ro_id, part_id, force_source, force_bay }))
-export const getProposal = (id: number) => call<Proposal>(`/api/proposals/${id}`)
+export const getProposal = (id: string) => call<Proposal>(`/api/proposals/${id}`)
 export const approveProposal = (proposal: Proposal, option: string) => call<{ day: Day }>(`/api/proposals/${proposal.id}/approve`, post({ option, plan_version: proposal.plan_version, ro_id: proposal.ro_id })).then((r) => r.day)
-export const dismissProposal = (id: number) => call<Day>(`/api/proposals/${id}/dismiss`, post())
+export const dismissProposal = (id: string) => call<Day>(`/api/proposals/${id}/dismiss`, post())
 export const readNote = (text: string) => call<NoteReading>('/api/intake', post({ text }))
 export const getIntakeInfo = () => call<IntakeInfo>('/api/intake/info')
 export const getPrecheck = () => call<Precheck>('/api/precheck')
 export const orderPrecheck = () => call<{ precheck: Precheck; day: Day }>('/api/precheck/order', post())
-export const checkLate = (ro_id: string, part_id: string, arrives_min: number) => call<LateCheck>('/api/late/check', post({ ro_id, part_id, arrives_min }))
+const supplier = (ref: SupplierRef) => ({ request_id: ref.request_id, request_revision: ref.revision })
+export const checkLate = (ro_id: string, part_id: string, arrives_min: number, ref: SupplierRef) =>
+  call<LateCheck>('/api/late/check', post({ ro_id, part_id, arrives_min, ...supplier(ref) }))
 /** What is known about the source of a part on its way: a new time, that it cannot supply, or nothing (no answer). */
 export interface SourceNews { arrives_min?: number; cannot_supply?: boolean; force_source?: string | null }
-export const replanLate = (ro_id: string, part_id: string, news: SourceNews = {}) => call<Proposal>('/api/late/replan', post({ ro_id, part_id, ...news }))
-export const answerRequest = (ro_id: string, part_id: string, answer: 'confirmed' | 'received') =>
-  call<{ day: Day }>('/api/requests/answer', post({ ro_id, part_id, answer })).then((r) => r.day)
-export const confirmLate = (ro_id: string, part_id: string, arrives_min: number) =>
-  call<{ day: Day }>('/api/late/confirm', post({ ro_id, part_id, arrives_min })).then((r) => r.day)
+export const replanLate = (ro_id: string, part_id: string, ref: SupplierRef, news: SourceNews = {}) =>
+  call<Proposal>('/api/late/replan', post({ ro_id, part_id, ...supplier(ref), ...news }))
+export const answerRequest = (ro_id: string, part_id: string, answer: 'confirmed' | 'received', ref: SupplierRef) =>
+  call<{ day: Day }>('/api/requests/answer', post({ ro_id, part_id, answer, ...supplier(ref) })).then((r) => r.day)
+export const confirmLate = (ro_id: string, part_id: string, arrives_min: number, ref: SupplierRef) =>
+  call<{ day: Day }>('/api/late/confirm', post({ ro_id, part_id, arrives_min, ...supplier(ref) })).then((r) => r.day)
 
 /** Minutes after 08:00 as a clock time, e.g. 150 -> "10:30". */
 export function clock(min: number): string {

@@ -1,5 +1,7 @@
 /** A part that has been ordered. It is only a claim by its source until it is received. */
-export interface PartRequest extends WayBack {
+export interface SupplierRef { request_id: string; revision: number }
+
+export interface PartRequest extends WayBack, SupplierRef {
   state: 'requested' | 'confirmed' | 'received'; source_id: string; source_name: string; arrives_min: number
   /** Someone should chase this: the source has not answered in time, or the part should be here and is not. */
   chase: 'no_answer' | 'not_here' | null
@@ -31,7 +33,7 @@ export interface Order {
   start_min: number | null; end_min: number | null; technician: string | null; bay: string | null
   /** Technician minutes to make the car movable part-way through the job. Null: it cannot be moved while apart. */
   roll_out_min: number | null; set_up_min: number
-  status: OrderStatus; late: boolean; short_of_parts: boolean
+  status: OrderStatus; late: boolean; short_of_parts: boolean; parts_blocked: boolean
 }
 
 /** Extra pieces of a stalled job: work done before the stall, and the time its bay is blocked. */
@@ -45,7 +47,7 @@ export interface Day {
   bays: { id: string; name: string; kind: string }[]
   orders: Order[]
   segments: Segment[]
-  open_proposal_id: number | null
+  open_proposal_id: string | null
   summary: { orders: number; done: number; in_progress: number; waiting_for_part: number; scheduled: number; promises_at_risk: number; requests_to_chase: number; last_finish_min: number }
 }
 
@@ -82,11 +84,12 @@ export interface PlanOption extends WayBack {
 }
 
 export interface Proposal {
-  id: number; status: string; plan_version: number; retiming_hold?: boolean
+  id: string; status: string; plan_version: number; retiming_hold?: boolean
   /** A part that is missing, or a part already on its way that will arrive at a new time. */
   kind: 'missing_part' | 'late_part'; old_arrives_min?: number; new_arrives_min?: number | null
   /** For a part on its way: why its source is being planned again, and which source it was. */
   why?: 'new_time' | 'cannot_supply' | 'no_answer'; old_source_id?: string; old_source_name?: string
+  request?: SupplierRef
   ro_id: string; vehicle: string; description: string; promise_min: number
   part_id: string; part_name: string; qty: number; now_min: number; in_progress: boolean
   forced_source: string | null; forced_bay: 'hold' | 'roll_out' | null; can_roll_out: boolean; engine_source_id: string; current: Slot; sources: SourceOption[]; options: PlanOption[]
@@ -117,6 +120,7 @@ export interface NoteReading {
   vehicle: string | null; description: string | null; part_name: string | null
   /** Where the part was ordered from; null for a missing part. */
   source_name: string | null
+  request: SupplierRef | null
   /** The exact words of the note the reading rests on. */
   quote: string | null; why_unclear: string | null
   /** 'rules', or 'model: <name>'. */
