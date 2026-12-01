@@ -94,7 +94,7 @@ li.step-next .journey-label, li.step-idle .journey-label { color: var(--slate); 
 /* phone: the rail is a bar along the bottom and the panel comes first (spec 122 rule 14) */
 @media (max-width: 760px) {
   .app { padding-bottom: 66px; }
-  .shell, .shell.collapsed { grid-template-columns: minmax(0, 1fr); }
+  .shell:not(.collapsed), .shell.collapsed { grid-template-columns: minmax(0, 1fr); }
   .shell.collapsed .role-panel { display: block; }
   .rail { position: fixed; top: auto; left: 0; right: 0; bottom: 0; height: 62px; padding: 0; flex-direction: row; border-right: none; border-top: 1px solid var(--header-line); }
   .rail ul { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px 8px; }

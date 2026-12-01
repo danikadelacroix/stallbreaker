@@ -78,6 +78,9 @@ or `source_name`, `arrives_min` and `chase`. `later` holds rule 8's shortages in
 - Phone (375 × 812): the rail is a bar along the bottom with the numbers, the panel comes first, the strip
   fits, and the page does not scroll sideways. Light theme checked on the manager screen.
 - No "Start here" box is left on any screen; no console or server errors.
+- 2 Dec 2026: the fix for hiding the panel had broken the phone layout after the check above (the rule for
+  mid-width screens outranked the phone rule, so the panel became a thin column). Fixed and checked again at
+  375, 900 and 1366 px, panel shown and hidden.
 
 ## Out of scope
 
