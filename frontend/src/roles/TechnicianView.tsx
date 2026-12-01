@@ -29,7 +29,7 @@ export function TechnicianView() {
   const [notice, setNotice] = useState<string | null>(null)
 
   const load = async () => setDay(await getDay())
-  useEffect(() => { load().catch((e) => setError(message(e))) }, [])
+  useEffect(() => { void getDay().then(setDay).catch((e) => setError(message(e))) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
   /** Run one action against the API; true if it went through, false (with the error shown) if not. */
@@ -56,10 +56,11 @@ export function TechnicianView() {
 
   const mine = day.orders.filter((o) => o.technician === me).sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0))
   const open = mine.filter((o) => o.status !== 'done' || o.parts.some((p) => p.reported_missing))
+    .sort((a, b) => Number(b.status === 'in_progress') - Number(a.status === 'in_progress'))
   const done = mine.filter((o) => o.status === 'done' && !o.parts.some((p) => p.reported_missing))
 
   /** One job and its parts, with what the technician can do about each part. */
-  const jobCard = (o: Order) => {
+  const jobCard = (o: Order, first = false) => {
     const waiting = o.parts.some((p) => p.reported_missing)
     return (
       <li key={o.id} className={`job ${o.status}`}>
@@ -80,7 +81,7 @@ export function TechnicianView() {
               return (
                 <li key={p.part_id}>
                   <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
-                  {o.status !== 'done' && p.request?.state !== 'received' && !p.reported_missing && <button type="button" className="link" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
+                  {o.status !== 'done' && p.request?.state !== 'received' && !p.reported_missing && <button type="button" className={first && p.shortfall && !p.request ? 'primary shortage-action' : 'link'} disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
                   {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id, p.request!)}>It is here</button>}
                 </li>
               )
@@ -97,15 +98,6 @@ export function TechnicianView() {
       <main className="role-main narrow tech">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
-        <div className="tech-guide"><StartHere id="sb-guide-technician">
-          <p>You are a technician at Main Street and it is {clock(day.now_min)}. Your next job is first, then the rest of your day.</p>
-          <ol>
-            <li>As Pooja, your next job is RO-1013 and its gasket kit is not on the shelf. Say or type it: “1013 no gasket kit”.</li>
-            <li>Confirm what was understood. It goes to the service manager, who picks the plan.</li>
-            <li>Switch to the service manager to approve a plan, then come back here to see your new time and bay.</li>
-          </ol>
-        </StartHere></div>
-
         <div className="who">
           <label htmlFor="who">I am</label>
           <select id="who" value={me} onChange={(e) => pick(e.target.value)}>
@@ -115,9 +107,9 @@ export function TechnicianView() {
         </div>
 
         <div className="tech-next">
-          <h2 className="role-h">{open.length ? 'Next job' : 'My jobs'}</h2>
+          <h2 className="role-h">{open[0]?.status === 'in_progress' ? 'Current job' : open.length ? 'Next job' : 'My jobs'}</h2>
           {open.length === 0 && <p className="muted">No open jobs for {me} today.</p>}
-          {open.length > 0 && <ul className="jobs">{jobCard(open[0])}</ul>}
+          {open.length > 0 && <ul className="jobs">{jobCard(open[0], true)}</ul>}
         </div>
 
         <div className="tech-note">
@@ -125,13 +117,18 @@ export function TechnicianView() {
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
             yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }}
             onMissing={report} onAnswer={(ro, part, _what, ref) => here(ro, part, ref)}
-            onLate={() => undefined} onCannotSupply={() => undefined} />
+            onLate={() => false} onCannotSupply={() => false} />
         </div>
+
+        <StartHere id="sb-guide-technician-121">
+          <p>For the rehearsal, use <strong>Reset day</strong> in the service manager tab, then choose Pooja here. For RO-1013, press <strong>Report missing</strong> on the gasket kit or say “1013 no gasket kit” and confirm the reading.</p>
+          <p>Switch to the service manager to approve a plan. Come back here to see the revised job time and bay.</p>
+        </StartHere>
 
         {open.length > 1 && (
           <div className="tech-later">
             <h2 className="role-h">Later today</h2>
-            <ul className="jobs">{open.slice(1).map(jobCard)}</ul>
+            <ul className="jobs">{open.slice(1).map((o) => jobCard(o))}</ul>
           </div>
         )}
         {done.length > 0 && <p className="muted done-line">Done today: {done.map((o) => `${o.id} ${o.description}`).join(' · ')}</p>}

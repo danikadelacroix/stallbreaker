@@ -197,9 +197,9 @@ export function Landing() {
             </div>
             <div>
               <ol className="lp-try-steps">
-                <li>Open the demo as the technician. You are Pooja at Main Street, a simulated dealership, at 10:30. Say or type what is wrong: “1013 no gasket kit”, and confirm.</li>
-                <li>Switch to the service manager. Compare where the part can come from, preview the plan on the board, and approve it.</li>
-                <li>Switch to the parts counter. Order ahead what the parts check found, and record a reply: “north confirmed the tensioner”.</li>
+                <li>Open Technician, Service manager and Parts counter in three tabs in one browser profile. If you’re rehearsing again, use <strong>Reset day</strong> in the manager tab.</li>
+                <li>As Pooja, report RO-1013’s gasket kit missing. In the manager tab, open the reported shortage, compare against waiting for the same supplier, and approve.</li>
+                <li>In Parts, open RO-1013 and press <strong>Cannot supply</strong>. Approve the replacement in the manager tab, then return to Parts and press <strong>It is here</strong>.</li>
               </ol>
               <a className="lp-btn primary" href="/demo/technician">Start as the technician <span aria-hidden="true">→</span></a>
             </div>

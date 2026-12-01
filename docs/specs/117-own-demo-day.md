@@ -50,6 +50,8 @@ commit was then redeployed, so every server copy started with an empty disk; rea
 3 brought back the 11:00 clock and the open stall in under a second. The two-browser check also passed
 on the hosted copy.
 
+Spec 121 repeated the hosted reset check in three role tabs and a separate browser profile. The three tabs read the new saved revision after reload, and the separate profile kept its original day. The full Spec 121 rehearsal was checked locally against the real API. See [the jury rehearsal](../../README.md#three-tab-jury-rehearsal).
+
 ## Out of scope
 
 Sharing a day across devices with a link. Deleting old saved versions (each is about 30 KB).

@@ -23,11 +23,11 @@ export function PartsView() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const load = async () => {
-    const [d, c] = await Promise.all([getDay(), getPrecheck()])
-    setDay(d); setCheck(c)
-    setPending(d.open_proposal_id ? await getProposal(d.open_proposal_id) : null)
-  }
+  const load = () =>
+    Promise.all([getDay(), getPrecheck()]).then(async ([d, c]) => {
+      setDay(d); setCheck(c)
+      setPending(d.open_proposal_id ? await getProposal(d.open_proposal_id) : null)
+    })
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
@@ -41,7 +41,11 @@ export function PartsView() {
   if (!day) return <main className="center"><p>Loading the day…</p></main>
 
   /** News the plan cannot absorb goes to the service manager as a proposal; no plan is shown here (rule 10). */
-  const toManager = async (p: Proposal) => { setPending(p); await load(); setNotice(`Sent to the service manager: ${p.part_name} for ${p.ro_id} needs a new plan.`) }
+  const toManager = async (p: Proposal) => {
+    setPending(p)
+    setNotice(`Sent to the service manager: ${p.part_name} for ${p.ro_id} needs a new plan.`)
+    await load().catch(() => undefined)
+  }
   const answer = (roId: string, partId: string, what: 'confirmed' | 'received', ref: SupplierRef) => run(async () => {
     setDay(await answerRequest(roId, partId, what, ref))
     setNotice(what === 'confirmed' ? `Recorded: the source confirmed the part for ${roId}.` : `Recorded: the part for ${roId} is here.`)
@@ -73,12 +77,11 @@ export function PartsView() {
       <main className="role-main">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
-        <StartHere id="sb-guide-parts">
-          <p>You run the parts counter at Main Street and it is {clock(day.now_min)}.</p>
+        <StartHere id="sb-guide-parts-121">
           <ol>
-            <li>The parts check below found jobs that will run short. Order the ones that can arrive in time.</li>
-            <li>Each order then appears in the list as requested. When a source answers, press the button or paste the reply: “north confirmed the tensioner”.</li>
-            <li>If a source cannot supply, it goes to the service manager for a new plan.</li>
+            <li>After the manager approves the gasket-kit plan, find RO-1013 in <strong>Shortages and ordered parts</strong> and press <strong>Open</strong>.</li>
+            <li>Press <strong>Cannot supply</strong> and return to the manager to approve a replacement plan.</li>
+            <li>Back here, open RO-1013 and press <strong>It is here</strong> for the replacement gasket kit.</li>
           </ol>
         </StartHere>
         {paused && <p className="muted small paused">{paused}</p>}
@@ -89,7 +92,7 @@ export function PartsView() {
           accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
           yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
           onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }} onLate={late}
-          onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => undefined} />
+          onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => false} />
 
         <div className="layout">
           <section className="orders-card" aria-label="Shortages and ordered parts">

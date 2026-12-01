@@ -67,6 +67,11 @@ export interface SourceOutcome {
   cost: number; arrives_min: number; proven_best: boolean; late_margin_min: number; late_margin_capped: boolean
 }
 
+interface WaitBaseline {
+  source_id: string; source_name: string; arrives_min: number
+  missed_promises: number; late_minutes: number; bay_blocked_min: number
+}
+
 export interface PlanOption extends WayBack {
   key: string; title: string; source_id: string; source_name: string; arrives_min: number; cost: number
   missed_promises: number; late_minutes: number; jobs_moved: number; bay_blocked_min: number
@@ -81,6 +86,7 @@ export interface PlanOption extends WayBack {
   late_orders: { ro_id: string; vehicle: string; description: string; promise_min: number; end_min: number; late_before: boolean }[]
   unresolved_parts?: { ro_id: string; part_id: string }[]
   assignments: Record<string, Slot>
+  same_source_wait?: WaitBaseline
 }
 
 export interface Proposal {
@@ -93,7 +99,7 @@ export interface Proposal {
   ro_id: string; vehicle: string; description: string; promise_min: number
   part_id: string; part_name: string; qty: number; now_min: number; in_progress: boolean
   forced_source: string | null; forced_bay: 'hold' | 'roll_out' | null; can_roll_out: boolean; engine_source_id: string; current: Slot; sources: SourceOption[]; options: PlanOption[]
-  no_replan: { source_id: string; source_name: string; arrives_min: number; missed_promises: number; late_minutes: number; bay_blocked_min: number }
+  no_replan: WaitBaseline
 }
 
 export interface LogEntry {

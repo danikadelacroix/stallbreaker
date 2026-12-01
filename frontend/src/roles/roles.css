@@ -46,7 +46,8 @@
 .part-state { font-size: 13px; color: var(--slate); }
 .part-state.ok { color: var(--ok-ink); font-weight: 600; }
 .part-state.warn { color: var(--warn-text); font-weight: 600; }
-.job-parts .link { white-space: nowrap; font-size: 14px; }
+.job-parts button { white-space: nowrap; font-size: 14px; }
+.job-parts .shortage-action { min-height: 44px; }
 .done-line { margin-top: 16px; font-size: 13.5px; }
 
 /* parts counter */
@@ -66,12 +67,10 @@
   .job-head { flex-direction: column; }
 }
 
-/* Technician on a phone: the next job comes first and the guide last (spec 118 rule 9). */
-.role-main.tech { display: flex; flex-direction: column; }
-.role-main.tech > * { margin-bottom: 14px; }
+.role-main.tech > * + * { margin-top: 14px; }
 @media (max-width: 700px) {
-  .tech-guide { order: 9; }
-  .role-main.tech .who { margin-bottom: 8px; }
+  .role-main.tech .job { padding: 10px 12px; }
+  .role-main.tech .job-head { gap: 6px; }
 }
 
 /* read-back switch (spec 120) */

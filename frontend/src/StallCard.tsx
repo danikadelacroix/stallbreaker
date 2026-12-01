@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { PlanOption, Proposal } from './types'
 import { clock, span, wayBackText } from './api'
 
@@ -28,7 +29,7 @@ function marginText(o: PlanOption, roId: string): string {
 }
 
 interface PlanProps {
-  o: PlanOption; proposal: Proposal; title: string; hero: boolean; chosen: boolean; busy: boolean
+  o: PlanOption; proposal: Proposal; title: string; hero: boolean; chosen: boolean; busy: boolean; fixedSource: boolean
   /** True when this plan stays with a source that has already been ordered from. */
   alreadyOrdered: boolean
   /** What the manager may switch the bay decision to, if anything. */
@@ -73,8 +74,8 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
   )
 }
 
-function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
-  const nr = p.no_replan
+function Plan({ o, proposal: p, title, hero, chosen, busy, fixedSource, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
+  const nr = (fixedSource && o.same_source_wait) || p.no_replan
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
   const proven = (
     <span className={`badge ${o.proven_best ? 'ok' : 'warn'}`}>
@@ -100,6 +101,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
         <p className="plan-inline">
           <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
         </p>
+        <p className="plan-base">Waiting for {nr.source_name} without re-planning: {nr.missed_promises} {promises(nr.missed_promises)} and {nr.late_minutes} late min.</p>
         {needs}
         <details><summary>What moves, and how much room there is</summary><Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} /></details>
         {buttons}
@@ -118,7 +120,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
         <li><strong>{o.jobs_moved}</strong><span>{o.jobs_moved === 1 ? 'job moved' : 'jobs moved'}</span></li>
         <li><strong>{span(o.bay_blocked_min)}</strong><span>bay blocked</span>{nr.bay_blocked_min > 0 && <small>{span(nr.bay_blocked_min)} if nobody re-plans</small>}</li>
       </ul>
-      <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and changing nothing else.</p>
+      <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and keeping the existing job order and assignments wherever possible.</p>
       {needs}
       <Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} />
       {buttons}
@@ -128,8 +130,8 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, alreadyOrdered, bayCh
 
 /** One stall: where the part could come from, and the plans the engine offers. */
 export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, onBay, onApprove, onDismiss }: Props) {
+  const [fixedSource, setFixedSource] = useState(true)
   const shown = p.options.find((o) => o.key === previewKey) ?? p.options[0]
-  const nr = p.no_replan
   const late = p.kind === 'late_part'
   const gone = p.why === 'cannot_supply' ? 'cannot supply' : 'past its time'
   const headline = !late ? `Part missing · reported ${clock(p.now_min)}`
@@ -149,9 +151,15 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
         <button type="button" className="ghost" onClick={onDismiss} disabled={busy}>Close without deciding</button>
       </header>
 
+      {p.options[0].same_source_wait && (
+        <label className="readback">
+          <input type="checkbox" checked={fixedSource} onChange={(event) => setFixedSource(event.target.checked)} />
+          Compare with the same supplier and ETA
+        </label>
+      )}
       <div className="plans">
         {p.options.map((o, i) => (
-          <Plan key={o.key} o={o} proposal={p} hero={i === 0} chosen={o.key === shown.key} busy={busy}
+          <Plan key={o.key} o={o} proposal={p} hero={i === 0} chosen={o.key === shown.key} busy={busy} fixedSource={fixedSource}
             title={p.forced_source ? (p.options.length === 1 ? 'Plan with the source you chose' : `With the source you chose · ${o.title.toLowerCase()}`)
               : i === 0 ? `Recommended · ${o.title === 'Recommended plan' ? 'the best plan found' : o.title.toLowerCase()}` : o.title}
             alreadyOrdered={late && o.source_id === p.old_source_id}
@@ -212,9 +220,6 @@ export function StallCard({ proposal: p, previewKey, busy, onPreview, onForce, o
               You chose the source yourself. <button type="button" className="link" disabled={busy} onClick={() => onForce(null)}>Let the engine choose</button>
             </p>
           )}
-          <p className="baseline">
-            <strong>If nobody re-plans</strong> and the shop waits for {nr.source_name} (arrives {clock(nr.arrives_min)}): {nr.missed_promises === 1 ? '1 promise missed' : `${nr.missed_promises} promises missed`}, {nr.late_minutes} late minutes{nr.bay_blocked_min ? `, bay blocked ${span(nr.bay_blocked_min)}` : ''}.
-          </p>
       </details>
     </section>
   )

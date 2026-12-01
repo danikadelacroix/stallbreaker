@@ -198,6 +198,33 @@ def test_the_three_role_handoff():
     assert {"stall_resolved", "parts_ordered_ahead", "request_answered"} <= set(log)
 
 
+def test_jury_rehearsal_keeps_the_source_fixed_and_resets_cleanly():
+    assert post("/api/reset").status_code == 200
+
+    def gasket():
+        return next(p for p in order("RO-1013")["parts"] if p["part_id"] == "WTR-GSK")
+
+    assert gasket()["request"] is None
+    assert not gasket()["reported_missing"]
+    assert post("/api/shortages", GASKET).status_code == 200
+    draft = post("/api/stalls", GASKET).json()
+    first = approve(draft)
+    revised = post("/api/late/replan", {**GASKET, "cannot_supply": True}).json()
+    replacement = approve(revised)
+    assert replacement["source_id"] != first["source_id"]
+    assert post("/api/requests/answer", {**GASKET, "answer": "received"}).status_code == 200
+    assert gasket()["request"]["state"] == "received"
+    assert committed_day_passes_the_checker()
+    assert post("/api/reset").status_code == 200
+    assert gasket()["request"] is None
+    assert not gasket()["reported_missing"]
+
+    assert first["source_id"] != draft["no_replan"]["source_id"]
+    for option in (first, replacement):
+        assert option["same_source_wait"]["source_id"] == option["source_id"]
+        assert option["same_source_wait"]["arrives_min"] == option["arrives_min"]
+
+
 def test_the_shipped_day_matches_a_fresh_seed(tmp_path):
     shipped = os.path.join(ROOT, "backend", "demo_day.sqlite")
     assert os.path.exists(shipped), "a seeded day ships with the code"

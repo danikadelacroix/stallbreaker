@@ -91,6 +91,17 @@ cd frontend && npm install && npm run dev
 
 Start the API first. "Reset day" in the app rebuilds the same day every time.
 
+### Three-tab jury rehearsal
+
+Open `/demo/technician`, `/demo/manager`, and `/demo/parts` in three tabs on the same origin and in the same browser profile. For a clean rehearsal, click **Reset day** in the manager tab. Leave **Order ahead** for after the walkthrough.
+
+1. **Technician.** Select **Pooja** and press **Report missing** beside the water pump gasket kit on **RO-1013**. To show the note workflow, say or type “1013 no gasket kit” and confirm the reading instead.
+2. **Service manager.** In **Needs you**, find the **Reported missing** entry for **RO-1013** and click **See the options**. The default comparison holds the supplier and ETA fixed. To see the scheduling gain, expand **Compare sources** and choose **Use this one** for **OEM depot**. Then click **Let the engine choose** and approve the recommended plan. Clear the comparison checkbox any time to see the combined sourcing and scheduling comparison.
+3. **Parts counter.** In **Shortages and ordered parts**, open **RO-1013** and click **Cannot supply**. In the manager tab, approve the replacement plan. Return to Parts, wait for the new supplier to appear in the **From** column, and click **It is here**.
+4. Reload the three tabs to see the saved state. Open the demo in a separate browser profile to see a separate clean day. Use **Reset day** in the manager tab to rehearse again.
+
+The hosted demo uses private Vercel Blob storage. Set `BLOB_READ_WRITE_TOKEN` on the Vercel project so tabs can read the same saved revision even when served by different workers. See [Spec 117](docs/specs/117-own-demo-day.md).
+
 ## How it works
 
 **The engine** (`shopcore.py`, Google OR-Tools CP-SAT)
@@ -281,8 +292,7 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 - Prices, travel times and stock levels are invented. Only part demand history is real.
 - Source arrival times are single values, not ranges, and delivery times are fixed per
   source. Real shuttle and vendor runs leave at set times.
-- The app does not know a part has arrived until someone says so. The demo clock starts a
-  job at its planned time either way.
+- A job with an unreceived part stays waiting when its provisional start time passes.
 - The demo day is not very busy, so most stalls move only one or two jobs, and rolling a
   car out never beats holding its bay there. The app shows that reasoning and lets you roll
   the car out anyway to see what it does.
