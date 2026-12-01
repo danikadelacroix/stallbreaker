@@ -99,8 +99,9 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
         <div className="intake-foot">
           <p className="muted small">
             {info?.sends_notes_out
-              ? `Read by ${info.reader.replace('model: ', '')}. The note is sent to that provider; phone numbers, emails and VINs are removed first.`
+              ? `Read by ${info.reader.replace('model: ', '')} on ${info.provider ?? 'its provider'}. The note is sent to ${info.provider ?? 'that provider'}; phone numbers, emails and VINs are removed first.`
               : 'Read by rules on this machine. Nothing is sent anywhere.'}
+            {!info?.sends_notes_out && info?.model_off_because && ` The model is off: ${info.model_off_because}.`}
             {outside && ` On ${outside.of} test notes written by someone else, this reader got ${outside.right} right.`}
           </p>
           <div className="intake-buttons">

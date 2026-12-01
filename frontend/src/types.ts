@@ -125,7 +125,13 @@ export interface NoteReading {
 
 export interface ReaderScore { dev: { right: number; of: number }; held_out: { right: number; of: number }; outside: { right: number; of: number } }
 
-export interface IntakeInfo { reader: string; sends_notes_out: boolean; eval: Record<string, ReaderScore> | null }
+export interface IntakeInfo {
+  reader: string; sends_notes_out: boolean; eval: Record<string, ReaderScore> | null
+  /** Who the note is sent to when a model reads: 'Groq', 'OpenAI' or 'OpenRouter'. */
+  provider: string | null
+  /** Why a model that was set up is not reading (not scored, did not beat the rules, set-up problem). */
+  model_off_because: string | null
+}
 
 export type LateCheck =
   | { holds: true; starts_min: number; spare_min: number; arrives_min: number }

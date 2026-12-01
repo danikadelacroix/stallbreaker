@@ -10,7 +10,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("STALLBREAKER_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
-os.environ["OPENROUTER_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
+os.environ["LLM_PROVIDER"] = os.environ["LLM_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
 
 from fastapi.testclient import TestClient  # noqa: E402
 

@@ -1,6 +1,6 @@
 # 121 A model for the note reader at little or no cost
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 112, 114 · **Code:** `backend/llm.py`, `backend/intake.py`, `experiments/intake_eval.py`
+**Status:** Built; no live score yet · **Owner:** danikadelacroix · **Depends on:** 112, 114 · **Code:** `backend/llm.py`, `backend/intake.py`, `experiments/intake_eval.py`
 
 ## Why
 
@@ -56,15 +56,21 @@ With a model set up but off, it adds the reason from `model_off_because`.
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rules 1, 2: each provider is called at its fixed address with the key and model; address settings in the environment change nothing | `test_each_provider_is_called_at_its_fixed_address` (to write) |
-| A2 | Rule 2: keys named for other tools are never read | `test_keys_named_for_other_tools_are_never_read` (to write) |
-| A3 | Rule 3: a set-up that cannot work is named | `test_a_setup_that_cannot_work_is_named` (to write) |
-| A4 | Rule 4: Groq gets low reasoning and no reasoning text; OpenRouter gets the no-data-collection setting; all get the strict answer shape | `test_each_provider_gets_its_own_settings` (to write) |
-| A5 | Rules 5, 6: a model with no score, or one that does not beat the rules, is sent no note; one that beats them reads | `test_a_model_reads_only_after_it_beats_the_rules` (to write) |
-| A6 | Rule 7: a busy provider falls back to the rules at once and says so | `test_a_busy_provider_falls_back_at_once_and_says_so` (to write) |
-| A7 | Rule 7: a slow or unreachable provider is named as such | `test_a_slow_or_unreachable_provider_is_named` (to write) |
-| A8 | Rule 9: scoring waits for a busy provider and gives up after 6 tries | `test_scoring_waits_for_a_busy_provider` (to write) |
-| A9 | Rules 8, 10, 11: a live run with a real key writes the score with its tokens and waits | manual: run once a key is set up |
+| A1 | Rules 1, 2: each provider is called at its fixed address with the key and model; address settings in the environment change nothing | `test_each_provider_is_called_at_its_fixed_address` |
+| A2 | Rule 2: keys named for other tools are never read | `test_keys_named_for_other_tools_are_never_read` |
+| A3 | Rule 3: a set-up that cannot work is named | `test_a_setup_that_cannot_work_is_named` |
+| A4 | Rule 4: Groq gets low reasoning and no reasoning text; OpenRouter gets the no-data-collection setting; all get the strict answer shape | `test_each_provider_gets_its_own_settings` |
+| A5 | Rules 5, 6: a model with no score, or one that does not beat the rules, is sent no note; one that beats them reads | `test_a_model_reads_only_after_it_beats_the_rules` |
+| A6 | Rule 7: a busy provider falls back to the rules at once and says so | `test_a_busy_provider_falls_back_at_once_and_says_so` |
+| A7 | Rule 7: a slow or unreachable provider is named as such | `test_a_slow_or_unreachable_provider_is_named` |
+| A8 | Rule 9: scoring waits for a busy provider and gives up after 6 tries | `test_scoring_waits_for_a_busy_provider` |
+| A9 | Rules 8, 10, 11: a run writes the score with its tokens and waits, and keeps other models' scores | manual: done on 1 Dec 2026 with a stand-in network (a correct model, busy every seventh call): 40 of 40, 6 waits, tokens recorded, the model then reads. Still to do with a real key. |
+
+## Where it stands
+
+Built and tested with stand-ins for the network. No real provider has been called yet: the first
+live run needs a key in `.env`. Until a model's score is published and beats 32 of 40, the rules
+read every note, on this machine and on the hosted copy.
 
 ## Out of scope
 

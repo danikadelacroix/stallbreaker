@@ -86,7 +86,8 @@ class StandIn:
 
 def scored(monkeypatch, tmp_path, name, right):
     """Publish a score on the 40 outside notes for a model (spec 121 rule 5), in a copy of the score file."""
-    published = json.load(open(intake.EVAL_FILE))
+    source = intake.EVAL_FILE if os.path.exists(intake.EVAL_FILE) else os.path.join(ROOT, "experiments", "out", "intake_eval.json")
+    published = json.load(open(source))
     published[f"model: {name}"] = {"dev": {"right": 0, "of": 0}, "held_out": {"right": 0, "of": 0}, "outside": {"right": right, "of": 40},
                                    "wrong": [], "outside_misses": {"said_unclear": 40 - right, "read_it_wrong": 0, "opened_a_note_it_should_not": 0}}
     path = tmp_path / "intake_eval.json"

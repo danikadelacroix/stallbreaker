@@ -137,7 +137,14 @@ or a time in the plan.
 - With no key, a timeout or a failed check, plain rules read the note and the screen says
   so. A person confirms every reading before anything is opened.
 - Phone numbers, email addresses and VINs are removed before a note is sent to a provider.
-- To switch a model on, copy `.env.example` to `.env` and fill it in.
+- A model reads notes only after it has beaten the rules on the 40 outside notes. Until then it
+  is sent nothing, and the note box says why (spec 121).
+- If the provider is busy, slow or refuses, the rules read the note straight away and the note
+  box names the reason.
+- To set a model up, copy `.env.example` to `.env` and fill in `LLM_PROVIDER` (`groq`, `openai`
+  or `openrouter`) and `LLM_API_KEY`. Groq's free plan is enough to score `openai/gpt-oss-20b`
+  on the outside notes: `.venv/bin/python experiments/intake_eval.py --live --outside`. One note
+  is about 1,900 tokens of prompt.
 
 Customer messages still use a fixed template and are labelled as such.
 
@@ -150,13 +157,13 @@ Customer messages still use a fixed template and are labelled as such.
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 98 checks: 15 on the engine, 39 on the API, 16 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles |
+| `tests/` | 106 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 98 checks
+.venv/bin/python -m pytest -q                      # 106 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

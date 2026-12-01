@@ -383,13 +383,37 @@ def _describe(conn, reading):
             "part_name": part["name"] if part else None, "source_name": req["source_name"] if req else None}
 
 
+def _published():
+    try:
+        return json.load(open(EVAL_FILE))
+    except (OSError, ValueError):
+        return None
+
+
+def _model_in_use():
+    """(ask, None) when a model is set up and has beaten the rules on the outside notes (spec 121 rule 5),
+    otherwise (None, why the model is off), or (None, None) when no model is set up at all."""
+    ask = llm.reader()
+    if ask is None:
+        return None, llm.setup_problem()
+    published = _published() or {}
+    rules, mine = (published.get("rules") or {}).get("outside"), (published.get(f"model: {ask.name}") or {}).get("outside")
+    if not rules or not mine or mine["of"] != rules["of"]:
+        return None, f"{ask.name} has not been scored on the {rules['of'] if rules else 40} outside test notes yet"
+    if mine["right"] <= rules["right"]:
+        return None, (f"{ask.name} got {mine['right']} of {mine['of']} outside test notes right and the rules get "
+                      f"{rules['right']} of {rules['of']}, so the rules read")
+    return ask, None
+
+
 def read(conn, text):
-    """Read a note with the model if one is set up, otherwise (or if it fails a check) with the rules. Saves nothing."""
-    ask, fell_back_because = llm.reader(), None
+    """Read a note with the model if one is in use, otherwise (or if it fails a check) with the rules. Saves nothing."""
+    ask, fell_back_because = _model_in_use()[0], None
     if ask is not None:
         reading, fell_back_because = _from_model(conn, ask(SYSTEM, _question(conn, text), SCHEMA), text)
         if reading is not None:
             return {**_describe(conn, reading), "read_by": f"model: {ask.name}", "fell_back_because": None}
+        fell_back_because = getattr(ask, "problem", None) or fell_back_because  # say what went wrong with the provider (spec 121 rule 7)
     return {**_describe(conn, read_with_rules(conn, text)), "read_by": "rules", "fell_back_because": fell_back_because}
 
 
@@ -403,6 +427,6 @@ def same_reading(got, expected):
 
 
 def info():
-    ask = llm.reader()
-    score = json.load(open(EVAL_FILE)) if os.path.exists(EVAL_FILE) else None
-    return {"reader": f"model: {ask.name}" if ask else "rules", "sends_notes_out": ask is not None, "eval": score}
+    ask, off_because = _model_in_use()
+    return {"reader": f"model: {ask.name}" if ask else "rules", "sends_notes_out": ask is not None, "eval": _published(),
+            "provider": getattr(ask, "label", None) if ask else None, "model_off_because": off_because}
