@@ -18,11 +18,13 @@ client = TestClient(app_module.app)
 STALL = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 
-def visitor(day, version=None):
-    """The headers a browser sends: its day, and the highest version of it that it has seen."""
+def visitor(day, version=None, shared=False):
+    """The headers a browser sends: its day, the highest version of it that it has seen, and whether the day is shared across devices."""
     h = {"X-Demo-Day": day}
     if version is not None:
         h["X-Day-Version"] = str(version)
+    if shared:
+        h["X-Day-Shared"] = "1"
     return h
 
 
@@ -149,3 +151,86 @@ def test_failed_storage_write_leaves_warm_and_cold_workers_at_last_saved_revisio
     assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 160
     days.forget_local()
     assert client.get("/api/day", headers=visitor(day)).json()["now_min"] == 160
+
+
+# Spec 123: storage is read only when needed, and one day can be used from several devices.
+
+def on_another_copy(day, v, path, body=None, shared=False):
+    """A change made through a different server copy: storage gets the new version, and this copy is put back as it was."""
+    before = days.snapshot(day)
+    r = client.post(path, json=body, headers=visitor(day, v, shared))
+    assert r.status_code == 200, r.text
+    days.restore(day, before)
+    return version(r)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The time the server copy goes by when it decides whether to look in storage again."""
+    now = [1000.0]
+    monkeypatch.setattr(days, "_now", lambda: now[0])
+    return now
+
+
+def test_a_refresh_from_one_browser_reads_nothing_from_storage(store):
+    day = "c8" * 16
+    v = version(client.post("/api/reset", headers=visitor(day, 0)))
+    v = version(client.post("/api/stalls", json=STALL, headers=visitor(day, v)))
+    reads = store.gets
+    for _ in range(5):  # what the three role screens ask for every 4 seconds
+        for path in ("/api/day", "/api/roles", "/api/log", "/api/precheck", "/api/proposals/1"):
+            assert client.get(path, headers=visitor(day, v)).status_code == 200, path
+    assert store.gets == reads, "a browser that does not share its day already knows its newest version"
+
+
+def test_a_shared_day_looks_for_newer_versions_every_few_seconds(store, clock):
+    day = "d9" * 16
+    v1 = version(client.post("/api/reset", headers=visitor(day, 0)))
+    clock[0] += 60
+    v2 = on_another_copy(day, v1, "/api/clock", {"now_min": 180})
+    alone = client.get("/api/day", headers=visitor(day, v1))
+    assert version(alone) == v1 and alone.json()["now_min"] == 150, "a day that is not shared is not looked up"
+    shared = client.get("/api/day", headers=visitor(day, v1, shared=True))
+    assert version(shared) == v2 and shared.json()["now_min"] == 180, "a shared day finds the version another copy saved"
+
+    v3 = on_another_copy(day, v2, "/api/clock", {"now_min": 200})
+    reads = store.gets
+    for _ in range(4):
+        soon = client.get("/api/day", headers=visitor(day, v2, shared=True))
+        assert version(soon) == v2
+    assert store.gets == reads, "it looked less than 4 seconds ago"
+    clock[0] += 4.1
+    later = client.get("/api/day", headers=visitor(day, v2, shared=True))
+    assert version(later) == v3 and later.json()["now_min"] == 200
+
+
+def test_a_second_device_joins_and_both_see_each_other(store, clock):
+    day = "e0" * 16
+    v = version(client.post("/api/reset", headers=visitor(day, 0)))
+    v = version(client.post("/api/stalls", json=STALL, headers=visitor(day, v, shared=True)))  # the first device reports a stall
+    days.forget_local()  # the second device reaches a server copy that has never seen this day
+    clock[0] += 60
+    joined = client.get("/api/day", headers=visitor(day, 0, shared=True))
+    assert joined.status_code == 200 and version(joined) == v
+    proposal = joined.json()["open_proposal_id"]
+    assert proposal is not None, "the second device sees the day as it is, not a fresh one"
+
+    clock[0] += 60
+    v2 = on_another_copy(day, v, f"/api/proposals/{proposal}/dismiss", shared=True)  # the second device closes it, through another copy
+    clock[0] += 4.1
+    first = client.get("/api/day", headers=visitor(day, v, shared=True))
+    assert version(first) == v2 and first.json()["open_proposal_id"] is None, "the first device sees what the second did"
+
+
+def test_a_device_that_is_behind_cannot_change_the_day(store, clock):
+    day = "f1" * 16
+    v1 = version(client.post("/api/reset", headers=visitor(day, 0)))
+    clock[0] += 60
+    v2 = on_another_copy(day, v1, "/api/clock", {"now_min": 180}, shared=True)
+    late = client.post("/api/clock", json={"now_min": 240}, headers=visitor(day, v1, shared=True))
+    assert late.status_code == 409, "this copy and this device were both behind: the create-only write decides"
+    clock[0] += 4.1
+    seen = client.get("/api/day", headers=visitor(day, v1, shared=True))
+    assert version(seen) == v2 and seen.json()["now_min"] == 180, "nothing was lost, and the device now sees the newer day"
+    again = client.post("/api/clock", json={"now_min": 240}, headers=visitor(day, v2, shared=True))
+    assert again.status_code == 200 and version(again) == v2 + 1
