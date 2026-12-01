@@ -1,13 +1,17 @@
 """Checks on reading a technician's note (spec 112). Run:  .venv/bin/python -m pytest -q"""
+import email.message
+import io
 import json
 import os
+import socket
 import sys
 import tempfile
+import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("STALLBREAKER_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
-os.environ["OPENROUTER_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
+os.environ["LLM_PROVIDER"] = os.environ["LLM_API_KEY"] = os.environ["LLM_MODEL"] = ""  # tests never call a real model, whatever is in .env
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -80,8 +84,19 @@ class StandIn:
         return self.answer
 
 
-def test_a_wrong_model_answer_is_thrown_away_and_the_fallback_is_named(monkeypatch):
+def scored(monkeypatch, tmp_path, name, right):
+    """Publish a score on the 40 outside notes for a model (spec 121 rule 5), in a copy of the score file."""
+    published = json.load(open(intake.EVAL_FILE))
+    published[f"model: {name}"] = {"dev": {"right": 0, "of": 0}, "held_out": {"right": 0, "of": 0}, "outside": {"right": right, "of": 40},
+                                   "wrong": [], "outside_misses": {"said_unclear": 40 - right, "read_it_wrong": 0, "opened_a_note_it_should_not": 0}}
+    path = tmp_path / "intake_eval.json"
+    path.write_text(json.dumps(published))
+    monkeypatch.setattr(intake, "EVAL_FILE", str(path))
+
+
+def test_a_wrong_model_answer_is_thrown_away_and_the_fallback_is_named(monkeypatch, tmp_path):
     at_eleven()
+    scored(monkeypatch, tmp_path, "stand-in", 40)
     note = "1013 wp off, gskt kit in bin is for the 2.0 not 2.5t"
     wrong = [
         {"kind": "missing_part", "ro_id": "RO-4242", "part_id": "WTR-GSK", "arrives_min": None, "quote": "gskt kit"},  # no such order
@@ -96,8 +111,9 @@ def test_a_wrong_model_answer_is_thrown_away_and_the_fallback_is_named(monkeypat
         assert (got["ro_id"], got["part_id"]) == ("RO-1013", "WTR-GSK")
 
 
-def test_a_good_model_answer_is_used_and_labelled(monkeypatch):
+def test_a_good_model_answer_is_used_and_labelled(monkeypatch, tmp_path):
     at_eleven()
+    scored(monkeypatch, tmp_path, "stand-in", 40)
     note = "the explorer Pooja is on has no gasket kit"
     good = StandIn({"kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": None, "quote": "has no gasket kit"})
     monkeypatch.setattr(llm, "reader", lambda: good)
@@ -107,8 +123,9 @@ def test_a_good_model_answer_is_used_and_labelled(monkeypatch):
     assert "RO-1013" in good.sent[0] and "WTR-GSK" in good.sent[0], "the model is given the lists it must choose from"
 
 
-def test_personal_details_are_removed_before_a_note_is_sent(monkeypatch):
+def test_personal_details_are_removed_before_a_note_is_sent(monkeypatch, tmp_path):
     at_eleven()
+    scored(monkeypatch, tmp_path, "stand-in", 40)
     seen = StandIn(None)
     monkeypatch.setattr(llm, "reader", lambda: seen)
     read("1013 no gasket kit. customer Rick 555-201-8890 rick@example.com vin 1FM5K8D86LGA12345 wants a call")
@@ -189,8 +206,9 @@ def test_reading_a_reply_changes_nothing():
     assert client.get("/api/day").json() == before and client.get("/api/log").json() == log_before
 
 
-def test_a_model_reply_reading_is_checked(monkeypatch):
+def test_a_model_reply_reading_is_checked(monkeypatch, tmp_path):
     at_eleven(order_ahead=True)
+    scored(monkeypatch, tmp_path, "stand-in", 40)
     note = "north confirmed the tensioner"
     good = StandIn({"kind": "confirmed", "ro_id": "RO-1017", "part_id": "TMG-TNS", "arrives_min": None, "quote": "north confirmed the tensioner"})
     monkeypatch.setattr(llm, "reader", lambda: good)
@@ -234,3 +252,187 @@ def test_common_mishearings_of_parts_are_read():
         got = read(note)
         assert (got["kind"], got["ro_id"], got["part_id"]) == ("missing_part", ro, part), note
     assert read("1013 routers are scored")["kind"] == "unclear", "only for a job that needs that part"
+
+
+# Spec 121: which provider, when the model reads, and what happens when the provider says no.
+
+class Network:
+    """Takes the place of the internet for llm.py: records each request and answers as told."""
+
+    def __init__(self, reply=None, error=None):
+        self.reply, self.error, self.requests = reply, error, []
+
+    def __call__(self, request, timeout=None):
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        body = {"choices": [{"message": {"content": json.dumps(self.reply)}}], "usage": {"prompt_tokens": 1900, "completion_tokens": 40}}
+        return io.BytesIO(json.dumps(body).encode())
+
+    def body(self, i=-1):
+        return json.loads(self.requests[i].data)
+
+
+def set_up(monkeypatch, provider, key="test-key", model=""):
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("LLM_API_KEY", key)
+    monkeypatch.setenv("LLM_MODEL", model)
+
+
+def busy(retry_after="7"):
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError("https://api.groq.com/openai/v1/chat/completions", 429, "Too Many Requests", headers, None)
+
+
+GOOD = {"kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_clock": None, "quote": "no gasket kit"}
+
+
+def test_each_provider_is_called_at_its_fixed_address(monkeypatch):
+    for name in ("OPENAI_BASE_URL", "LLM_BASE_URL", "GROQ_BASE_URL", "OPENROUTER_BASE_URL", "LLM_URL"):
+        monkeypatch.setenv(name, "https://somewhere-else.example/v1")
+    expected = {"groq": ("https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b"),
+                "openai": ("https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
+                "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "some/model")}
+    for provider, (url, model) in expected.items():
+        net = Network(GOOD)
+        monkeypatch.setattr(llm.urllib.request, "urlopen", net)
+        set_up(monkeypatch, provider, key="key-" + provider, model="some/model" if provider == "openrouter" else "")
+        ask = llm.reader()
+        assert ask is not None and ask.name == model, provider
+        assert ask("system", "1013 no gasket kit", intake.SCHEMA) == GOOD
+        request = net.requests[0]
+        assert request.full_url == url and request.get_header("Authorization") == f"Bearer key-{provider}"
+        assert net.body()["model"] == model
+    set_up(monkeypatch, "groq", model="openai/gpt-oss-120b")
+    assert llm.reader().name == "openai/gpt-oss-120b", "LLM_MODEL picks another model"
+
+
+def test_keys_named_for_other_tools_are_never_read(monkeypatch):
+    for name in ("OPENAI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.setenv(name, "a-key-for-other-work")
+    for provider in ("groq", "openai", "openrouter"):
+        set_up(monkeypatch, provider, key="", model="some/model")
+        assert llm.reader() is None, provider
+        assert "LLM_API_KEY" in llm.setup_problem()
+    net = Network(GOOD)
+    monkeypatch.setattr(llm.urllib.request, "urlopen", net)
+    set_up(monkeypatch, "openai", key="mine")
+    llm.reader()("system", "note", intake.SCHEMA)
+    assert net.requests[0].get_header("Authorization") == "Bearer mine"
+
+
+def test_a_setup_that_cannot_work_is_named(monkeypatch):
+    set_up(monkeypatch, "", key="", model="")
+    assert llm.reader() is None and llm.setup_problem() is None, "nothing set up is a choice, not a problem"
+    cases = {("gorq", "k", ""): "gorq", ("", "k", ""): "LLM_PROVIDER", ("groq", "", ""): "LLM_API_KEY", ("openrouter", "k", ""): "LLM_MODEL"}
+    for (provider, key, model), named in cases.items():
+        set_up(monkeypatch, provider, key=key, model=model)
+        assert llm.reader() is None and named in llm.setup_problem(), (provider, key, model)
+        info = client.get("/api/intake/info").json()
+        assert info["reader"] == "rules" and info["sends_notes_out"] is False and named in info["model_off_because"]
+
+
+def test_each_provider_gets_its_own_settings(monkeypatch):
+    net = Network(GOOD)
+    monkeypatch.setattr(llm.urllib.request, "urlopen", net)
+    for provider, model in (("groq", ""), ("openai", ""), ("openrouter", "some/model")):
+        set_up(monkeypatch, provider, model=model)
+        llm.reader()("system", "note", intake.SCHEMA)
+        body = net.body()
+        assert body["response_format"] == {"type": "json_schema", "json_schema": {"name": "reading", "strict": True, "schema": intake.SCHEMA}}
+        assert [m["role"] for m in body["messages"]] == ["system", "user"]
+        if provider == "groq":
+            assert body["reasoning_effort"] == "low" and body["include_reasoning"] is False
+        else:
+            assert "reasoning_effort" not in body and "include_reasoning" not in body
+        if provider == "openrouter":
+            assert body["provider"] == {"data_collection": "deny"}
+        else:
+            assert "provider" not in body
+    set_up(monkeypatch, "groq", model="qwen/qwen3.8-27b")
+    llm.reader()("system", "note", intake.SCHEMA)
+    assert "reasoning_effort" not in net.body(), "the gpt-oss settings are only for gpt-oss models"
+
+
+def test_a_model_reads_only_after_it_beats_the_rules(monkeypatch, tmp_path):
+    at_eleven()
+    note = "the explorer Pooja is on has no gasket kit"
+    model = StandIn({"kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": None, "quote": "has no gasket kit"})
+    monkeypatch.setattr(llm, "reader", lambda: model)
+    monkeypatch.setattr(intake, "EVAL_FILE", str(tmp_path / "no-such-file.json"))
+    got, info = read(note), client.get("/api/intake/info").json()
+    assert got["read_by"] == "rules" and model.sent == [], "an unscored model is sent no note"
+    assert info["reader"] == "rules" and info["sends_notes_out"] is False and "not been scored" in info["model_off_because"]
+    scored(monkeypatch, tmp_path, "stand-in", 32)  # the same as the rules: not enough
+    got, info = read(note), client.get("/api/intake/info").json()
+    assert got["read_by"] == "rules" and model.sent == []
+    assert "32 of 40" in info["model_off_because"]
+    scored(monkeypatch, tmp_path, "another-model", 40)  # a score for a different model does not count
+    assert read(note)["read_by"] == "rules" and model.sent == []
+    scored(monkeypatch, tmp_path, "stand-in", 33)
+    got, info = read(note), client.get("/api/intake/info").json()
+    assert got["read_by"] == "model: stand-in" and len(model.sent) == 1
+    assert info["reader"] == "model: stand-in" and info["sends_notes_out"] is True and info["model_off_because"] is None
+
+
+def test_a_busy_provider_falls_back_at_once_and_says_so(monkeypatch, tmp_path):
+    at_eleven()
+    scored(monkeypatch, tmp_path, "openai/gpt-oss-20b", 40)
+    set_up(monkeypatch, "groq")
+    net = Network(error=busy("7"))
+    monkeypatch.setattr(llm.urllib.request, "urlopen", net)
+    got = read("1013 no gasket kit")
+    assert len(net.requests) == 1, "a person is waiting: no retry"
+    assert got["read_by"] == "rules" and "busy" in got["fell_back_because"]
+    assert (got["ro_id"], got["part_id"]) == ("RO-1013", "WTR-GSK")
+    info = client.get("/api/intake/info").json()
+    assert info["provider"] == "Groq" and info["reader"] == "model: openai/gpt-oss-20b"
+    ask = llm.reader()
+    assert ask("system", "note", intake.SCHEMA) is None and ask.retry_after == 7
+    net.error = busy(None)
+    assert ask("system", "note", intake.SCHEMA) is None and ask.retry_after == 10, "10 seconds when the provider does not say"
+
+
+def test_a_slow_or_unreachable_provider_is_named(monkeypatch, tmp_path):
+    at_eleven()
+    scored(monkeypatch, tmp_path, "gpt-4o-mini", 40)
+    set_up(monkeypatch, "openai")
+    named = {TimeoutError("timed out"): "5 seconds",
+             urllib.error.URLError(socket.timeout("timed out")): "5 seconds",
+             urllib.error.URLError(OSError("no route")): "could not reach",
+             urllib.error.HTTPError("https://api.openai.com/v1/chat/completions", 401, "Unauthorized", email.message.Message(), None): "401"}
+    for error, words in named.items():
+        monkeypatch.setattr(llm.urllib.request, "urlopen", Network(error=error))
+        got = read("1013 no gasket kit")
+        assert got["read_by"] == "rules" and words in got["fell_back_because"], (error, got["fell_back_because"])
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda request, timeout=None: io.BytesIO(b'{"choices": [{"message": {"content": "not json"}}]}'))
+    assert "not the answer asked for" in read("1013 no gasket kit")["fell_back_because"]
+
+
+def test_scoring_waits_for_a_busy_provider():
+    class Busy:
+        name = "busy stand-in"
+
+        def __init__(self, busy_times):
+            self.busy_times, self.calls, self.retry_after = busy_times, 0, None
+
+        def __call__(self, system, user, schema):
+            self.calls += 1
+            if self.calls <= self.busy_times:
+                self.retry_after = 90 if self.calls == 1 else 3
+                return None
+            self.retry_after = None
+            return GOOD
+
+    slept = []
+    ask = Busy(2)
+    assert llm.ask_patiently(ask, "system", "note", intake.SCHEMA, sleep=slept.append) == (GOOD, 2)
+    assert slept == [60, 3], "never more than 60 seconds at a time"
+    slept.clear()
+    ask = Busy(99)
+    assert llm.ask_patiently(ask, "system", "note", intake.SCHEMA, sleep=slept.append) == (None, 5)
+    assert ask.calls == 6 and len(slept) == 5, "6 tries in all, and no wait after the last"
+    wrong = StandIn(None)  # not busy, just no answer: no waiting
+    assert llm.ask_patiently(wrong, "system", "note", intake.SCHEMA, sleep=slept.append) == (None, 0) and len(wrong.sent) == 1
