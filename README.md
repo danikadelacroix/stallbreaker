@@ -95,6 +95,8 @@ cd frontend && npm install && npm run dev
 
 Start the API first. "Reset day" in the app rebuilds the same day every time.
 
+The hosted demo uses private Vercel Blob storage. Set `BLOB_READ_WRITE_TOKEN` on the Vercel project so tabs can read the same saved revision even when served by different workers. See [Spec 117](docs/specs/117-own-demo-day.md).
+
 ## How it works
 
 **The engine** (`shopcore.py`, Google OR-Tools CP-SAT)
@@ -324,8 +326,8 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 - Prices, travel times and stock levels are invented. Only part demand history is real.
 - Source arrival times are single values, not ranges, and delivery times are fixed per
   source. Real shuttle and vendor runs leave at set times.
-- The app does not know a part has arrived until someone says so. The demo clock starts a
-  job at its planned time either way.
+- The app does not know a part has arrived until someone says so. Until then, a job that
+  needs it stays waiting, even after its planned start time passes.
 - The demo day is not very busy, so most stalls move only one or two jobs, and rolling a
   car out never beats holding its bay there. The app shows that reasoning and lets you roll
   the car out anyway to see what it does.

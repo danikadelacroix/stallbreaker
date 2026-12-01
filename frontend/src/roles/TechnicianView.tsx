@@ -150,7 +150,7 @@ export function TechnicianView() {
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
             yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} speaker={me}
             onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part, _what, ref) => here(ro, part, ref)}
-            onLate={() => undefined} onCannotSupply={() => undefined} />
+            onLate={() => false} onCannotSupply={() => false} />
         </div>
 
         {open.length > 1 && (

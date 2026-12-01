@@ -102,7 +102,7 @@ export function PartsView() {
         accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
         yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
         onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }} onLate={late}
-        onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => undefined} />
+        onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => false} />
 
       <section className="orders-card" aria-label="Ordered parts">
         <h2 className="role-h">Ordered parts</h2>

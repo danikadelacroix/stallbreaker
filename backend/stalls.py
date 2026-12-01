@@ -188,6 +188,14 @@ def _no_replan(shop, jobs, prev, now, stall, source, pinned, in_progress):
             "missed_promises": bm["late"], "late_minutes": bm["tard"], "bay_blocked_min": base.hold}
 
 
+def _add_same_source_wait(options, shop, jobs, prev, now, stall, pinned, in_progress):
+    sources = {source.id: source for source in stall.sources}
+    for option in options:
+        option["same_source_wait"] = _no_replan(
+            shop, jobs, prev, now, stall, sources[option["source_id"]], pinned, in_progress,
+        )
+
+
 def _store(conn, now, payload):
     covered = (payload["ro_id"], payload["part_id"])
     pending = repo.parts_blocked(conn) - {covered}
@@ -278,6 +286,7 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     cheapest = min((s for s in sources if s.safe), key=lambda s: (s.cost, s.eta))
     engine_pick = _explain_sources(conn, shop, jobs, plan, prev, now, stall, pins, blks, cands, options, force_source, bay)
     _add_way_back(conn, options, part_id, need["qty"], now)
+    _add_same_source_wait(options, shop, jobs, prev, now, stall, pins, in_progress)
     conn.execute("INSERT OR IGNORE INTO reported_shortages VALUES (?, ?)", (ro_id, part_id))
     return _store(conn, now, {
         "retiming_hold": waiting,
@@ -393,6 +402,7 @@ def replan_late(conn, ro_id, part_id, request_id, revision, arrives_min=None, ca
     table += others
     engine_pick = _explain_sources(conn, st.shop, st.jobs, st.plan, st.prev, now, stall, st.pins, st.blks, table, options, force_source, "hold")
     _add_way_back(conn, options, part_id, st.qty, now, src["source_id"])
+    _add_same_source_wait(options, st.shop, st.jobs, st.prev, now, stall, st.pins, st.waiting)
     waits_for = sources[0] if stays_at is not None else min((x for x in sources if x.safe), key=lambda x: (x.cost, x.eta))
     return _store(conn, now, {
         "kind": "late_part", "why": why, "old_source_id": src["source_id"], "old_source_name": src["source_name"],

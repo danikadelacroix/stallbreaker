@@ -5,7 +5,7 @@ import { useDictation } from './useDictation'
 import { useReadBack } from './useReadBack'
 
 /** What an action returns: true once the server accepted it, false if it was refused or failed (the note is then kept, spec 118 rule 2). */
-type Done = void | boolean | Promise<boolean | void>
+type Done = boolean | Promise<boolean>
 
 interface Props {
   busy: boolean
@@ -155,11 +155,17 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                     setProblem('Read the note again to identify the current supplier request.')
                     return
                   }
-                  const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!, ref!)
-                    : reading.kind === 'confirmed' || reading.kind === 'received' ? await onAnswer(ro, part, reading.kind, ref!)
-                    : reading.kind === 'cannot_supply' ? await onCannotSupply(ro, part, ref!)
-                    : await onMissing(ro, part)
-                  if (accepted !== false) clear()
+                  setProblem(null)
+                  try {
+                    const accepted = reading.kind === 'late_part' ? await onLate(ro, part, reading.arrives_min!, ref!)
+                      : reading.kind === 'confirmed' || reading.kind === 'received' ? await onAnswer(ro, part, reading.kind, ref!)
+                      : reading.kind === 'cannot_supply' ? await onCannotSupply(ro, part, ref!)
+                      : await onMissing(ro, part)
+                    if (accepted) clear()
+                    else setProblem('The action did not complete. Your note is still here.')
+                  } catch (e) {
+                    setProblem(e instanceof Error ? e.message : 'Could not submit the note')
+                  }
                 }}>{yes?.[reading.kind] ?? YES[reading.kind]}</button>}
               </div>
             </>

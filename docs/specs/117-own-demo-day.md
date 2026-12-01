@@ -50,6 +50,8 @@ commit was then redeployed, so every server copy started with an empty disk; rea
 3 brought back the 11:00 clock and the open stall in under a second. The two-browser check also passed
 on the hosted copy.
 
+A later check repeated the hosted reset in three role tabs and a separate browser profile. The three tabs read the new saved revision after reload, and the separate profile kept its original day.
+
 ## Out of scope
 
 Sharing a day across devices with a link (now 123). Deleting old saved versions (each is about 30 KB).
