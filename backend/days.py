@@ -1,7 +1,9 @@
-"""Each visitor's own demo day (spec 117).
+"""Each visitor's own demo day (spec 117), which several devices can share (spec 123).
 
-Each change publishes an immutable numbered snapshot. Workers check for newer revisions
-before handling requests and use a create-only write to decide competing changes.
+Each change publishes an immutable numbered snapshot, and a create-only write decides competing
+changes. Storage is read only when it has to be: to load the version a browser names, when a
+server copy has no copy of the day, and, for a shared day, to look for newer versions every few
+seconds. A browser that does not share its day already knows its newest version.
 """
 import contextvars
 import gzip
@@ -9,6 +11,7 @@ import os
 import re
 import shutil
 import threading
+import time
 
 from . import db, seed
 
@@ -18,6 +21,10 @@ DIR = os.environ.get("STALLBREAKER_DAYS", os.path.join(os.path.dirname(db.DB_PAT
 current = contextvars.ContextVar("demo_day", default=None)  # the day this request is about; None is the shared day
 store = None  # set to a storage object with put(key, bytes) and get(key) -> bytes or None
 _conns = {}
+_looked = {}  # day -> when this server copy last looked in storage for a newer version
+_behind = set()  # days for which this copy lost a write, so it knows something newer is in storage
+LOOK_EVERY = 4  # seconds between two looks for the same day (spec 123 rule 2)
+_now = time.monotonic
 lock = threading.RLock()
 request_locks = tuple(threading.Lock() for _ in range(64))
 
@@ -92,8 +99,9 @@ def restore(day, data):
         os.replace(path + ".restore", path)
 
 
-def catch_up(day, known):
-    """Follow the immutable revision chain, using the browser's revision as a minimum."""
+def catch_up(day, known, look=False):
+    """Bring this server copy's day up to at least the browser's version. `look` asks for anything newer too,
+    for a shared day or a request that names no version; that happens at most every LOOK_EVERY seconds (spec 123 rules 1, 2)."""
     with lock:
         has_local = day in _conns or os.path.exists(_path(day))
         version = version_of(day) if has_local else 0
@@ -108,9 +116,13 @@ def catch_up(day, known):
                 raise StoreConflict(day)
             restore(day, gzip.decompress(data))
             version = known
-        while (data := store.get(_key(day, version + 1))) is not None:
-            restore(day, gzip.decompress(data))
-            version += 1
+        due = day not in _looked or _now() - _looked[day] >= LOOK_EVERY
+        if not has_local or day in _behind or (look and due):  # a copy that has never seen the day, or just lost a write, always looks
+            while (data := store.get(_key(day, version + 1))) is not None:
+                restore(day, gzip.decompress(data))
+                version += 1
+            _looked[day] = _now()
+            _behind.discard(day)
         connection(day)
         return version
 
@@ -121,13 +133,19 @@ def saved(day, previous):
         version = previous + 1
         db.set_meta(connection(day), "day_version", version)
         if store is not None:
-            store.put(_key(day, version), gzip.compress(snapshot(day)))
+            try:
+                store.put(_key(day, version), gzip.compress(snapshot(day)))
+            except StoreConflict:
+                _behind.add(day)  # another copy saved this version first: look for it on the next request
+                raise
         return version
 
 
 def forget_local():
     """Close and delete every local day, as a fresh server copy would start. Used by the tests."""
     with lock:
+        _looked.clear()
+        _behind.clear()
         for day in list(_conns):
             _close(day)
         if os.path.isdir(DIR):

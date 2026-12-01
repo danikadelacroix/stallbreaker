@@ -80,7 +80,9 @@ async def _serve_day(request, call_next, day, known):
     just_words = path.endswith("/words") and llm.reader() is None
     changed = request.method == "POST" and path not in READ_ONLY_POSTS and not just_words
     try:
-        version = await run_in_threadpool(days.catch_up, day, known)
+        # Storage is searched for newer versions only for a shared day, or a caller that keeps no version (spec 123 rule 1).
+        look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
+        version = await run_in_threadpool(days.catch_up, day, known, look)
         if changed and known != version and request.headers.get("x-day-version") is not None:
             raise days.StoreConflict(day)
         if changed:

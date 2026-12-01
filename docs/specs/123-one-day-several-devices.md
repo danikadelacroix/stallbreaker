@@ -1,6 +1,6 @@
 # 123 One day on several devices, and storage read only when needed
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 116, 117, 122 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`, `frontend/src/roles/`
+**Status:** In progress: rules 1 to 4 built, rules 5 to 9 next · **Owner:** danikadelacroix · **Depends on:** 116, 117, 122 · **Code:** `backend/days.py`, `backend/app.py`, `frontend/src/api.ts`, `frontend/src/roles/`
 
 ## Why
 
@@ -20,8 +20,8 @@ sharing its day already knows its newest version, so those reads find nothing.
 
 **Storage is read only when needed** (this replaces "checks private storage for newer revisions before answering" in 117 rule 7)
 
-1. A server copy reads storage for a day in three cases only: to load the version the browser names, when the copy is behind it; when the copy has no copy of the day at all, and then it also looks for anything newer; and to look for newer versions for a request that says its day is shared (rule 6) or that names no version.
-2. Looking for newer versions happens at most once every 4 seconds for each day on each server copy.
+1. A server copy reads storage for a day in these cases only: to load the version the browser names, when the copy is behind it; when the copy has no copy of the day at all, or has just lost a write for it, and then it looks for anything newer; and to look for newer versions for a request that says its day is shared (rule 6) or that names no version.
+2. Looking for newer versions on behalf of a shared day, or of a request that names no version, happens at most once every 4 seconds for each day on each server copy.
 3. A screen refreshing from a browser that does not share its day reads nothing from storage.
 4. Who wins a change is still decided by the create-only write of 117: a device that is behind gets a 409, nothing changes, and it sees the newer day on its next refresh.
 
@@ -41,10 +41,10 @@ No new endpoint. A request may carry `X-Day-Shared: 1` next to `X-Demo-Day` and 
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rule 3: refreshing from one browser, with its version, reads nothing from storage | `test_a_refresh_from_one_browser_reads_nothing_from_storage` (to write) |
-| A2 | Rules 1, 2: a request for a shared day finds a version saved by another server copy, and looks at most once every 4 seconds | `test_a_shared_day_looks_for_newer_versions_every_few_seconds` (to write) |
-| A3 | Rules 1, 6, 8: a second device joins on a fresh server copy, sees the day as it is, changes it, and the first device sees the change | `test_a_second_device_joins_and_both_see_each_other` (to write) |
-| A4 | Rule 4: a device that is behind cannot change the day, and can after its next refresh | `test_a_device_that_is_behind_cannot_change_the_day` (to write) |
+| A1 | Rule 3: refreshing from one browser, with its version, reads nothing from storage | `test_a_refresh_from_one_browser_reads_nothing_from_storage` |
+| A2 | Rules 1, 2: a request for a shared day finds a version saved by another server copy, and looks at most once every 4 seconds | `test_a_shared_day_looks_for_newer_versions_every_few_seconds` |
+| A3 | Rules 1, 6, 8: a second device joins on a fresh server copy, sees the day as it is, changes it, and the first device sees the change | `test_a_second_device_joins_and_both_see_each_other` |
+| A4 | Rule 4: a device that is behind cannot change the day, and can after its next refresh | `test_a_device_that_is_behind_cannot_change_the_day` |
 | A5 | Rule 1: a fresh server copy, and a request that names no version, still reach the newest version | the checks of 117 (A4 to A7 there) still pass |
 | A6 | Rules 5 to 7: in two browsers, the link and the QR code join the day, the id leaves the address bar, both say "Shared day", and leaving gives a day of one's own | manual check, written down below once done |
 

@@ -168,13 +168,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 122 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 7 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 8 on the words for a plan |
+| `tests/` | 126 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 8 on the words for a plan |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 122 checks
+.venv/bin/python -m pytest -q                      # 126 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

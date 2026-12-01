@@ -21,7 +21,7 @@ different server copies and see different days. With three role views open at on
 
 5. Every change to a day gives it a new version number, and that version is saved to private storage under its own name. A saved version is never overwritten, so a cached copy can never be stale.
 6. Every response says the day's version. The browser keeps the highest version it has seen, shared by all its tabs, and sends it with each request.
-7. A worker loads at least the browser's revision and checks private storage for newer revisions before answering. Each immutable snapshot is created at the next revision's pathname. A competing write receives HTTP 409 and can refresh before the user retries.
+7. A worker loads at least the browser's revision. When it also looks in private storage for newer revisions is set by 123 rule 1 (it used to be before every answer). Each immutable snapshot is created at the next revision's pathname. A competing write receives HTTP 409 and can refresh before the user retries.
 8. A successful change has been stored. If publishing fails, discard the local changes and return an error. A hosted worker with no configured store returns HTTP 503.
 9. On a laptop without configured storage, days live in local files. A worker that cannot load the revision requested by the browser returns HTTP 409.
 
