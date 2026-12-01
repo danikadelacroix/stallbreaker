@@ -2,7 +2,8 @@ import '../landing.css'
 import './roles.css'
 import { Wordmark } from '../Logo'
 import { ThemeToggle } from '../theme'
-import { ROLES } from './RoleBar'
+import { Icon } from './Icon'
+import { ROLES } from './roleInfo'
 
 /** The first screen of the demo: who are you today? (spec 116 rules 1, 2) */
 export function RolePicker() {
@@ -23,6 +24,7 @@ export function RolePicker() {
             {ROLES.map((r, i) => (
               <li key={r.id}>
                 <a href={`/demo/${r.id}`}>
+                  <span className="picker-icon"><Icon name={r.id} size={24} /></span>
                   <span className="lp-step-no">{String(i + 1).padStart(2, '0')} · {r.verb}</span>
                   <strong>{r.name}</strong>
                   <span className="picker-does">{r.does}</span>

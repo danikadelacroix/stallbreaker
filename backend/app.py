@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import days, db, intake, precheck, repo, seed, stalls
+from . import days, db, intake, precheck, repo, roles, seed, stalls
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -237,6 +237,13 @@ def intake_info():
 def get_precheck():
     """Jobs that will be short of a part, and whether each can be fixed without touching the schedule."""
     return precheck.run(conn())
+
+
+@app.get("/api/roles")
+@one_at_a_time
+def get_roles():
+    """What waits on the technician, the service manager and the parts counter, and whose turn it is (spec 122)."""
+    return roles.now(conn())
 
 
 @app.post("/api/precheck/order")

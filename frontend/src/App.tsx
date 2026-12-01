@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Day, LogEntry, Order, PlanOption, Precheck, Proposal, Segment } from './types'
-import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getPrecheck, getProposal, orderPrecheck, replanLate, reportStall, resetDay, setClock } from './api'
+import type { Day, LogEntry, Order, PlanOption, Proposal, Segment } from './types'
+import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, replanLate, reportStall, resetDay, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
@@ -8,12 +8,10 @@ import { OrderPanel } from './OrderPanel'
 import { StallCard } from './StallCard'
 import { LogPanel } from './LogPanel'
 import { IntakePanel } from './IntakePanel'
-import { StartHere } from './StartHere'
-import { Logo } from './Logo'
-import { ThemeToggle } from './theme'
 import './roles/roles.css'
 import './manager.css'
-import { RoleNav } from './roles/RoleBar'
+import { Shell } from './roles/Shell'
+import { useRoles } from './roles/roleInfo'
 import { usePoll } from './usePoll'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
@@ -50,7 +48,6 @@ function buildView(day: Day | null, proposal: Proposal | null, option: PlanOptio
 export default function App() {
   const [day, setDay] = useState<Day | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
-  const [check, setCheck] = useState<Precheck | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [previewKey, setPreviewKey] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -58,13 +55,14 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const roles = useRoles()
 
-  /** Run one action against the API, showing its error if it fails. */
+  /** Run one action against the API, showing its error if it fails. What waits on each role is read again after it. */
   const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
     try { await work(); setError(null); return true }
     catch (e) { setError(message(e)); return false }
-    finally { setBusy(false) }
+    finally { setBusy(false); void roles.refresh() }
   }
 
   // Escape closes the job details.
@@ -80,10 +78,10 @@ export default function App() {
     let alive = true
     ;(async () => {
       try {
-        const [d, l, c] = await Promise.all([getDay(), getLog(), getPrecheck()])
+        const [d, l] = await Promise.all([getDay(), getLog()])
         const p = d.open_proposal_id ? await getProposal(d.open_proposal_id) : null
         if (!alive) return
-        setDay(d); setLog(l); setCheck(c); setProposal(p); setPreviewKey(p?.options[0]?.key ?? '')
+        setDay(d); setLog(l); setProposal(p); setPreviewKey(p?.options[0]?.key ?? '')
         if (p) setSelectedId(p.ro_id)
       } catch (e) { if (alive) setError(message(e)) }
     })()
@@ -103,7 +101,7 @@ export default function App() {
       }
       if (d.plan_version !== day.plan_version || openId !== day.open_proposal_id || d.now_min !== day.now_min || JSON.stringify(d.orders) !== JSON.stringify(day.orders)) {
         setDay(d)
-        const [l, c] = await Promise.all([getLog(), getPrecheck()]); setLog(l); setCheck(c)
+        setLog(await getLog())
       }
     } catch { /* the next round will try again */ }
   })
@@ -126,8 +124,8 @@ export default function App() {
     const p = await reportStall(roId, partId, force, bay)
     setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision()
   })
-  /** The log and the parts check both change whenever the plan or the stock does. */
-  const refreshSide = async () => { const [l, c] = await Promise.all([getLog(), getPrecheck()]); setLog(l); setCheck(c) }
+  /** The log changes whenever the plan or the stock does. */
+  const refreshSide = async () => { setLog(await getLog()) }
   const approve = (key: string) => run(async () => {
     if (!proposal) return
     const chosen = proposal.options.find((o) => o.key === key)
@@ -143,11 +141,6 @@ export default function App() {
   const dismiss = () => run(async () => {
     if (!proposal) return
     setDay(await dismissProposal(proposal.id)); setProposal(null)
-  })
-  const orderAhead = () => run(async () => {
-    const r = await orderPrecheck()
-    setDay(r.day); await refreshSide()
-    setNotice('Parts ordered ahead. The schedule did not change; the orders are in the log.')
   })
   const lateConfirm = (roId: string, partId: string, arrives: number) => run(async () => {
     setDay(await confirmLate(roId, partId, arrives)); await refreshSide()
@@ -171,81 +164,67 @@ export default function App() {
   })
   const lateReplan = (p: Proposal) => { setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision() }
 
+  const clockControls = (
+    <div className="clock">
+      <label htmlFor="clock">Demo clock <strong>{clock(day.now_min)}</strong></label>
+      <input
+        id="clock" type="range" min={0} max={day.horizon_min} step={15} value={day.now_min} disabled={busy || !!proposal}
+        onChange={(e) => void run(async () => { setDay(await setClock(Number(e.target.value))); await refreshSide() })}
+      />
+      <button type="button" disabled={busy} onClick={() => void run(async () => {
+        setDay(await resetDay()); await refreshSide(); setProposal(null); setSelectedId(null); setNotice(null); setPanelOpen(false)
+      })}>
+        {busy ? 'Working…' : 'Reset day'}
+      </button>
+    </div>
+  )
+
   return (
-    <>
-      <header className="top">
-        <a href="/" className="brand brand-link" aria-label="StallBreaker home">
-          <Logo size={32} />
-          <div>
-            <h1>StallBreaker</h1>
-            <p>{day.store.name} · service manager · simulated data</p>
-          </div>
-        </a>
-        <div className="top-actions">
-        <div className="clock">
-          <label htmlFor="clock">Demo clock <strong>{clock(day.now_min)}</strong></label>
-          <input
-            id="clock" type="range" min={0} max={day.horizon_min} step={15} value={day.now_min} disabled={busy || !!proposal}
-            onChange={(e) => void run(async () => { setDay(await setClock(Number(e.target.value))); await refreshSide() })}
+    <Shell role="manager" store={day.store.name} now={roles.now} actions={clockControls}
+      panel={
+        <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}>
+          <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
+            onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
+            onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />
+        </Inbox>
+      }>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      <p className="day-line" aria-label="Today at a glance">
+        <strong className={s.promises_at_risk ? 'bad' : 'good'}>{s.promises_at_risk} {s.promises_at_risk === 1 ? 'promise' : 'promises'} missed</strong>
+        <span>{s.orders} repair orders</span><span>{s.done} done</span><span>{s.in_progress} in progress</span>
+        {s.waiting_for_part > 0 && <span>{s.waiting_for_part} waiting for a part</span>}<span>{s.scheduled} still to start</span>
+      </p>
+      <div className="mgr-main">
+        {proposal && (
+          <StallCard
+            proposal={proposal} previewKey={option!.key} busy={busy}
+            onPreview={setPreviewKey}
+            onForce={(src) => {
+              if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, src, proposal.forced_bay)
+              else void otherSources(proposal.ro_id, proposal.part_id, { arrives_min: proposal.new_arrives_min ?? undefined, cannot_supply: proposal.why === 'cannot_supply', force_source: src })
+            }}
+            onBay={(bay) => { if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, proposal.forced_source, bay) }}
+            onApprove={(key) => void approve(key)}
+            onDismiss={() => void dismiss()}
           />
-          <button type="button" disabled={busy} onClick={() => void run(async () => {
-            setDay(await resetDay()); await refreshSide(); setProposal(null); setSelectedId(null); setNotice(null); setPanelOpen(false)
-          })}>
-            {busy ? 'Working…' : 'Reset day'}
-          </button>
-          <ThemeToggle />
-        </div>
-        <RoleNav role="manager" />
-        </div>
-      </header>
-      <main className="mgr">
-        {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="notice" role="status">{notice}</p>}
-        <p className="day-line" aria-label="Today at a glance">
-          <strong className={s.promises_at_risk ? 'bad' : 'good'}>{s.promises_at_risk} {s.promises_at_risk === 1 ? 'promise' : 'promises'} missed</strong>
-          <span>{s.orders} repair orders</span><span>{s.done} done</span><span>{s.in_progress} in progress</span>
-          {s.waiting_for_part > 0 && <span>{s.waiting_for_part} waiting for a part</span>}<span>{s.scheduled} still to start</span>
-        </p>
-        <div className="mgr-grid">
-          <Inbox day={day} check={check} proposal={proposal} busy={busy} decided={decided}
-            onDecision={toDecision} onShortfall={(ro, part) => void openStall(ro, part)} onChase={openJob} onOrder={() => void orderAhead()}>
-            <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
-              onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
-              onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />
-          </Inbox>
-          <div className="mgr-main">
-            {!proposal && <StartHere />}
-            {proposal && (
-              <StallCard
-                proposal={proposal} previewKey={option!.key} busy={busy}
-                onPreview={setPreviewKey}
-                onForce={(src) => {
-                  if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, src, proposal.forced_bay)
-                  else void otherSources(proposal.ro_id, proposal.part_id, { arrives_min: proposal.new_arrives_min ?? undefined, cannot_supply: proposal.why === 'cannot_supply', force_source: src })
-                }}
-                onBay={(bay) => { if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, proposal.forced_source, bay) }}
-                onApprove={(key) => void approve(key)}
-                onDismiss={() => void dismiss()}
-              />
-            )}
-            <Board day={day} orders={view.orders} segments={view.segments} selectedId={selectedId} onSelect={openJob}
-              moved={view.moved} preview={proposal && option ? option.title : null} />
-            <div id="log"><LogPanel entries={log} /></div>
-          </div>
-        </div>
-        {panelOpen && selected && (
-          <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>
-            <div className="drawer-head">
-              <span className="muted small">Job details</span>
-              <button type="button" className="ghost" onClick={() => setPanelOpen(false)}>Close</button>
-            </div>
-            <OrderPanel order={selected} busy={busy} canReport={!proposal} now={day.now_min} onReport={(ro, part) => void openStall(ro, part)}
-              onAnswer={(ro, part, what) => void answer(ro, part, what)}
-              onOtherSources={(ro, part, cannotSupply) => void otherSources(ro, part, { cannot_supply: cannotSupply })}
-              onLateConfirm={(ro, part, t) => void lateConfirm(ro, part, t)} onLateReplan={lateReplan} />
-          </div>
         )}
-      </main>
-    </>
+        <Board day={day} orders={view.orders} segments={view.segments} selectedId={selectedId} onSelect={openJob}
+          moved={view.moved} preview={proposal && option ? option.title : null} />
+        <div id="log"><LogPanel entries={log} /></div>
+      </div>
+      {panelOpen && selected && (
+        <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>
+          <div className="drawer-head">
+            <span className="muted small">Job details</span>
+            <button type="button" className="ghost" onClick={() => setPanelOpen(false)}>Close</button>
+          </div>
+          <OrderPanel order={selected} busy={busy} canReport={!proposal} now={day.now_min} onReport={(ro, part) => void openStall(ro, part)}
+            onAnswer={(ro, part, what) => void answer(ro, part, what)}
+            onOtherSources={(ro, part, cannotSupply) => void otherSources(ro, part, { cannot_supply: cannotSupply })}
+            onLateConfirm={(ro, part, t) => void lateConfirm(ro, part, t)} onLateReplan={lateReplan} />
+        </div>
+      )}
+    </Shell>
   )
 }

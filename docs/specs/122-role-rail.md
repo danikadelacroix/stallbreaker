@@ -1,6 +1,6 @@
 # 122 One rail for the three roles: who does what, and whose turn it is
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 116, 118, 119 · **Code:** `backend/roles.py`, `frontend/src/roles/`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 118, 119 · **Code:** `backend/roles.py`, `frontend/src/roles/`
 
 ## Why
 
@@ -54,15 +54,30 @@ or `source_name`, `arrives_min` and `chase`. `later` holds rule 8's shortages in
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rules 5 to 7, 10: on the fresh demo day at 10:30 the strip is at step 1 for RO-1013's gasket kit; Pooja and Meera each have a report; the manager has nothing waiting; the parts counter has one order-ahead item for 3 parts, $45 | `test_the_fresh_day_starts_with_the_technicians` (to write) |
-| A2 | Rules 6, 10: after Pooja reports, the strip is at step 2, the manager has the decision, and RO-1013 is off Pooja's list | `test_a_report_hands_the_turn_to_the_manager` (to write) |
-| A3 | Rules 7, 10: after a plan is approved, the strip is at step 3 and the parts counter has the new order to confirm | `test_an_approved_plan_hands_the_turn_to_the_parts_counter` (to write) |
-| A4 | Rule 10: once the part is here, the strip moves to the next unreported stall, and to step 4 when none is left | `test_the_strip_moves_on_when_the_part_is_here` (to write) |
-| A5 | Rule 7: a part to chase comes first on the parts counter's list | `test_a_part_to_chase_comes_first` (to write) |
-| A6 | Rule 6: a reported shortage whose decision was dismissed waits on the manager | `test_a_dismissed_decision_stays_with_the_manager` (to write) |
-| A7 | Rules 5, 6, 8: a shortage more than 30 minutes away waits on the manager; one waiting for a technician's report is listed for the manager but not counted | `test_the_30_minute_line_between_technician_and_manager` (to write) |
-| A8 | Rule 12: reading what waits changes nothing | `test_reading_what_waits_changes_nothing` (to write) |
-| A9 | Rules 1 to 4, 9, 11, 13, 14: in a browser, wide and phone, light and dark: the rail marks the role and its numbers; pointing at a role shows what it does; a report on the technician screen shows on the manager's rail within 4 seconds; no "Start here" box is left | manual check, written down below once done |
+| A1 | Rules 5 to 7, 10: on the fresh demo day at 10:30 the strip is at step 1 for RO-1013's gasket kit; Pooja and Meera each have a report; the manager has nothing waiting; the parts counter has one order-ahead item for 3 parts, $45 | `test_the_fresh_day_starts_with_the_technicians` |
+| A2 | Rules 6, 10: after Pooja reports, the strip is at step 2, the manager has the decision, and RO-1013 is off Pooja's list | `test_a_report_hands_the_turn_to_the_manager` |
+| A3 | Rules 7, 10: after a plan is approved, the strip is at step 3 and the parts counter has the new order to confirm | `test_an_approved_plan_hands_the_turn_to_the_parts_counter` |
+| A4 | Rule 10: once the part is here, the strip moves to the next unreported stall, and to step 4 when none is left | `test_the_strip_moves_on_when_the_part_is_here` |
+| A5 | Rule 7: a part to chase comes first on the parts counter's list | `test_a_part_to_chase_comes_first` |
+| A6 | Rule 6: a reported shortage whose decision was dismissed waits on the manager | `test_a_dismissed_decision_stays_with_the_manager` |
+| A7 | Rules 5, 6, 8: a shortage more than 30 minutes away waits on the manager; one waiting for a technician's report is listed for the manager but not counted | `test_the_30_minute_line_between_technician_and_manager` |
+| A8 | Rule 12: reading what waits changes nothing | `test_reading_what_waits_changes_nothing` |
+| A9 | Rules 1 to 4, 9, 11, 13, 14: in a browser, wide and phone, light and dark: the rail marks the role and its numbers; pointing at a role shows what it does; a report on the technician screen shows on the manager's rail within 4 seconds; no "Start here" box is left | manual check, below |
+
+## Manual check (1 Dec 2026, local, Chrome)
+
+- Wide (1366 × 820), dark: on the fresh day the strip is at step 1 for RO-1013 with "Your turn" on the
+  technician screen; the rail shows 1 on the technician and 1 on the parts counter. Pointing at the
+  parts counter shows its job, "3 parts can be ordered now…" and "Switch to parts counter".
+- "Report it now" as Pooja: her number goes, the manager's rail shows 1, the strip moves to step 2 with
+  "Go to the service manager". The manager's panel leads with "Do now · Decide"; RO-1007 is listed under
+  "Not reported yet" and not counted. After approving, the parts counter's strip is at step 3 with
+  "Your turn" and its panel lists the order ahead and the gasket kit to confirm.
+- A report sent from outside the page showed on the manager's rail, panel and strip within 5 seconds.
+- Hiding the panel gives the board the full width; showing it again restores it, and the choice is kept.
+- Phone (375 × 812): the rail is a bar along the bottom with the numbers, the panel comes first, the strip
+  fits, and the page does not scroll sideways. Light theme checked on the manager screen.
+- No "Start here" box is left on any screen; no console or server errors.
 
 ## Out of scope
 

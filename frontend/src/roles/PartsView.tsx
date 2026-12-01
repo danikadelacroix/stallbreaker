@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal } from '../types'
 import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportStall, wayBackText } from '../api'
-import { ChasePanel } from '../ChasePanel'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
-import { StartHere } from '../StartHere'
 import { usePoll } from '../usePoll'
-import { RoleBar } from './RoleBar'
+import '../manager.css'
+import { Shell, TodoCard } from './Shell'
+import { useRoles } from './roleInfo'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 const STATE = { requested: 'Requested', confirmed: 'Confirmed', received: 'Received' }
@@ -22,6 +22,7 @@ export function PartsView() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const roles = useRoles()
 
   const load = async () => {
     const [d, c] = await Promise.all([getDay(), getPrecheck()])
@@ -29,12 +30,18 @@ export function PartsView() {
     setPending(d.open_proposal_id ? await getProposal(d.open_proposal_id) : null)
   }
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
+  useEffect(() => {
+    if (!selectedId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedId])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
   /** Run one action against the API; true if it went through, false (with the error shown) if not. */
   const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
-    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false) }
+    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false); void roles.refresh() }
   }
 
   if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
@@ -59,55 +66,77 @@ export function PartsView() {
     .sort((a, b) => Number(!!b.r.chase) - Number(!!a.r.chase) || Number(a.r.state === 'received') - Number(b.r.state === 'received') || a.r.arrives_min - b.r.arrives_min)
   const selected = day.orders.find((o) => o.id === selectedId) ?? null
 
-  return (
+  const todo = roles.now?.todo.parts ?? []
+  const TAG = { chase: 'Chase the source', confirm: 'Get it confirmed', order_ahead: 'Order ahead' } as const
+  const panel = (
     <>
-      <RoleBar role="parts" store={day.store.name}><span className="role-clock">{clock(day.now_min)}</span></RoleBar>
-      <main className="role-main">
-        {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="notice" role="status">{notice}</p>}
-        <StartHere id="sb-guide-parts">
-          <p>You run the parts counter at Main Street and it is {clock(day.now_min)}.</p>
-          <ol>
-            <li>The parts check below found jobs that will run short. Order the ones that can arrive in time.</li>
-            <li>Each order then appears in the list as requested. When a source answers, press the button or paste the reply: “north confirmed the tensioner”.</li>
-            <li>If a source cannot supply, it goes to the service manager for a new plan.</li>
-          </ol>
-        </StartHere>
-        {paused && <p className="muted small paused">{paused}</p>}
+      <p className="panel-h"><span>Waiting on you</span><b>{todo.length}</b></p>
+      {todo.length === 0 && <p className="panel-empty">Nothing waits on you right now. Every ordered part is confirmed or here.</p>}
+      {todo.length > 0 && (
+        <ul className="todos">
+          {todo.map((i, n) => i.kind === 'order_ahead' ? (
+            <TodoCard key="order-ahead" first={n === 0} tag={TAG.order_ahead} tone="ok" title={`${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs`} text={i.text}>
+              <button type="button" className="primary" disabled={busy} onClick={() => void orderAhead()}>Order {i.count === 1 ? 'it' : `all ${i.count}`} (${Math.round(i.cost ?? 0)})</button>
+            </TodoCard>
+          ) : (
+            <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Ordered part'}
+              tone={i.kind === 'chase' ? 'bad' : 'warn'} title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+              {i.chase !== 'not_here' && <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'confirmed')}>They confirmed</button>}
+              <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'received')}>It is here</button>
+              <button type="button" className="link" onClick={() => setSelectedId(i.ro_id)}>More</button>
+            </TodoCard>
+          ))}
+        </ul>
+      )}
+      {paused && <p className="panel-note">{paused}</p>}
+    </>
+  )
 
-        <ChasePanel day={day} onOpen={setSelectedId} />
+  return (
+    <Shell role="parts" store={day.store.name} now={roles.now} panel={panel}
+      actions={<span className="role-clock">{clock(day.now_min)}</span>}>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
 
-        <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
-          accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
-          yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
-          onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }} onLate={(ro, part, t) => late(ro, part, t)}
-          onCannotSupply={(ro, part) => otherSources(ro, part, true)} onMissing={() => undefined} />
+      <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
+        accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
+        yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
+        onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }} onLate={(ro, part, t) => late(ro, part, t)}
+        onCannotSupply={(ro, part) => otherSources(ro, part, true)} onMissing={() => undefined} />
 
-        <div className="layout">
-          <section className="orders-card" aria-label="Ordered parts">
-            <h2 className="role-h">Ordered parts</h2>
-            {rows.length === 0 ? <p className="muted">Nothing is on order. Parts ordered from the parts check or by an approved plan appear here.</p> : (
-              <div className="table-scroll">
-                <table className="orders-table">
-                  <thead><tr><th scope="col">Job</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
-                  <tbody>
-                    {rows.map(({ o, p, r }) => (
-                      <tr key={`${o.id}-${p.part_id}`} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
-                        <th scope="row">{o.id}<small>{o.description}</small></th>
-                        <td>{p.name}</td>
-                        <td>{r.source_name}</td>
-                        <td className="mono">{clock(r.arrives_min)}</td>
-                        <td><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</td>
-                        <td className="mono">{clock(r.needed_by_min)}</td>
-                        <td><small>{r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
-                        <td><button type="button" className="link" onClick={() => setSelectedId(o.id)}>Open</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+      <section className="orders-card" aria-label="Ordered parts">
+        <h2 className="role-h">Ordered parts</h2>
+        {rows.length === 0 ? <p className="muted">Nothing is on order yet. Parts ordered ahead or by an approved plan appear here.</p> : (
+          <div className="table-scroll">
+            <table className="orders-table">
+              <thead><tr><th scope="col">Job</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
+              <tbody>
+                {rows.map(({ o, p, r }) => (
+                  <tr key={`${o.id}-${p.part_id}`} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
+                    <th scope="row">{o.id}<small>{o.description}</small></th>
+                    <td>{p.name}</td>
+                    <td>{r.source_name}</td>
+                    <td className="mono">{clock(r.arrives_min)}</td>
+                    <td><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</td>
+                    <td className="mono">{clock(r.needed_by_min)}</td>
+                    <td><small>{r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
+                    <td><button type="button" className="link" onClick={() => setSelectedId(o.id)}>Open</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {check && <PrecheckPanel check={check} busy={busy} canDecide={false} onOrder={() => void orderAhead()} onDecide={() => undefined} />}
+
+      {selected && (
+        <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>
+          <div className="drawer-head">
+            <span className="muted small">Job details</span>
+            <button type="button" className="ghost" onClick={() => setSelectedId(null)}>Close</button>
+          </div>
           <OrderPanel order={selected} busy={busy} canReport={!pending} now={day.now_min}
             onReport={(ro, part) => void run(async () => { await toManager(await reportStall(ro, part)) })}
             onAnswer={(ro, part, what) => void answer(ro, part, what)}
@@ -115,9 +144,7 @@ export function PartsView() {
             onLateConfirm={(ro, part, t) => void run(async () => { setDay(await confirmLate(ro, part, t)); setNotice(`New time recorded for ${ro}. The plan did not change.`) })}
             onLateReplan={(p) => void toManager(p)} />
         </div>
-
-        {check && <PrecheckPanel check={check} busy={busy} canDecide={false} onOrder={() => void orderAhead()} onDecide={() => undefined} />}
-      </main>
-    </>
+      )}
+    </Shell>
   )
 }

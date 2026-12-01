@@ -136,3 +136,21 @@ export interface IntakeInfo {
 export type LateCheck =
   | { holds: true; starts_min: number; spare_min: number; arrives_min: number }
   | { holds: false; arrives_min: number; missed_promises: number; late_minutes: number; jobs_moved: number }
+
+/** The three demo roles (spec 116). */
+export type RoleId = 'technician' | 'manager' | 'parts'
+
+/** One thing waiting on a role (spec 122). */
+export interface TodoItem {
+  kind: 'report' | 'decide' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm'
+  ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
+  /** One sentence on what it is. */
+  text: string
+  proposal_id?: number; count?: number; cost?: number; start_min?: number
+  source_name?: string; arrives_min?: number; chase?: 'no_answer' | 'not_here' | null
+}
+
+/** Where one stalled job is between the three roles: 1 report, 2 decide, 3 get the part, 4 back to work. */
+export interface Journey { step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string }
+
+export interface RolesNow { now_min: number; journey: Journey; todo: Record<RoleId, TodoItem[]>; later: TodoItem[] }

@@ -37,7 +37,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [119 The service manager's screen](119-manager-screen.md) | Built | manual checks |
 | [120 Voice that works: spoken numbers and a spoken read-back](120-voice.md) | Built; a real voice still to try | `tests/test_intake.py` |
 | [121 A model for the note reader at little or no cost](121-model-providers.md) | Built; no live score yet | `tests/test_intake.py` |
-| [122 One rail for the three roles](122-role-rail.md) | Proposed | |
+| [122 One rail for the three roles](122-role-rail.md) | Built | `tests/test_roles.py`, manual checks |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

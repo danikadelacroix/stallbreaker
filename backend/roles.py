@@ -1,0 +1,144 @@
+"""What waits on each role, and whose turn it is on the stalled job (spec 122).
+
+Three demo roles share one day: the technician reports, the service manager decides, the parts
+counter gets the part in. This module reads the day, the parts check, the open decision and the
+log, and says what waits on each of them and where the current stall is between them. It reads
+only: nothing here changes the day.
+"""
+import json
+
+from . import precheck, repo
+from .repo import clock
+
+NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician
+DECISIONS = ("stall_resolved", "part_late_replanned", "source_switched")
+
+
+def _part(order, part_id):
+    return next((p for p in order["parts"] if p["part_id"] == part_id), None)
+
+
+def _lower(name):
+    return name[:1].lower() + name[1:]
+
+
+def _item(kind, order, part_id, part_name, text, **extra):
+    return {"kind": kind, "ro_id": order["id"] if order else None, "part_id": part_id, "part_name": part_name,
+            "technician": order["technician"] if order else None, "text": text, **extra}
+
+
+def now(conn):
+    """Everything spec 122 shows: the journey, each role's to-do list, and what waits for a technician's report."""
+    day = repo.day(conn)
+    t = day["now_min"]
+    orders = {o["id"]: o for o in day["orders"]}
+    check = precheck.run(conn)
+    reported = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
+    open_id = day["open_proposal_id"]
+    proposal = conn.execute("SELECT * FROM proposals WHERE id = ?", (open_id,)).fetchone() if open_id else None
+    open_key = (proposal["ro_id"], proposal["part_id"]) if proposal else None
+
+    # Shortages no source can fix in time: the technician's to report if the car is with them, otherwise the manager's to plan.
+    report, plan_ahead, redecide = [], [], []
+    for f in check["flagged"]:
+        key, o = (f["ro_id"], f["part_id"]), orders[f["ro_id"]]
+        if f["fix"] or key == open_key:
+            continue
+        name = _lower(f["part_name"])
+        if key in reported:
+            redecide.append(_item("redecide", o, f["part_id"], f["part_name"],
+                                  f"{o['id']}'s {name} was reported missing and its plans were dismissed. It still needs a plan."))
+        elif f["already_started"] or f["start_min"] - t <= NEAR_MIN:
+            when = "started" if f["already_started"] else "starts"
+            report.append(_item("report", o, f["part_id"], f["part_name"],
+                                f"{o['id']} {_lower(o['description'])} {when} {clock(f['start_min'])} and the {name} is not on the shelf.",
+                                start_min=f["start_min"]))
+        else:
+            plan_ahead.append(_item("plan_ahead", o, f["part_id"], f["part_name"],
+                                    f"{o['id']} starts {clock(f['start_min'])} and no safe source can get the {name} there in time. Plan it now.",
+                                    start_min=f["start_min"]))
+
+    manager = []
+    if proposal:
+        p = json.loads(proposal["payload"])
+        o = orders.get(proposal["ro_id"])
+        late = p.get("kind") == "late_part"
+        why = f"Its {_lower(p['part_name'])} is late." if late else f"Its {_lower(p['part_name'])} was reported missing at {clock(proposal['created_min'])}."
+        manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
+                             proposal_id=proposal["id"]))
+    manager += redecide + plan_ahead
+
+    chase, confirm = [], []
+    for o in day["orders"]:
+        if o["status"] == "done":
+            continue
+        for p in o["parts"]:
+            r = p.get("request")
+            if not r or r["state"] == "received":
+                continue
+            name = _lower(p["name"])
+            extra = {"source_name": r["source_name"], "arrives_min": r["arrives_min"], "chase": r["chase"]}
+            if r["chase"] == "not_here":
+                chase.append(_item("chase", o, p["part_id"], p["name"],
+                                   f"The {name} for {o['id']} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here. Chase it.", **extra))
+            elif r["chase"] == "no_answer":
+                chase.append(_item("chase", o, p["part_id"], p["name"],
+                                   f"{r['source_name']} has not confirmed the {name} for {o['id']}, due {clock(r['arrives_min'])}. Ask them now.", **extra))
+            elif r["state"] == "requested":
+                confirm.append(_item("confirm", o, p["part_id"], p["name"],
+                                     f"Get {r['source_name']} to confirm the {name} for {o['id']}, due {clock(r['arrives_min'])}.", **extra))
+    parts = sorted(chase, key=lambda i: i["arrives_min"])
+    if check["fixable_without_replan"]:
+        n, cost = check["fixable_without_replan"], check["fix_cost"]
+        parts.append(_item("order_ahead", None, None, None,
+                           f"{n} {'part' if n == 1 else 'parts'} can be ordered now and arrive before {'its job starts' if n == 1 else 'their jobs start'}: ${cost:.0f} in all.",
+                           count=n, cost=cost))
+    parts += sorted(confirm, key=lambda i: i["arrives_min"])
+
+    return {"now_min": t, "journey": _journey(conn, orders, proposal, report, manager), "todo": {"technician": report, "manager": manager, "parts": parts},
+            "later": report}
+
+
+def _journey(conn, orders, proposal, report, manager):
+    """Where one stalled job is between the three roles (spec 122 rule 10)."""
+    if proposal:
+        d = manager[0]
+        return {"step": 2, "owner": "manager", "ro_id": d["ro_id"], "part_id": d["part_id"], "part_name": d["part_name"],
+                "says": f"{d['ro_id']} is short of the {_lower(d['part_name'])}. The service manager picks a plan."}
+    last = _last_decided(conn, orders)
+    if last:
+        o, p = last
+        r = p["request"]
+        if r and r["state"] != "received":
+            news = "confirmed" if r["state"] == "confirmed" else "has the order for"
+            return {"step": 3, "owner": "parts", "ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"],
+                    "says": f"{r['source_name']} {news} the {_lower(p['name'])}, due {clock(r['arrives_min'])}. The parts counter gets it confirmed and in."}
+    if report:
+        i = report[0]
+        tech = i["technician"]
+        return {"step": 1, "owner": "technician", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
+                "says": f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. {tech} reports it from the technician screen."}
+    if manager:
+        i = manager[0]
+        return {"step": 2, "owner": "manager", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
+                "says": f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now."}
+    if last:
+        o, p = last
+        where = (f"{o['technician']} works on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}."
+                 if o["status"] != "done" and o["start_min"] is not None else f"{o['id']} is done.")
+        return {"step": 4, "owner": "technician", "ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"],
+                "says": f"The {_lower(p['name'])} is here. {where}"}
+    return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None,
+            "says": "Nothing is stalled. Every job has its parts or a plan."}
+
+
+def _last_decided(conn, orders):
+    """The order and part of the latest approved plan, if its job is still on the day."""
+    row = conn.execute(f"SELECT detail FROM audit_log WHERE kind IN ({','.join('?' * len(DECISIONS))}) ORDER BY id DESC LIMIT 1", DECISIONS).fetchone()
+    if not row:
+        return None
+    detail = json.loads(row["detail"])
+    o = orders.get(detail.get("ro_id"))
+    p = next((p for p in o["parts"] if p["name"] == detail.get("part")), None) if o else None
+    return (o, p) if p else None
+

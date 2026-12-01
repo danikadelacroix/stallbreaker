@@ -3,13 +3,12 @@ import './roles.css'
 import type { Day, Order, PartNeed, Proposal } from '../types'
 import { answerRequest, clock, getDay, getProposal, reportStall } from '../api'
 import { IntakePanel } from '../IntakePanel'
-import { StartHere } from '../StartHere'
 import { usePoll } from '../usePoll'
-import { RoleBar } from './RoleBar'
+import { Shell, TodoCard } from './Shell'
+import { chooseTechnician, chosenTechnician, useRoles, waitingOn } from './roleInfo'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 const STATUS: Record<Order['status'], string> = { done: 'Done', in_progress: 'In progress', scheduled: 'Up next', waiting_for_part: 'Waiting for a part', unplanned: 'Not planned' }
-const ME = 'sb-technician'
 
 /** Where one part stands, in a technician's words. No sources compared, no costs (spec 116 rule 5). */
 function partLine(p: PartNeed, waiting: boolean): { text: string; tone: 'ok' | 'warn' | 'plain' } {
@@ -24,7 +23,8 @@ function partLine(p: PartNeed, waiting: boolean): { text: string; tone: 'ok' | '
 export function TechnicianView() {
   const [day, setDay] = useState<Day | null>(null)
   const [pending, setPending] = useState<Proposal | null>(null)
-  const [me, setMe] = useState(() => { try { return localStorage.getItem(ME) ?? 'Pooja' } catch { return 'Pooja' } })
+  const [me, setMe] = useState(chosenTechnician)
+  const roles = useRoles()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -40,7 +40,7 @@ export function TechnicianView() {
   /** Run one action against the API; true if it went through, false (with the error shown) if not. */
   const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
-    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false) }
+    try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false); void roles.refresh() }
   }
 
   if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
@@ -56,7 +56,7 @@ export function TechnicianView() {
     setDay(await answerRequest(roId, partId, 'received'))
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
-  const pick = (name: string) => { setMe(name); try { localStorage.setItem(ME, name) } catch { /* this visit only */ } }
+  const pick = (name: string) => { setMe(name); chooseTechnician(name) }
 
   const mine = day.orders.filter((o) => o.technician === me).sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0))
   const open = mine.filter((o) => o.status !== 'done')
@@ -95,31 +95,47 @@ export function TechnicianView() {
     )
   }
 
-  return (
+  const waiting = waitingOn(roles.now, 'technician', me)
+  const sent = pending && day.orders.find((o) => o.id === pending.ro_id)?.technician === me ? pending : null
+  const panel = (
     <>
-      <RoleBar role="technician" store={day.store.name}><span className="role-clock">{clock(day.now_min)}</span></RoleBar>
-      <main className="role-main narrow tech">
+      <div className="panel-who">
+        <label htmlFor="who">You are</label>
+        <select id="who" value={me} onChange={(e) => pick(e.target.value)}>
+          {day.technicians.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
+      <p className="panel-h"><span>Waiting on you</span><b>{waiting.length}</b></p>
+      {waiting.length > 0 && (
+        <ul className="todos">
+          {waiting.map((i, n) => (
+            <TodoCard key={`${i.ro_id}-${i.part_id}`} first={n === 0} tag="Report it" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+              <button type="button" className="primary" disabled={busy || !!pending} onClick={() => void report(i.ro_id!, i.part_id!)}>Report it now</button>
+              <span className="muted small">or say it in the note box</span>
+            </TodoCard>
+          ))}
+        </ul>
+      )}
+      {sent && (
+        <ul className="todos">
+          <TodoCard tag="Sent to the service manager" tone="calm" title={`${sent.ro_id} · ${sent.part_name}`}
+            text="The service manager is choosing a plan. Your new time and bay show here once it is approved." />
+        </ul>
+      )}
+      {waiting.length === 0 && !sent && <p className="panel-empty">Nothing waits on you, {me}. Your jobs for the day are in order on this screen.</p>}
+      {paused && waiting.length > 0 && <p className="panel-note">{paused}</p>}
+    </>
+  )
+
+  return (
+    <Shell role="technician" store={day.store.name} now={roles.now} me={me} panel={panel}
+      actions={<span className="role-clock">{clock(day.now_min)}</span>}>
+      <div className="tech">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
-        <div className="tech-guide"><StartHere id="sb-guide-technician">
-          <p>You are a technician at Main Street and it is {clock(day.now_min)}. Your next job is first, then the rest of your day.</p>
-          <ol>
-            <li>As Pooja, your next job is RO-1013 and its gasket kit is not on the shelf. Say or type it: “1013 no gasket kit”.</li>
-            <li>Confirm what was understood. It goes to the service manager, who picks the plan.</li>
-            <li>Switch to the service manager to approve a plan, then come back here to see your new time and bay.</li>
-          </ol>
-        </StartHere></div>
-
-        <div className="who">
-          <label htmlFor="who">I am</label>
-          <select id="who" value={me} onChange={(e) => pick(e.target.value)}>
-            {day.technicians.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <span className="muted small">{open.length} {open.length === 1 ? 'job' : 'jobs'} left today</span>
-        </div>
 
         <div className="tech-next">
-          <h2 className="role-h">{open.length ? 'Next job' : 'My jobs'}</h2>
+          <h2 className="role-h">{open.length ? `${me}'s next job` : `${me}'s jobs`}</h2>
           {open.length === 0 && <p className="muted">No open jobs for {me} today.</p>}
           {open.length > 0 && <ul className="jobs">{jobCard(open[0])}</ul>}
         </div>
@@ -138,9 +154,8 @@ export function TechnicianView() {
             <ul className="jobs">{open.slice(1).map(jobCard)}</ul>
           </div>
         )}
-        {paused && <p className="muted small">{paused}</p>}
         {done.length > 0 && <p className="muted done-line">Done today: {done.map((o) => `${o.id} ${o.description}`).join(' · ')}</p>}
-      </main>
-    </>
+      </div>
+    </Shell>
   )
 }

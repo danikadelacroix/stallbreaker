@@ -252,14 +252,9 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .request .chase { font-size: 13px; font-weight: 600; color: var(--bad-ink); }
 .request .answers { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .request .answers .muted { flex-basis: 100%; }
-.chase-panel { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; min-width: 0; }
-.chase-panel ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
-.chase-panel li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 14px; }
-.chase-panel li p { flex: 1 1 320px; }
-.chase-panel .link { white-space: nowrap; }
 .log .by-hand { font-size: 13px; margin-top: 4px; padding: 6px 10px; background: var(--warn-bg); border-radius: 8px; color: var(--warn-ink); }
 
-/* ---- header, theme switch, start-here guide (spec 115) ---- */
+/* ---- header and theme switch (spec 115) ---- */
 .top { border-bottom: 1px solid var(--header-line); }
 .brand-link { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 10px; }
 .brand-link:hover h1 { text-decoration: underline; text-underline-offset: 3px; }
@@ -269,10 +264,6 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .top .theme-toggle { border-color: var(--header-line); color: #fff; }
 .top .theme-toggle:hover { border-color: #fff; }
 .theme-toggle svg { width: 18px; height: 18px; }
-.guide { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 14px 18px; margin-bottom: 16px; }
-.guide > div { flex: 1 1 420px; }
-.guide p { font-size: 14px; }
-.guide ol { padding-left: 0; margin: 8px 0 0 20px; display: grid; gap: 4px; font-size: 14px; list-style: decimal; }
 
 /* Times and numbers line up in a monospaced face (spec 115 rule 13). */
 .clock label strong, .stats strong, .tick, .bar-id, .now span, .metrics strong, .log time, .late label strong, .sources td:nth-child(3) { font-family: var(--font-mono); }
