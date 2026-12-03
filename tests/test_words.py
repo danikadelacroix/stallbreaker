@@ -81,29 +81,24 @@ def test_without_a_model_the_words_are_fixed_wording():
     words(proposal, status=409)
 
 
-def test_a_models_words_are_used_and_labelled(monkeypatch):
-    with_model(monkeypatch, GOOD)
+def test_a_models_messages_are_used_and_the_reason_stays_fixed(monkeypatch):
+    with_model(monkeypatch, GOOD)  # the stand-in offers a reason too; a real model is not even asked for one
     w = words(stalled())
-    assert (w["reason"], w["reason_by"]) == (REASON, "model: stand-in")
     assert [(m["ro_id"], m["text"], m["written_by"]) for m in w["messages"]] == [("RO-1013", MESSAGE, "model: stand-in")]
+    assert w["reason_by"] == "fixed wording" and w["reason"] != REASON, "the reason is built from the plan, never written by a model"
+    assert "Local vendor" in w["reason"] and "11:30" in w["reason"]
     assert w["fell_back_because"] is None
 
 
 def test_an_invented_time_or_number_is_thrown_away(monkeypatch):
-    for wrong, named in (("The local vendor gets the gasket kit here at 11:45, the fastest safe source.", "11:45"),
-                         ("The local vendor is fastest and saves 500 minutes of waiting.", "500"),
-                         ("The local vendor is fastest. RO-4242 does not move.", "RO-4242")):
-        with_model(monkeypatch, {"reason": wrong, "messages": GOOD["messages"]})
+    wrong = {"13:15": MESSAGE.replace("14:00", "13:15"),
+             "45": MESSAGE + " That is 45 minutes of extra waiting.",
+             "400 characters": MESSAGE + " We really are very sorry about this." * 9}
+    for named, text in wrong.items():
+        with_model(monkeypatch, {"messages": [{"ro_id": "RO-1013", "text": text}]})
         w = words(stalled())
-        assert w["reason_by"] == "fixed wording" and w["reason"] != wrong, wrong
+        assert w["messages"][0]["written_by"] == "fixed wording" and w["messages"][0]["text"] != text, named
         assert named in w["fell_back_because"], w["fell_back_because"]
-        assert w["messages"][0]["written_by"] == "model: stand-in", "only the piece that failed is replaced"
-    with_model(monkeypatch, {"reason": REASON, "messages": [{"ro_id": "RO-1013", "text": MESSAGE.replace("14:00", "13:15")}]})
-    w = words(stalled())
-    assert w["reason_by"] == "model: stand-in"
-    assert w["messages"][0]["written_by"] == "fixed wording" and "13:15" in w["fell_back_because"]
-    with_model(monkeypatch, {"reason": REASON + " " + "It is the calm choice for a busy day. " * 8, "messages": GOOD["messages"]})
-    assert words(stalled())["reason_by"] == "fixed wording", "a reason longer than 320 characters is not used"
 
 
 def test_a_customer_message_keeps_to_its_own_repair(monkeypatch):
@@ -118,7 +113,7 @@ def test_a_customer_message_keeps_to_its_own_repair(monkeypatch):
         with_model(monkeypatch, {"reason": REASON, "messages": [{"ro_id": "RO-1013", "text": text}]})
         w = words(stalled())
         assert w["messages"][0]["written_by"] == "fixed wording" and w["messages"][0]["text"] != text, what
-        assert w["fell_back_because"] and w["reason_by"] == "model: stand-in", what
+        assert w["fell_back_because"] and w["reason_by"] == "fixed wording", what
     with_model(monkeypatch, {"reason": REASON, "messages": []})
     w = words(stalled())
     assert [(m["ro_id"], m["written_by"]) for m in w["messages"]] == [("RO-1013", "fixed wording")], "a customer due a message always gets one"
@@ -139,7 +134,7 @@ def test_the_model_is_given_only_the_plans_facts(monkeypatch):
     assert "assignments" not in sent and "RO-1001" not in sent, "the rest of the day is not sent"
     assert not any(k in sent.lower() for k in ("phone", "email", "customer_name")), "nothing about a person"
     assert {m["ro_id"] for m in facts["customers_to_tell"]} == {"RO-1013"}
-    assert set(model.schema["required"]) == {"reason", "messages"} and model.schema["additionalProperties"] is False
+    assert set(model.schema["required"]) == {"messages"} and model.schema["additionalProperties"] is False, "the model is asked for messages only"
     assert "never" in model.system.lower()
 
 
@@ -174,6 +169,18 @@ def test_the_log_keeps_the_words_and_the_plan_is_unchanged(monkeypatch):
     words(proposal)
     approve(proposal)
     entry = client.get("/api/log").json()[0]["detail"]
-    assert (entry["reason"], entry["reason_by"]) == (REASON, "model: stand-in")
+    assert entry["reason_by"] == "fixed wording" and entry["reason"] and entry["reason"] != REASON
     assert [(m["ro_id"], m["text"], m["written_by"]) for m in entry["customer_messages"]] == [("RO-1013", MESSAGE, "model: stand-in")]
     assert plan() == plain, "the plan is the same with and without a model"
+
+
+
+def test_a_plan_with_nobody_to_tell_asks_the_model_nothing(monkeypatch):
+    model = with_model(monkeypatch, GOOD)
+    post("/api/reset")
+    post("/api/precheck/order")
+    refused = post("/api/late/replan", {"ro_id": "RO-1017", "part_id": "TMG-TNS", "cannot_supply": True})
+    assert refused["options"][0]["missed_promises"] == 0, "on the demo day this plan makes no customer late"
+    w = words(refused)
+    assert w["messages"] == [] and w["reason"] and w["reason_by"] == "fixed wording"
+    assert model.sent == [] and w["fell_back_because"] is None
