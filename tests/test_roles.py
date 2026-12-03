@@ -71,7 +71,7 @@ def test_an_approved_plan_hands_the_turn_to_the_parts_counter():
     assert chosen["source_name"] in r["journey"]["says"]
     gasket = [i for i in r["todo"]["parts"] if i["ro_id"] == "RO-1013"]
     assert len(gasket) == 1 and gasket[0]["kind"] in ("confirm", "chase") and gasket[0]["source_name"] == chosen["source_name"]
-    assert r["todo"]["manager"] == []
+    assert [i["kind"] for i in r["todo"]["manager"]] == ["tell_customer"], "no decision is left; the customer of the late car is to be told (spec 125)"
 
 
 def test_the_strip_moves_on_when_the_part_is_here():
