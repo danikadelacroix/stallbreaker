@@ -42,7 +42,7 @@ and let a person confirm it before anything else happens.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/api/intake` | `{text}` (up to 600 characters) | `{kind, ro_id, part_id, part_name, vehicle, description, arrives_min, quote, why_unclear, read_by, fell_back_because}` |
+| POST | `/api/intake` | `{text}` (up to 600 characters), and `speaker` from the technician's screen (124) | `{kind, ro_id, part_id, part_name, vehicle, description, technician, arrives_min, quote, why_unclear, read_by, fell_back_because}` |
 | GET | `/api/intake/info` | | `{reader, sends_notes_out, eval}` |
 
 ## Acceptance checks
@@ -65,7 +65,7 @@ The rules reader gets 34 of 34 of our own notes and 32 of 40 of the outside note
 A gap found by hand on 3 Dec 2026, with the model reading: typed on Pooja's screen, "the explorer im on,
 gskt kit in the bin is for the 2.0 not the 2.5" was read as the day's other Explorer (RO-1007, timing belt
 kit). That job is open and needs that part, so the checks passed and only the confirm card stood in the
-way. With "pooja" in the note it was read correctly. The reader is not told who wrote the note.
+way. With "pooja" in the note it was read correctly. The reader is not told who wrote the note. Fixed in 124.
 
 ## Out of scope
 

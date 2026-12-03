@@ -113,6 +113,8 @@ export interface NoteReading {
   kind: 'missing_part' | 'late_part' | 'confirmed' | 'received' | 'cannot_supply' | 'unclear'
   ro_id: string | null; part_id: string | null; arrives_min: number | null
   vehicle: string | null; description: string | null; part_name: string | null
+  /** Whose job the reading is about. */
+  technician: string | null
   /** Where the part was ordered from; null for a missing part. */
   source_name: string | null
   /** The exact words of the note the reading rests on. */

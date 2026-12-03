@@ -139,6 +139,7 @@ class Answer(BaseModel):
 
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=600, description="What the technician typed or said")
+    speaker: str | None = Field(default=None, min_length=1, max_length=40, description="The technician whose screen the note came from, if any")
 
 
 class WordsFor(BaseModel):
@@ -238,7 +239,10 @@ def dismiss_proposal(proposal_id: int):
 @one_at_a_time
 def read_note(body: Note):
     """Read a technician's note into a repair order and a part. Saves nothing: a person confirms the reading first."""
-    return intake.read(conn(), body.text)
+    try:
+        return intake.read(conn(), body.text, body.speaker)
+    except intake.UnknownSpeaker:
+        raise HTTPException(status_code=422, detail="That speaker is not a technician of this day.")
 
 
 @app.get("/api/intake/info")

@@ -1,11 +1,11 @@
 # Reading technicians' notes
 
-102 notes, read on the demo day at 11:00. A reading is right only if the repair order, the part and
+112 notes, read on the demo day at 11:00. A reading is right only if the repair order, the part and
 any new arrival time all match, or if a note that cannot be read comes out as unclear.
 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
-| rules | 32 of 32 | 30 of 30 | **32 of 40** |
+| rules | 37 of 37 | 35 of 35 | **32 of 40** |
 | model: openai/gpt-oss-20b | not run | not run | **32 of 40** |
 | model: openai/gpt-oss-120b | not run | not run | **36 of 40** |
 

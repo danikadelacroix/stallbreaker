@@ -140,6 +140,10 @@ Reading notes:
 - With no key, a timeout or a failed check, plain rules read the note and the screen says
   so. A person confirms every reading before anything is opened.
 - Phone numbers, email addresses and VINs are removed before a note is sent to a provider.
+- The technician's screen sends who is speaking with each note, so "mine" and "the one I'm on"
+  mean that technician's own jobs. A model's reading of such a note for somebody else's job is
+  thrown away, and the confirm card says whose job a reading is when it is not the speaker's
+  (spec 124).
 - A model reads notes only after it has beaten the rules on the 40 outside notes. Until then it
   is sent nothing, and the note box says why (spec 121).
 - If the provider is busy, slow or refuses, the rules read the note straight away and the note
@@ -173,13 +177,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 127 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan |
+| `tests/` | 133 checks: 15 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 127 checks
+.venv/bin/python -m pytest -q                      # 133 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -242,12 +246,12 @@ part is safe, which is why the app uses a shortage-risk frequency instead.
 
 ### Reading notes
 
-102 test notes, read on the demo day at 11:00. A reading counts only if the repair order, the
+112 test notes, read on the demo day at 11:00. A reading counts only if the repair order, the
 part and any new arrival time all match, or if a note that cannot be read comes out as unclear.
 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
-| Plain rules | 32 of 32 | 30 of 30 | **32 of 40** |
+| Plain rules | 37 of 37 | 35 of 35 | **32 of 40** |
 | `openai/gpt-oss-20b` on Groq | not run | not run | **32 of 40** |
 | `openai/gpt-oss-120b` on Groq | not run | not run | **36 of 40** |
 
@@ -267,7 +271,8 @@ reads notes with the rules.
 
 Fourteen of our notes are replies from a source and fourteen are notes as a speech engine writes
 them ("ten thirteen", "10:13", "break pads"); the outside notes were written before either
-could be read and were left as they were.
+could be read and were left as they were. Ten of our notes come with the technician who wrote
+them ("no gasket kit on mine"), which the outside notes do not have.
 
 ### When rolling the car out pays
 
@@ -333,9 +338,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 
 ## Next
 
-A model reader scored against the plain rules, a
-results page inside the app, deployment, and a stockout-risk model in place of the simple
-frequency rule. Each has a spec in [docs/specs](docs/specs/README.md).
+Browser checks of the screens on every push (spec 106), running fully offline (spec 105), and a
+stockout-risk model in place of the simple frequency rule, which has no spec yet. The list of
+specs and where each stands is in [docs/specs](docs/specs/README.md).
 
 ## Contributing
 

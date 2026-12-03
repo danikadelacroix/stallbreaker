@@ -42,7 +42,7 @@ def score(read, cases):
     result = {s: {"right": 0, "of": 0} for s in SPLITS}
     result.update(wrong=[], outside_misses={"said_unclear": 0, "read_it_wrong": 0, "opened_a_note_it_should_not": 0})
     for c in cases:
-        got = read(c["text"])
+        got = read(c)
         ok = intake.same_reading(got, c)
         result[c["split"]]["right"] += ok
         result[c["split"]]["of"] += 1
@@ -58,7 +58,7 @@ def score(read, cases):
 def main():
     conn = demo_day()
     cases = [json.loads(line) for line in open(os.path.join(ROOT, "tests", "intake_cases.jsonl"))]
-    results = {"rules": score(lambda t: intake.read_with_rules(conn, t), cases)}
+    results = {"rules": score(lambda c: intake.read_with_rules(conn, c["text"], c.get("speaker")), cases)}
     path = os.path.join(OUT, "intake_eval.json")
     if os.path.exists(path):  # keep every model's score from earlier live runs
         results.update({k: v for k, v in json.load(open(path)).items() if k.startswith("model: ")})
@@ -69,8 +69,9 @@ def main():
         mine = [c for c in cases if c["split"] == "outside"] if "--outside" in sys.argv else cases
         spent = {"waits": 0, "in": 0, "out": 0, "answered": 0, "no_answer": 0}
 
-        def with_model(text):
-            answer, waits = llm.ask_patiently(ask, intake.SYSTEM, intake._question(conn, text), intake.SCHEMA)
+        def with_model(case):
+            text, speaker = case["text"], case.get("speaker")
+            answer, waits = llm.ask_patiently(ask, intake.SYSTEM, intake._question(conn, text, speaker), intake.SCHEMA)
             spent["waits"] += waits
             if answer is None and getattr(ask, "problem", None):
                 spent["no_answer"] += 1
@@ -80,7 +81,7 @@ def main():
                 spent["answered"] += 1
                 spent["in"] += usage.get("prompt_tokens", 0)
                 spent["out"] += usage.get("completion_tokens", 0)
-            reading, _why = intake._from_model(conn, answer, text)
+            reading, _why = intake._from_model(conn, answer, text, speaker)
             return reading or intake._unclear("no usable answer")
         result = score(with_model, mine)
         per = max(spent["answered"], 1)

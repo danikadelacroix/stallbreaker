@@ -1,6 +1,6 @@
 # 124 The reader knows who is speaking
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 112, 116, 120, 121 · **Code:** `backend/intake.py`, `frontend/src/IntakePanel.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 112, 116, 120, 121 · **Code:** `backend/intake.py`, `frontend/src/IntakePanel.tsx`
 
 ## Why
 
@@ -31,7 +31,7 @@ wrong because of that on the demo day:
 **The model**
 
 8. With a speaker, the model is also told who wrote the note and which open repair orders are theirs, and what rules 3 to 6 say.
-9. A model's reading of a first-person note must be one of the speaker's own repair orders, unless the note names a repair order number. One that is not is thrown away and the rules read the note (112 rules 7, 10).
+9. A model's reading of a first-person note must be one of the speaker's own repair orders, unless the note names a repair order number or that job's technician. One that is not is thrown away and the rules read the note (112 rules 7, 10).
 
 **The confirm card**
 
@@ -47,14 +47,26 @@ wrong because of that on the demo day:
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rules 3, 4: "no gasket kit in the bin" and "the one im on has no tensioner" are read to the speaker's job, and are unclear or about another job without a speaker | `test_a_first_person_note_means_the_speakers_job` (to write) |
-| A2 | Rule 5: when two jobs fit, the speaker's is chosen | `test_a_tie_goes_to_the_speakers_job` (to write) |
-| A3 | Rule 6: a number or another technician's name wins over the speaker | `test_what_the_note_names_wins_over_the_speaker` (to write) |
-| A4 | Rules 2, 7: an unknown speaker is refused; with no speaker the model's request is unchanged | `test_no_speaker_changes_nothing_and_a_stranger_is_refused` (to write) |
-| A5 | Rules 8, 9: the model is told who wrote the note; a first-person reading for someone else's job is thrown away and the rules read it | `test_a_model_cannot_read_my_car_as_someone_elses` (to write) |
-| A6 | Rule 10 and the API: a reading says whose job it is | `test_a_reading_says_whose_job_it_is` (to write) |
+| A1 | Rules 3, 4: "no gasket kit in the bin" and "the one im on has no tensioner" are read to the speaker's job, and are unclear or about another job without a speaker | `test_a_first_person_note_means_the_speakers_job` |
+| A2 | Rule 5: when two jobs fit, the speaker's is chosen | `test_a_tie_goes_to_the_speakers_job` |
+| A3 | Rule 6: a number or another technician's name wins over the speaker | `test_what_the_note_names_wins_over_the_speaker` |
+| A4 | Rules 2, 7: an unknown speaker is refused; with no speaker the model's request is unchanged | `test_no_speaker_changes_nothing_and_a_stranger_is_refused` |
+| A5 | Rules 8, 9: the model is told who wrote the note; a first-person reading for someone else's job is thrown away and the rules read it | `test_a_model_cannot_read_my_car_as_someone_elses` |
+| A6 | Rule 10 and the API: a reading says whose job it is | `test_a_reading_says_whose_job_it_is` |
 | A7 | The test notes with a speaker are read right by the rules | `test_the_published_score_matches_the_rules_reader` (extended) |
-| A8 | Rules 1, 10 in a browser, and the real model on the note that went wrong | manual check, written down below once done |
+| A8 | Rules 1, 10 in a browser, and the real model on the note that went wrong | manual check, below |
+
+## Manual check (3 Dec 2026, local, real model: `openai/gpt-oss-120b` on Groq)
+
+- Five notes sent with a speaker, read through the app: "the explorer im on, gskt kit in the bin is for
+  the 2.0 not the 2.5" and "no gasket kit in the bin" as Pooja gave RO-1013's gasket kit; "the one im on
+  has no tensioner" as Meera gave RO-1007's tensioner; "1007 has no tensioner" as Pooja gave RO-1007; "my
+  car has no battery" as Pooja came out unclear. All five right; the model read the first four itself.
+- In the browser as Pooja, the first of those notes came out as RO-1013's gasket kit again, but this
+  time the model answered "unclear" and the rules read it, which the card said. The model does not give
+  the same answer every time; both paths now end at the right job.
+- In the browser as Pooja, "1007 has no tensioner" showed "This is Meera's job, not yours. Check it is
+  the one you mean before sending." above the buttons.
 
 ## Out of scope
 

@@ -101,7 +101,8 @@ export function getWords(proposalId: number, option: string): Promise<PlanWords>
   wordsOnTheirWay.set(key, asked)
   return asked
 }
-export const readNote = (text: string) => call<NoteReading>('/api/intake', post({ text }))
+/** Read a note. `speaker` is the technician whose screen it came from, so "mine" and "the one I'm on" can be read (spec 124). */
+export const readNote = (text: string, speaker?: string) => call<NoteReading>('/api/intake', post(speaker ? { text, speaker } : { text }))
 export const getIntakeInfo = () => call<IntakeInfo>('/api/intake/info')
 export const getPrecheck = () => call<Precheck>('/api/precheck')
 /** What waits on each role, and whose turn it is (spec 122). */

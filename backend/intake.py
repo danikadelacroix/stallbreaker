@@ -120,20 +120,33 @@ def _open_orders(conn):
     return [o for o in repo.day(conn)["orders"] if o["status"] != "done"]
 
 
-def _order_candidates(note, orders):
-    """Narrow the open jobs down by what the note says: a number (typed or spoken), or vehicle, year, bay and technician.
-    Returns (candidates, reason it is unclear or None)."""
-    by_id = {o["id"]: o for o in orders}
+_FIRST_PERSON = {"i", "im", "ive", "my", "mine", "me"}  # "the one I'm on", "my car", "no pads on mine"
+
+
+def _words(note):
+    return set(re.findall(r"[a-z0-9]+", note.lower().replace("-", "").replace("'", "")))
+
+
+def _numbered(note, by_id):
+    """The open repair orders a note names by number, typed or spoken; and a number it names that is not open today."""
     named = re.findall(r"\bro[\s#-]*(\d{3,5})\b", note)
     if named:
         ro = f"RO-{named[0]}"
-        return ([by_id[ro]], None) if ro in by_id else ([], f"There is no open repair order {ro} today.")
+        return ([ro], None) if ro in by_id else ([], ro)
     bare = [f"RO-{n}" for n in re.findall(r"(?<![\d:.])\b(\d{4})\b(?![:.]\d)", note) if f"RO-{n}" in by_id]
-    if bare:
-        return [by_id[bare[0]]], None
-    spoken = _spoken_orders(note, by_id)
-    if spoken:
-        return [by_id[spoken[0]]], None
+    return (bare or _spoken_orders(note, by_id)), None
+
+
+def _order_candidates(note, orders, speaker=None):
+    """Narrow the open jobs down by what the note says: a number (typed or spoken), or vehicle, year, bay and technician.
+    With a speaker, words in the first person and a note that names no job mean the speaker's own jobs (spec 124).
+    Returns (candidates, reason it is unclear or None)."""
+    by_id = {o["id"]: o for o in orders}
+    numbered, missing = _numbered(note, by_id)
+    if missing:
+        return [], f"There is no open repair order {missing} today."
+    if numbered:
+        return [by_id[numbered[0]]], None
     note = _BAY_SAID.sub(lambda m: f"bay {_SAID[m.group(1)]}", note)  # "bay seven"
     words = set(re.findall(r"[a-z0-9]+", note.replace("-", "")))
     cands, used = list(orders), False
@@ -148,8 +161,13 @@ def _order_candidates(note, orders):
     if bay:
         cands, used = [o for o in cands if o["bay"] == f"Bay {int(bay.group(1))}"], True
     techs = {o["technician"].lower() for o in orders if o["technician"]}
-    if words & techs:
-        cands, used = [o for o in cands if o["technician"] and o["technician"].lower() in words], True
+    said = _words(note)
+    if said & techs:
+        cands, used = [o for o in cands if o["technician"] and o["technician"].lower() in said], True
+    elif speaker and (said & _FIRST_PERSON or not used):  # "mine", or no job named at all: the speaker's own jobs
+        cands, used = [o for o in cands if o["technician"] == speaker], True
+        if not cands:
+            return [], f"None of {speaker}'s open repair orders fits this note."
     if not used or not cands:
         return [], "Could not tell which repair order this is about."
     return cands, None
@@ -252,15 +270,15 @@ def _unclear(why):
     return {"kind": "unclear", "ro_id": None, "part_id": None, "arrives_min": None, "quote": None, "why_unclear": why}
 
 
-def read_with_rules(conn, text):
-    """Read a note with plain rules. Works with no key and no internet."""
+def read_with_rules(conn, text, speaker=None):
+    """Read a note with plain rules. Works with no key and no internet. `speaker` is the technician who wrote it, if known."""
     note = text.lower()
     now = db.get_meta(conn, "now_min", 0)
     orders = _open_orders(conn)
     reply = _read_reply(conn, note, text, orders, now)
     if reply is not None:
         return reply
-    cands, why = _order_candidates(note, orders)
+    cands, why = _order_candidates(note, orders, speaker)
     if not cands:
         return _unclear(why)
     kit = {p["part_id"] for o in cands for p in o["parts"]}
@@ -270,6 +288,8 @@ def read_with_rules(conn, text):
         return _unclear(f"Could not tell which part of {which} is the problem.")
     start, end, part_id, c0, c1 = picked
     cands = [o for o in cands if any(p["part_id"] == part_id for p in o["parts"])]
+    if len(cands) > 1 and speaker:  # several jobs fit: the speaker's own is meant (spec 124 rule 5)
+        cands = [o for o in cands if o["technician"] == speaker] or cands
     if len(cands) > 1:
         cands = [o for o in cands if o["status"] in ("in_progress", "waiting_for_part")] or cands
     if len(cands) != 1:
@@ -348,15 +368,35 @@ def _ordered(part):
     return {"on_its_way": req["state"] != "received", "ordered_from": req["source_name"], "due": repo.clock(req["arrives_min"]), "state": req["state"]}
 
 
-def _question(conn, text):
-    """What the model is shown: the note with personal details removed, and the lists it must choose from."""
+def _question(conn, text, speaker=None):
+    """What the model is shown: the note with personal details removed, and the lists it must choose from.
+    With no speaker this is exactly the request the published scores were measured on (spec 124 rule 7)."""
+    orders = _open_orders(conn)
     jobs = [{"ro_id": o["id"], "vehicle": o["vehicle"], "job": o["description"], "bay": o["bay"], "technician": o["technician"],
              "status": o["status"], "parts": [{"part_id": p["part_id"], "name": p["name"], **_ordered(p)} for p in o["parts"]]}
-            for o in _open_orders(conn)]
-    return json.dumps({"note": llm.redact(text), "time_now": repo.clock(db.get_meta(conn, "now_min", 0)), "open_repair_orders": jobs})
+            for o in orders]
+    asked = {"note": llm.redact(text), "time_now": repo.clock(db.get_meta(conn, "now_min", 0)), "open_repair_orders": jobs}
+    if speaker:
+        asked["written_by"] = {
+            "technician": speaker, "their_repair_orders": [o["id"] for o in orders if o["technician"] == speaker],
+            "meaning": ("Words like I, me, my car, mine or the one I am on, and a note that names no job at all, mean one of this technician's "
+                        "own repair orders. A repair order number or another technician's name in the note still means that job.")}
+    return json.dumps(asked)
 
 
-def _from_model(conn, answer, text):
+def _not_the_speakers(conn, reading, text, speaker):
+    """Why a first-person note cannot be about this job: it is not the speaker's, and the note names neither its number nor its technician."""
+    orders = {o["id"]: o for o in _open_orders(conn)}
+    order = orders.get(reading["ro_id"])
+    said = _words(text)
+    if not speaker or not order or order["technician"] == speaker or not said & _FIRST_PERSON:
+        return None
+    if _numbered(text.lower(), orders)[0] or (order["technician"] or "").lower() in said:
+        return None
+    return f"the note says 'I' or 'my', but {order['id']} is {order['technician']}'s job, not {speaker}'s"
+
+
+def _from_model(conn, answer, text, speaker=None):
     """Turn a model's answer into a checked reading, or say why it was thrown away."""
     if not isinstance(answer, dict):
         return None, "the model gave no usable answer"
@@ -371,6 +411,9 @@ def _from_model(conn, answer, text):
     checked = check(conn, reading, text)
     if checked["kind"] == "unclear":
         return None, "the model's answer failed a check: " + checked["why_unclear"]
+    not_theirs = _not_the_speakers(conn, checked, text, speaker)
+    if not_theirs:
+        return None, "the model's answer failed a check: " + not_theirs
     return checked, None
 
 
@@ -380,6 +423,7 @@ def _describe(conn, reading):
     part = next((p for p in order["parts"] if p["part_id"] == reading["part_id"]), None) if order else None
     req = part["request"] if part and reading["kind"] not in ("missing_part", "unclear") else None
     return {**reading, "vehicle": order["vehicle"] if order else None, "description": order["description"] if order else None,
+            "technician": order["technician"] if order else None,
             "part_name": part["name"] if part else None, "source_name": req["source_name"] if req else None}
 
 
@@ -406,15 +450,22 @@ def _model_in_use():
     return ask, None
 
 
-def read(conn, text):
-    """Read a note with the model if one is in use, otherwise (or if it fails a check) with the rules. Saves nothing."""
+class UnknownSpeaker(ValueError):
+    """The speaker sent with a note is not a technician of the day."""
+
+
+def read(conn, text, speaker=None):
+    """Read a note with the model if one is in use, otherwise (or if it fails a check) with the rules. Saves nothing.
+    `speaker` is the technician whose screen the note came from (spec 124), or None."""
+    if speaker is not None and speaker not in {t["id"] for t in repo.day(conn)["technicians"]}:
+        raise UnknownSpeaker(speaker)
     ask, fell_back_because = _model_in_use()[0], None
     if ask is not None:
-        reading, fell_back_because = _from_model(conn, ask(SYSTEM, _question(conn, text), SCHEMA), text)
+        reading, fell_back_because = _from_model(conn, ask(SYSTEM, _question(conn, text, speaker), SCHEMA), text, speaker)
         if reading is not None:
             return {**_describe(conn, reading), "read_by": f"model: {ask.name}", "fell_back_because": None}
         fell_back_because = getattr(ask, "problem", None) or fell_back_because  # say what went wrong with the provider (spec 121 rule 7)
-    return {**_describe(conn, read_with_rules(conn, text)), "read_by": "rules", "fell_back_because": fell_back_because}
+    return {**_describe(conn, read_with_rules(conn, text, speaker)), "read_by": "rules", "fell_back_because": fell_back_because}
 
 
 def same_reading(got, expected):

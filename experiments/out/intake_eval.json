@@ -1,12 +1,12 @@
 {
  "rules": {
   "dev": {
-   "right": 32,
-   "of": 32
+   "right": 37,
+   "of": 37
   },
   "held_out": {
-   "right": 30,
-   "of": 30
+   "right": 35,
+   "of": 35
   },
   "outside": {
    "right": 32,

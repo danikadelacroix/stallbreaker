@@ -25,6 +25,8 @@ interface Props {
   yes?: Partial<Record<NoteReading['kind'], string>>
   /** Set when nothing can be reported right now, with the reason. */
   paused?: string | null
+  /** The technician using this screen. Sent with each note, and named on the confirm card when the reading is for someone else's job (spec 124). */
+  speaker?: string
 }
 
 const YES: Record<NoteReading['kind'], string> = {
@@ -58,7 +60,7 @@ const MicIcon = () => (
   </svg>
 )
 
-export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused }: Props) {
+export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused, speaker }: Props) {
   const [text, setText] = useState('')
   const [reading, setReading] = useState<NoteReading | null>(null)
   const [info, setInfo] = useState<IntakeInfo | null>(null)
@@ -75,7 +77,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
   /** Read a note. One that was spoken is answered aloud as well (spec 120 rule 6). */
   const read = (note: string, wasSpoken: boolean) => {
     setWorking(true); setProblem(null); setReading(null)
-    readNote(note.trim())
+    readNote(note.trim(), speaker)
       .then((r) => { setReading(r); if (wasSpoken) voice.say(aloud(r)) })
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : 'Could not read the note'))
       .finally(() => setWorking(false))
@@ -139,6 +141,9 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 <strong>{understood(reading)}</strong>
               </p>
               <p className="muted small">From the words “{reading.quote}”. Read by {reading.read_by.replace('model: ', '')}.</p>
+              {speaker && reading.technician && reading.technician !== speaker && (
+                <p className="fallback">This is {reading.technician}’s job, not yours. Check it is the one you mean before sending.</p>
+              )}
               {!mine && <p className="fallback">{notYours}</p>}
               {mine && paused && <p className="fallback">{paused}</p>}
               <div className="actions">

@@ -16,7 +16,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [004 Missing part](004-missing-part.md) | Built | `tests/test_api.py` |
 | [005 Late part](005-late-part.md) | Built | `tests/test_api.py` |
 | [006 Web app](006-web-app.md) | Built | manual checks (no UI tests yet) |
-| [101 Results page](101-results-page.md) | Proposed | |
+| [101 Results page](101-results-page.md) | Not planned | |
 | [102 Busy demo day](102-busy-day.md) | Not planned | |
 | [103 Why this plan, and what the customer is told](103-llm-explanations.md) | Built; a real model drafts the customer messages | `tests/test_words.py`, manual checks |
 | [104 Every demo case solves](104-every-case-solves.md) | Fast version built | `tests/test_api.py` |
@@ -39,7 +39,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [121 A model for the note reader at little or no cost](121-model-providers.md) | Built; two models scored, one reads | `tests/test_intake.py`, `experiments/out/intake_eval.md` |
 | [122 One rail for the three roles](122-role-rail.md) | Built | `tests/test_roles.py`, manual checks |
 | [123 One day on several devices, and storage read only when needed](123-one-day-several-devices.md) | Built; two real devices on the hosted copy still to try | `tests/test_days.py`, manual checks |
-| [124 The reader knows who is speaking](124-who-is-speaking.md) | Proposed | |
+| [124 The reader knows who is speaking](124-who-is-speaking.md) | Built | `tests/test_intake.py`, manual checks |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).
