@@ -158,7 +158,7 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 
 /** One thing waiting on a role (spec 122). */
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
@@ -171,7 +171,11 @@ export interface TodoItem {
 }
 
 /** Where one stalled job is between the three roles: 1 report, 2 decide, 3 get the part, 4 back to work. */
-export interface Journey { step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string }
+export interface Journey {
+  step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string
+  /** Whose job it is, when it is a technician's turn (spec 127 rule 5). */
+  technician: string | null
+}
 
 export interface RolesNow {
   now_min: number; journey: Journey; todo: Record<RoleId, TodoItem[]>; later: TodoItem[]

@@ -220,7 +220,8 @@ export default function App() {
             <span className="muted small">Job details</span>
             <button type="button" className="ghost" onClick={() => setPanelOpen(false)}>Close</button>
           </div>
-          <OrderPanel order={selected} busy={busy} canReport={!proposal} now={day.now_min} onReport={(ro, part) => void openStall(ro, part)}
+          <OrderPanel order={selected} busy={busy} canReport={!proposal} now={day.now_min}
+            deciding={proposal ? { ro_id: proposal.ro_id, part_id: proposal.part_id } : null} onReport={(ro, part) => void openStall(ro, part)}
             onAnswer={(ro, part, what, ref) => void answer(ro, part, what, ref)}
             onOtherSources={(ro, part, cannotSupply, ref) => void otherSources(ro, part, ref, { cannot_supply: cannotSupply })}
             onLateConfirm={(ro, part, t, ref) => void lateConfirm(ro, part, t, ref)} onLateReplan={lateReplan} />

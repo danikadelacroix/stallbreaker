@@ -92,7 +92,7 @@ export function Shell({ role, store, now, me, actions, panel, children }: Props)
           </details>
         </aside>
         <main className="work">
-          {now && <JourneyStrip journey={now.journey} role={role} />}
+          {now && <JourneyStrip journey={now.journey} role={role} me={me} />}
           {children}
         </main>
       </div>
@@ -101,9 +101,11 @@ export function Shell({ role, store, now, me, actions, panel, children }: Props)
 }
 
 /** Where the stalled job is between the three roles, and whose turn it is (spec 122 rules 9, 10). */
-function JourneyStrip({ journey, role }: { journey: Journey; role: Role }) {
+function JourneyStrip({ journey, role, me }: { journey: Journey; role: Role; me?: string }) {
   const step = journey.step
   const owner = journey.owner ? roleOf(journey.owner) : null
+  // On the technician's screen it is only the turn of the technician whose job it is (spec 127 rule 5).
+  const someoneElse = role === 'technician' && !!me && !!journey.technician && journey.technician !== me
   return (
     <section className={`journey ${step ? '' : 'calm'}`} aria-label="Whose turn it is">
       <ol className="journey-steps">
@@ -121,7 +123,8 @@ function JourneyStrip({ journey, role }: { journey: Journey; role: Role }) {
         {journey.ro_id && <strong>{journey.ro_id} · {journey.part_name}. </strong>}
         {journey.says}
         {owner && journey.owner !== role && <> <a href={`/demo/${owner.id}`}>Go to the {owner.name.toLowerCase()} <span aria-hidden="true">→</span></a></>}
-        {owner && journey.owner === role && <span className="journey-you"> Your turn.</span>}
+        {owner && journey.owner === role && !someoneElse && <span className="journey-you"> Your turn.</span>}
+        {owner && journey.owner === role && someoneElse && <> It is {journey.technician}’s to do, not yours.</>}
       </p>
     </section>
   )

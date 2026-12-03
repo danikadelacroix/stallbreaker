@@ -22,7 +22,8 @@ def for_changes(changes, stalled):
         b, a, ro, job = c["before"], c["after"], c["ro_id"], _lower(c["description"])
         is_stalled = stalled is not None and ro == stalled["ro_id"]
         covered = covered or is_stalled
-        part = f" The {_lower(stalled['part_name'])} arrives {clock(stalled['arrives_min'])} from {stalled['source_name']}." if is_stalled else ""
+        part = (stalled.get("note") or f" The {_lower(stalled['part_name'])} arrives {clock(stalled['arrives_min'])} from {stalled['source_name']}.") \
+            if is_stalled else ""
         slot = f"{a['bay']} at {clock(a['start_min'])}"
         if b["technician"] != a["technician"]:  # the job changes hands: both are told (rule 2)
             out.append({"who": a["technician"], "ro_id": ro, "title": f"{ro} · now yours, {slot}",
@@ -69,6 +70,20 @@ def after_approval(conn, log_id, now, p, opt, said):
         _replace_open(conn, CUSTOMER, m["ro_id"], None)
         conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text, written_by) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
                      (now, log_id, CUSTOMER, m["ro_id"], f"{m['ro_id']} · {m.get('vehicle') or 'the customer'}", m["text"], m["written_by"]))
+
+
+def after_receipt(conn, log_id, now, changes, stalled, messages):
+    """A part came in after its job was due to start and the job moved (spec 127 rule 8). The technicians it moves see the
+    new time, in place of what they have not seen yet, and each customer now later than before is the manager's to tell
+    again, in fixed wording. Does not commit."""
+    for n in for_changes(changes, stalled):
+        _replace_open(conn, TECHNICIAN, n["ro_id"], n["who"])
+        conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (now, log_id, TECHNICIAN, n["ro_id"], n["who"], n["title"], n["text"]))
+    for m in messages:
+        _replace_open(conn, CUSTOMER, m["ro_id"], None)
+        conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text, written_by) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
+                     (now, log_id, CUSTOMER, m["ro_id"], f"{m['ro_id']} · {m['vehicle']}", m["text"], m["written_by"]))
 
 
 def waiting(conn):

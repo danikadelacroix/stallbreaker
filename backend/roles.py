@@ -34,20 +34,23 @@ def now(conn):
     orders = {o["id"]: o for o in day["orders"]}
     check = precheck.run(conn)
     reported = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
+    dismissed = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM proposals WHERE status = 'dismissed'")}
     open_id = day["open_proposal_id"]
     proposal = conn.execute("SELECT * FROM proposals WHERE public_id = ?", (open_id,)).fetchone() if open_id else None
     open_key = (proposal["ro_id"], proposal["part_id"]) if proposal else None
 
     # Shortages no source can fix in time: the technician's to report if the car is with them, otherwise the manager's to plan.
-    report, plan_ahead, redecide = [], [], []
+    report, plan_ahead, redecide, fresh = [], [], [], []
     for f in check["flagged"]:
         key, o = (f["ro_id"], f["part_id"]), orders[f["ro_id"]]
         if f["fix"] or key == open_key:
             continue
         name = _lower(f["part_name"])
-        if key in reported:
+        if key in reported and key in dismissed:
             redecide.append(_item("redecide", o, f["part_id"], f["part_name"],
                                   f"{o['id']}'s {name} was reported missing and its plans were dismissed. It still needs a plan."))
+        elif key in reported:
+            fresh.append(_item("reported", o, f["part_id"], f["part_name"], f"{o['id']}'s {name} was reported missing. It needs a plan."))
         elif f["already_started"] or f["start_min"] - t <= NEAR_MIN:
             when = "started" if f["already_started"] else "starts"
             report.append(_item("report", o, f["part_id"], f["part_name"],
@@ -62,8 +65,10 @@ def now(conn):
     if proposal:
         p = json.loads(proposal["payload"])
         o = orders.get(proposal["ro_id"])
-        late = p.get("kind") == "late_part"
-        why = f"Its {_lower(p['part_name'])} is late." if late else f"Its {_lower(p['part_name'])} was reported missing at {clock(proposal['created_min'])}."
+        name, old = _lower(p["part_name"]), p.get("old_source_name")
+        why = {"cannot_supply": f"{old} cannot supply its {name}.", "no_answer": f"{old} has not answered about its {name}.",
+               "new_time": f"{old} now says {clock(p.get('new_arrives_min') or 0)} for its {name}."}.get(p.get("why"), f"Its {name} is late.") \
+            if p.get("kind") == "late_part" else f"Its {name} was reported missing at {clock(proposal['created_min'])}."
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
@@ -76,7 +81,7 @@ def now(conn):
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += to_tell + to_plan
+    manager += to_tell + fresh + to_plan
 
     chase, confirm = [], []
     for o in day["orders"]:
@@ -106,40 +111,50 @@ def now(conn):
                            count=n, cost=cost))
     parts += sorted(confirm, key=lambda i: i["arrives_min"])
 
-    return {"now_min": t, "journey": _journey(conn, orders, proposal, manager[0] if proposal else None, report, to_plan),
+    return {"now_min": t, "journey": _journey(conn, orders, t, proposal, manager[0] if proposal else None, fresh, report, to_plan),
             "todo": {"technician": seen_first + report, "manager": manager, "parts": parts}, "later": report, "unseen": seen_first}
 
 
-def _journey(conn, orders, proposal, deciding, report, to_plan):
-    """Where one stalled job is between the three roles (spec 122 rule 10)."""
+def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan):
+    """Where one stalled job is between the three roles (spec 122 rule 10, spec 127 rules 3 to 5).
+    `technician` names whose job it is when it is a technician's turn, so only that technician is told it is theirs."""
+    def at(step, owner, i, says, technician=None):
+        return {"step": step, "owner": owner, "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
+                "technician": technician, "says": says}
     if proposal:
         d = deciding
-        return {"step": 2, "owner": "manager", "ro_id": d["ro_id"], "part_id": d["part_id"], "part_name": d["part_name"],
-                "says": f"{d['ro_id']} is short of the {_lower(d['part_name'])}. The service manager picks a plan."}
+        return at(2, "manager", d, f"{d['ro_id']} is short of the {_lower(d['part_name'])}. The service manager picks a plan.")
+    if fresh:
+        i = fresh[0]
+        return at(2, "manager", i, f"{i['technician']}'s job {i['ro_id']} is short of the {_lower(i['part_name'])}. "
+                                   "It was reported, and the service manager makes a plan.")
     last = _last_decided(conn, orders)
     if last:
         o, p = last
         r = p["request"]
         if r and r["state"] != "received":
+            item = {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]}
+            name = _lower(p["name"])
+            if t > r["arrives_min"]:
+                return at(3, "parts", item, f"The {name} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here yet. "
+                                            "The parts counter chases it.")
             news = "confirmed" if r["state"] == "confirmed" else "has the order for"
-            return {"step": 3, "owner": "parts", "ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"],
-                    "says": f"{r['source_name']} {news} the {_lower(p['name'])}, due {clock(r['arrives_min'])}. The parts counter gets it confirmed and in."}
+            return at(3, "parts", item, f"{r['source_name']} {news} the {name}, due {clock(r['arrives_min'])}. "
+                                        "The parts counter gets it confirmed and in.")
     if report:
         i = report[0]
         tech = i["technician"]
-        return {"step": 1, "owner": "technician", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
-                "says": f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. {tech} reports it from the technician screen."}
+        return at(1, "technician", i, f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. {tech} reports it from the technician screen.", tech)
     if to_plan:
         i = to_plan[0]
-        return {"step": 2, "owner": "manager", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
-                "says": f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now."}
+        return at(2, "manager", i, f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now.")
     if last:
         o, p = last
-        where = (f"{o['technician']} works on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}."
-                 if o["status"] != "done" and o["start_min"] is not None else f"{o['id']} is done.")
-        return {"step": 4, "owner": "technician", "ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"],
-                "says": f"The {_lower(p['name'])} is here. {where}"}
-    return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None,
+        working = o["status"] != "done" and o["start_min"] is not None
+        where = f"{o['technician']} works on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}." if working else f"{o['id']} is done."
+        return at(4, "technician", {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]},
+                  f"The {_lower(p['name'])} is here. {where}", o["technician"] if working else None)
+    return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None, "technician": None,
             "says": "Nothing is stalled. Every job has its parts or a plan."}
 
 

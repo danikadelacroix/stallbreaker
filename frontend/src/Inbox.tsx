@@ -17,7 +17,7 @@ interface Props {
   children?: ReactNode
 }
 
-const TAG = { decide: 'Decide', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', tell_customer: 'Tell the customer' } as const
+const TAG = { decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', tell_customer: 'Tell the customer' } as const
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8; spec 125 rules 5 to 7). */

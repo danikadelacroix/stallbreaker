@@ -1,6 +1,6 @@
 # 127 The day reads true from start to end
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 103, 113, 116, 122, 125, 126 · **Code:** `backend/roles.py`, `backend/stalls.py`, `backend/notices.py`, `backend/words.py`, `frontend/src/roles/`, `frontend/src/OrderPanel.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 103, 113, 116, 122, 125, 126 · **Code:** `backend/roles.py`, `backend/stalls.py`, `backend/notices.py`, `backend/words.py`, `frontend/src/roles/`, `frontend/src/OrderPanel.tsx`
 
 ## Why
 
@@ -69,6 +69,17 @@ Every step worked, but six screens said something untrue or confusing on the way
 | A4 | Rules 4, 8: a late part shows as overdue; when it comes in, the technician and the customer are told the new time | `test_a_late_part_retimes_and_tells_who_it_moves` |
 | A5 | Rule 9 | `test_a_model_message_has_no_long_dashes` |
 | A6 | Rules 5 to 7 in a browser, phone width | manual check |
+
+## Manual check (3 Dec 2026, local, Chrome at 375 px, with `openai/gpt-oss-120b`)
+
+- Technician, as Pooja: "Your turn" on RO-1013. As Diya on the same step: "It is Pooja's to do, not
+  yours." After Pooja reports, the strip stays on RO-1013 at "Decide".
+- Service manager: "Reported missing · RO-1013's water pump gasket kit was reported missing. It needs
+  a plan." After the parts counter's "Cannot supply": "Local vendor cannot supply its water pump gasket
+  kit."
+- Parts counter, after "Cannot supply": the gasket kit reads "With the service manager for a new plan"
+  with no buttons, the panel says the part is with the service manager, and "Decide the open stall
+  first" is gone. "Report missing" still works on the other parts.
 
 ## Out of scope
 

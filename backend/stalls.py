@@ -422,11 +422,13 @@ def _apply_assignments(conn, assignments):
 
 
 def _schedule_after_receipt(conn, ro_id, now):
+    """A part came in after its job was due to start: re-time the job from now. Returns the jobs that moved, as a plan's
+    `changes`, and whether the car had been taken apart; nothing when the job did not have to move."""
     if any(rid == ro_id for rid, _ in repo.parts_blocked(conn)):
-        return
+        return None
     shop, jobs, live, pinned, blocks = repo.load_engine(conn)
     if live.assign[ro_id].start >= now:
-        return
+        return None
     prev, pins, blks, done = _resume_context(conn, ro_id, now, live, pinned, blocks, restart=True)
     stall = Stall(ro_id, "received part", (Source("received", "Received", 0, 0),), done)
     plan = replan(shop, jobs, prev, now, stall, order=("moves", "tard"), time_limit=SOLVE_SECONDS,
@@ -437,6 +439,24 @@ def _schedule_after_receipt(conn, ro_id, now):
     _apply_assignments(conn, {jid: _as_dict(a) for jid, a in plan.assign.items()})
     if done:
         conn.execute("UPDATE segments SET end_min = ? WHERE ro_id = ? AND kind = 'hold'", (plan.assign[ro_id].start, ro_id))
+    changes = [{"ro_id": j.id, "description": j.desc, "due": j.due, "before": _as_dict(live.assign[j.id]), "after": _as_dict(plan.assign[j.id])}
+               for j in jobs if plan.assign[j.id] != live.assign[j.id] and (j.id == ro_id or live.assign[j.id].start >= now)]
+    return changes, bool(done)
+
+
+def _tell_after_receipt(conn, log_id, now, ro_id, part, moved):
+    """The notices a late receipt owes (spec 127 rule 8): the technicians it moved, and customers now later than before."""
+    changes, taken_apart = moved
+    mine = next((c for c in changes if c["ro_id"] == ro_id), None)
+    if mine is None:
+        return
+    stalled = {"ro_id": ro_id, "description": mine["description"], "part_name": part, "in_progress": taken_apart, "job": mine["after"],
+               "note": f" The {part[:1].lower() + part[1:]} came in at {repo.clock(now)}."}
+    vehicles = {r["id"]: r["vehicle"] for r in conn.execute("SELECT id, vehicle FROM repair_orders")}
+    messages = [{"ro_id": c["ro_id"], "vehicle": vehicles[c["ro_id"]], "written_by": words.FIXED,
+                 "text": words.customer_message(vehicles[c["ro_id"]], c["ro_id"], c["due"], c["after"]["end_min"], c["ro_id"] == ro_id)}
+                for c in changes if c["after"]["end_min"] > c["due"] and c["after"]["end_min"] > c["before"]["end_min"]]
+    notices.after_receipt(conn, log_id, now, changes, stalled, messages)
 
 
 def answer(conn, ro_id, part_id, what, request_id, revision):
@@ -448,12 +468,15 @@ def answer(conn, ro_id, part_id, what, request_id, revision):
     now = db.get_meta(conn, "now_min", 0)
     part = conn.execute("SELECT name FROM parts WHERE id = ?", (part_id,)).fetchone()["name"]
     conn.execute("UPDATE sourced SET state = ?, revision = revision + 1 WHERE request_id = ?", (what, request_id))
+    moved = None
     if what == "received":
         conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, part_id))
-        _schedule_after_receipt(conn, ro_id, now)
+        moved = _schedule_after_receipt(conn, ro_id, now)
     conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open' AND ro_id = ? AND part_id = ?", (ro_id, part_id))
-    conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'request_answered', ?)",
-                 (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"]})))
+    logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'request_answered', ?)",
+                          (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"]})))
+    if moved:
+        _tell_after_receipt(conn, logged.lastrowid, now, ro_id, part, moved)
     db.bump_plan_version(conn)
     return True
 

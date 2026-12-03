@@ -24,7 +24,8 @@ SYSTEM = (
     "for example 'your 2020 Ford Explorer (RO-1013)'. It says in a few plain words why the car is late, from that customer's 'why', "
     "then when the car will now be ready and when it was promised, with an apology. "
     "Use only the facts given. Never invent or change a time or a number, and write times exactly as given (HH:MM). "
-    "Never mention money, another repair order, or the name of where the part comes from. Never suggest a different plan."
+    "Never mention money, another repair order, or the name of where the part comes from. Never suggest a different plan. "
+    "Do not use dashes."
 )
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["messages"],
           "properties": {"messages": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ro_id", "text"],
@@ -33,6 +34,7 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["message
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 _RO = re.compile(r"\bRO-\d+\b")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_LONG_DASH = re.compile(r"\s*\u2014\s*")
 
 
 def _lower(name):
@@ -179,7 +181,7 @@ def write(p, opt, ask=None):
         if problem:
             problems.append(problem)
         else:
-            message["text"], message["written_by"] = given[ro].strip(), by
+            message["text"], message["written_by"] = _LONG_DASH.sub(", ", given[ro].strip()), by  # spec 127 rule 9
     problems += [f"the model wrote a message for {ro}, who is not due one" for ro in given if ro not in due]
     out["fell_back_because"] = "; ".join(problems) or None
     return out

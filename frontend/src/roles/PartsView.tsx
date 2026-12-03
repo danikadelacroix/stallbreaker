@@ -61,7 +61,7 @@ export function PartsView() {
   const otherSources = (roId: string, partId: string, cannotSupply: boolean, ref: SupplierRef) => run(async () => { await toManager(await replanLate(roId, partId, ref, { cannot_supply: cannotSupply })) })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
 
-  const paused = pending ? `The service manager is still deciding ${pending.ro_id}. News that needs a new plan can be sent after that.` : null
+  const paused = pending ? `${pending.ro_id}’s ${pending.part_name.toLowerCase()} is with the service manager. A new time or another source for a different part can be sent once that is decided.` : null
   const rows = day.orders.filter((o) => o.status !== 'done').flatMap((o) => o.parts.filter((p) => p.request).map((p) => ({ o, p, r: p.request! })))
     .sort((a, b) => Number(!!b.r.chase) - Number(!!a.r.chase) || Number(a.r.state === 'received') - Number(b.r.state === 'received') || a.r.arrives_min - b.r.arrives_min)
   const selected = day.orders.find((o) => o.id === selectedId) ?? null
@@ -137,7 +137,8 @@ export function PartsView() {
             <span className="muted small">Job details</span>
             <button type="button" className="ghost" onClick={() => setSelectedId(null)}>Close</button>
           </div>
-          <OrderPanel order={selected} busy={busy} canReport={!pending} now={day.now_min}
+          <OrderPanel order={selected} busy={busy} canReport now={day.now_min} forParts
+            deciding={pending ? { ro_id: pending.ro_id, part_id: pending.part_id } : null}
             onReport={(ro, part) => void run(async () => { await reportShortage(ro, part); await load(); setNotice(`Sent to the service manager: ${part} for ${ro} is missing.`) })}
             onAnswer={(ro, part, what, ref) => void answer(ro, part, what, ref)}
             onOtherSources={(ro, part, cannot, ref) => void otherSources(ro, part, cannot, ref)}
