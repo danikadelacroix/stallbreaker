@@ -100,3 +100,13 @@
 {"id": 100, "split": "held_out", "text": "one thousand thirteen coolant jug is empty", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "CLT-5050", "arrives_min": null}
 {"id": 101, "split": "held_out", "text": "1013 no gas kit in the bin", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
 {"id": 102, "split": "held_out", "text": "ten ninety nine needs a water pump", "kind": "unclear", "ro_id": null, "part_id": null, "arrives_min": null}
+{"id": 103, "split": "dev", "speaker": "Pooja", "text": "the explorer im on, gskt kit in the bin is for the 2.0 not the 2.5", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 104, "split": "dev", "speaker": "Pooja", "text": "no gasket kit in the bin", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 105, "split": "dev", "speaker": "Meera", "text": "the one im on has no tensioner", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 106, "split": "dev", "speaker": "Pooja", "text": "1007 has no tensioner", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 107, "split": "dev", "speaker": "Pooja", "text": "my car has no battery", "kind": "unclear", "ro_id": null, "part_id": null, "arrives_min": null}
+{"id": 108, "split": "held_out", "speaker": "Pooja", "text": "gasket kit missing on mine", "kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": null}
+{"id": 109, "split": "held_out", "speaker": "Meera", "text": "tensioner isnt in the box for my explorer", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 110, "split": "held_out", "speaker": "Meera", "text": "no tensioner", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 111, "split": "held_out", "speaker": "Pooja", "text": "meera's explorer has no tensioner", "kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": null}
+{"id": 112, "split": "held_out", "speaker": "Meera", "text": "need an oil filter for my outback", "kind": "missing_part", "ro_id": "RO-1031", "part_id": "OIL-FLT", "arrives_min": null}

@@ -142,7 +142,7 @@ def test_the_published_score_matches_the_rules_reader():
     at_eleven(order_ahead=True)
     right = {"dev": 0, "held_out": 0, "outside": 0}
     for c in cases:
-        got = intake.read_with_rules(app_module.conn(), c["text"])
+        got = intake.read_with_rules(app_module.conn(), c["text"], c.get("speaker"))
         right[c["split"]] += intake.same_reading(got, c)
     assert all(published[s]["right"] == right[s] for s in right)
     assert sum(c["split"] == "outside" for c in cases) == 40, "the outside notes are frozen: none added, none removed"
@@ -442,3 +442,79 @@ def test_scoring_waits_for_a_busy_provider():
     assert ask.calls == 6 and len(slept) == 5, "6 tries in all, and no wait after the last"
     wrong = StandIn(None)  # not busy, just no answer: no waiting
     assert llm.ask_patiently(wrong, "system", "note", intake.SCHEMA, sleep=slept.append) == (None, 0) and len(wrong.sent) == 1
+
+
+# Spec 124: the reader knows who is speaking.
+
+def said(text, speaker=None):
+    """Read a note as the technician's screen sends it: with the technician chosen on it."""
+    body = {"text": text, "speaker": speaker} if speaker else {"text": text}
+    r = client.post("/api/intake", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def where(got):
+    return got["kind"], got["ro_id"], got["part_id"]
+
+
+def test_a_first_person_note_means_the_speakers_job():
+    at_eleven()
+    assert said("no gasket kit in the bin")["kind"] == "unclear", "with nobody speaking, this names no job"
+    assert where(said("no gasket kit in the bin", "Pooja")) == ("missing_part", "RO-1013", "WTR-GSK")
+    assert said("the one im on has no tensioner")["kind"] == "unclear"
+    assert where(said("the one im on has no tensioner", "Meera")) == ("missing_part", "RO-1007", "TMG-TNS")
+    assert where(said("need an oil filter for my outback", "Meera")) == ("missing_part", "RO-1031", "OIL-FLT")
+    nothing = said("my car has no battery", "Pooja")
+    assert nothing["kind"] == "unclear" and "RO-1013" in nothing["why_unclear"], "it is her job, but that job has no battery"
+
+
+def test_a_tie_goes_to_the_speakers_job():
+    at_eleven()
+    note = "the 2024 has no tensioner"  # three 2024 cars need a tensioner, two of them are in a bay
+    assert said(note)["kind"] == "unclear"
+    assert where(said(note, "Meera")) == ("missing_part", "RO-1007", "TMG-TNS")
+    assert where(said(note, "Isha")) == ("missing_part", "RO-1021", "TMG-TNS"), "of Isha's two, the one in the bay"
+
+
+def test_what_the_note_names_wins_over_the_speaker():
+    at_eleven()
+    assert where(said("1007 has no tensioner", "Pooja")) == ("missing_part", "RO-1007", "TMG-TNS")
+    assert where(said("meera's explorer has no tensioner", "Pooja")) == ("missing_part", "RO-1007", "TMG-TNS")
+    assert where(said("i checked, 1007 has no tensioner", "Pooja")) == ("missing_part", "RO-1007", "TMG-TNS"), "a number beats 'I'"
+
+
+def test_no_speaker_changes_nothing_and_a_stranger_is_refused(monkeypatch, tmp_path):
+    at_eleven()
+    scored(monkeypatch, tmp_path, "stand-in", 40)
+    model = StandIn({"kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": None, "quote": "no gasket kit"})
+    monkeypatch.setattr(llm, "reader", lambda: model)
+    said("1013 no gasket kit")
+    assert set(json.loads(model.sent[0])) == {"note", "time_now", "open_repair_orders"}, "the request is as it was when the model was scored"
+    assert client.post("/api/intake", json={"text": "no gasket kit", "speaker": "Nobody"}).status_code == 422
+
+
+def test_a_model_cannot_read_my_car_as_someone_elses(monkeypatch, tmp_path):
+    at_eleven()
+    scored(monkeypatch, tmp_path, "stand-in", 40)
+    note = "the explorer im on, gskt kit in the bin is for the 2.0 not the 2.5"
+    wrong = StandIn({"kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-KIT", "arrives_min": None, "quote": note})  # what a real model answered
+    monkeypatch.setattr(llm, "reader", lambda: wrong)
+    got = said(note, "Pooja")
+    assert got["read_by"] == "rules" and where(got) == ("missing_part", "RO-1013", "WTR-GSK")
+    assert "Pooja" in got["fell_back_because"]
+    told = json.loads(wrong.sent[0])["written_by"]
+    assert told["technician"] == "Pooja" and told["their_repair_orders"] == ["RO-1013"]
+    alone = said(note)
+    assert alone["read_by"] == "model: stand-in" and alone["ro_id"] == "RO-1007", "with nobody speaking, nothing can tell this is wrong"
+    other = StandIn({"kind": "missing_part", "ro_id": "RO-1007", "part_id": "TMG-TNS", "arrives_min": None, "quote": "1007 has no tensioner"})
+    monkeypatch.setattr(llm, "reader", lambda: other)
+    got = said("i checked, 1007 has no tensioner", "Pooja")
+    assert got["read_by"] == "model: stand-in" and got["ro_id"] == "RO-1007", "a number in the note lets a first-person note be about another job"
+
+
+def test_a_reading_says_whose_job_it_is():
+    at_eleven()
+    assert said("1007 has no tensioner", "Pooja")["technician"] == "Meera"
+    assert said("no gasket kit in the bin", "Pooja")["technician"] == "Pooja"
+    assert said("no idea what this is about")["technician"] is None
