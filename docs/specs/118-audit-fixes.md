@@ -14,9 +14,8 @@ technician's first action below the fold, notes lost on failure, numbers that mi
 
 **Reports and approvals**
 
-1. `POST /api/shortages` saves one observation per repair and part before planning. It accepts reports while any draft is open and returns the saved repair and part. A duplicate succeeds without creating another row or publishing another revision. For a visitor's day, a report is checked against the latest saved revision and can retry a competing storage write up to two times. Closing or recalculating a draft leaves its observation intact. The existing combined report-and-plan action still returns a draft and allows one current draft at a time during the role-view transition.
+1. `POST /api/shortages` saves one observation per repair and part before planning. It accepts reports while any draft is open and returns the saved repair and part. A duplicate succeeds without creating another row or publishing another revision. For a visitor's day, a report is checked against the latest saved revision and can retry a competing storage write up to two times. Closing or recalculating a draft leaves its observation intact. The existing combined report-and-plan action still returns a draft and allows one current draft at a time during the role-view transition. Each draft has its own immutable ID. Approval requires the draft's plan revision and checks it against the current day. A reset, recalculation, or intervening plan change makes the old approval fail with 409.
 2. When the server refuses or fails, nothing the person typed is lost: the note stays in the box with its reading.
-   Each draft has its own immutable ID. Approval requires the draft's plan revision and checks it against the current day. A reset, recalculation, or intervening plan change makes the old approval fail with 409.
 
 **Physical progress**
 

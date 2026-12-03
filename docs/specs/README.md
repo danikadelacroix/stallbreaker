@@ -41,6 +41,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [123 One day on several devices, and storage read only when needed](123-one-day-several-devices.md) | Built; two real devices on the hosted copy still to try | `tests/test_days.py`, manual checks |
 | [124 The reader knows who is speaking](124-who-is-speaking.md) | Built | `tests/test_intake.py`, manual checks |
 | [125 The people a plan changes are told](125-the-people-a-plan-changes-are-told.md) | Built | `tests/test_told.py`, manual checks |
+| [126 Reports and supplier replies that hold](126-reports-and-supplier-replies-that-hold.md) | Built (Anjali Rajput) | `tests/test_claims.py`, `tests/test_days.py`, `tests/test_handoffs.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).
