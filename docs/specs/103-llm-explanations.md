@@ -1,13 +1,14 @@
 # 103 Why this plan, and what the customer is told
 
-**Status:** Built; no real model has written yet · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
+**Status:** Changing: the reason becomes fixed wording only (2 Dec 2026 finding, below) · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
 
 ## Why
 
 The decision card is numbers and facts. A service manager wants one or two plain sentences on
 why this plan and not another, and a message for the customer that can go out without being
-rewritten. Both are writing, which a language model does well, and both are about a plan the
-solver has already chosen and checked. The model words the plan. It never changes it.
+rewritten. Both are about a plan the solver has already chosen and checked. The reason is a
+claim about the plan, so it is built from the plan's own numbers. The message is tone, which a
+language model does well, so a model may write it. Neither ever changes the plan.
 
 ## Rules
 
@@ -19,13 +20,13 @@ solver has already chosen and checked. The model words the plan. It never change
 
 **Who writes**
 
-4. With no model set up, fixed wording built from the plan's own facts is used, and the card says so.
-5. With a model set up (121), one request per plan asks for the reason and the messages together. The request holds only the plan's facts: repair order, vehicle, part, each source with its time, cost, risk and why it lost, the chosen plan's numbers next to what happens if nobody re-plans, the jobs moved, and each late customer's promise and new time. There are no names or phone numbers of customers.
-6. A model's text is used only if it passes these checks in code; a piece that fails is replaced by the fixed wording for that piece, and the card says why:
+4. The reason is always fixed wording built from the plan's own facts, so it is true by construction. A model never writes it (see "What the first real runs showed"). With no model set up, the customer messages are fixed wording too, and the card says so.
+5. With a model set up (121), one request per plan asks for the customer messages, and a plan that makes no customer late asks for nothing. The request holds only the plan's facts: repair order, vehicle, part, each source with its time, cost, risk and why it lost, the chosen plan's numbers next to what happens if nobody re-plans, the jobs moved, and each late customer's promise and new time. There are no names or phone numbers of customers.
+6. A model's message is used only if it passes these checks in code; one that fails is replaced by the fixed wording for that customer, and the card says why:
    - every clock time in it is a time in the facts, and every other number in it is a number in the facts;
-   - every repair order it names is in the facts;
-   - a customer message names that customer's repair order and new ready time, mentions no money, no other repair order and no source by name, and there is exactly one for each customer due one;
-   - the reason is at most 320 characters and a message at most 400.
+   - it names that customer's repair order and new ready time, and no other repair order;
+   - it mentions no money and no source by name;
+   - there is exactly one for each customer due one, and it is at most 400 characters.
 7. If the provider is busy, slow, unreachable or refuses, the fixed wording is used at once and the card names the reason (121 rule 7).
 8. Every text carries who wrote it: the model's name, or "fixed wording". The log keeps the reason and the messages that were on the card when the plan was approved, each with who wrote it.
 9. A plan's words are written once and kept with the proposal, so looking again, or another screen, does not ask the model again.
@@ -37,15 +38,15 @@ solver has already chosen and checked. The model words the plan. It never change
 |---|---|---|---|
 | POST | `/api/proposals/{id}/words` | `{option}` | `{option, reason, reason_by, messages: [{ro_id, vehicle, text, written_by}], fell_back_because}` |
 
-`409` if the proposal is no longer open, `422` for an option it does not have. `reason_by` and `written_by` are
-`model: <name>` or `fixed wording`. `fell_back_because` is null unless a model was set up and some piece was not used.
+`409` if the proposal is no longer open, `422` for an option it does not have. `reason_by` is always `fixed wording`;
+`written_by` is `model: <name>` or `fixed wording`. `fell_back_because` is null unless a model was set up and a message of its was not used.
 The log entry of an approved plan gains `reason`, `reason_by`, and `written_by` on each customer message.
 
 ## Screen
 
 On the decision card, the recommended plan opens with "Why this plan" and the reason. Under its
-numbers, "What the customer is told" holds each draft message. A small line says who wrote them and
-that times and numbers were checked against the plan. The decision log shows the reason and the
+numbers, "What the customer is told" holds each draft message. A small line says who wrote the
+messages and, for a model, that their times and numbers were checked against the plan. The decision log shows the reason and the
 messages as approved.
 
 ## Acceptance checks
@@ -53,8 +54,9 @@ messages as approved.
 | # | Check | Test |
 |---|---|---|
 | A1 | Rules 1, 4: with no model, the reason and one message per newly late customer come from fixed wording and say so | `test_without_a_model_the_words_are_fixed_wording` |
-| A2 | Rules 5, 8: a model's reason and messages that pass are used and labelled with its name | `test_a_models_words_are_used_and_labelled` |
-| A3 | Rule 6: a time or number that is not in the facts throws that piece away, and only that piece | `test_an_invented_time_or_number_is_thrown_away` |
+| A2 | Rules 4, 5, 8: a model's messages that pass are used and labelled with its name; the reason stays fixed wording whatever the model returns | `test_a_models_messages_are_used_and_the_reason_stays_fixed` (to write) |
+| A3 | Rule 6: a message with a time or number that is not in the facts is thrown away | `test_an_invented_time_or_number_is_thrown_away` (to rewrite) |
+| A10 | Rule 5: a plan that makes no customer late asks the model nothing | `test_a_plan_with_nobody_to_tell_asks_the_model_nothing` (to write) |
 | A4 | Rule 6: a customer message with money, another repair order, the source's name, or without the new ready time is thrown away; a missing or extra message is too | `test_a_customer_message_keeps_to_its_own_repair` |
 | A5 | Rule 5: the request holds the plan's facts and nothing else about a person | `test_the_model_is_given_only_the_plans_facts` |
 | A6 | Rule 7: a busy provider gives fixed wording at once and the reason is named | `test_a_busy_provider_gives_fixed_wording` |
@@ -72,14 +74,28 @@ messages as approved.
   and message show on the card with "Written by demo stand-in. Every time and number in it was checked
   against the plan." After approving, the decision log shows the same reason and message, each marked
   "model: demo stand-in". The card's buttons wait until the words are back.
-- Still to do with a real key: read what a real model writes for the demo day's stalls.
+
+## What the first real runs showed (2 Dec 2026)
+
+Two models on Groq (`openai/gpt-oss-20b` and `openai/gpt-oss-120b`) each worded the same four plans of
+the demo day: RO-1013's missing gasket kit and RO-1017's refused tensioner, two plans each.
+
+- All eight reasons passed every check in rule 6: no invented time, number or repair order. Four of
+  them still said something false about the plan: three of the smaller model's four, one of the
+  larger model's. One said a plan "avoids extra job moves" when it moves two jobs. One said the plan
+  with 100 more late minutes "adds fewer late minutes". One called a source "the only source" that
+  missed no promise when another did the same. The checks compare numbers; they cannot check a
+  comparison. So the reason is no longer written by a model (rule 4).
+- Both models left the repair order out of the customer message ("Your 2020 Ford Explorer will now
+  be ready at 14:30, instead of the promised 14:00"). The check caught it and the fixed wording was
+  used. The request now asks for the repair order in so many words, with an example.
 
 ## Where it stands
 
-Built and tested with stand-ins. The hosted copy has no key yet, so it shows the fixed wording.
-Once `LLM_PROVIDER` and `LLM_API_KEY` are set (121), the model writes the reason and the messages
-straight away: unlike the note reader, wording has no score to beat first, because each text is
-checked against the plan and a person reads it before it goes anywhere.
+The hosted copy has no key yet, so it shows fixed wording throughout. Once `LLM_PROVIDER` and
+`LLM_API_KEY` are set (121), a model drafts the customer messages straight away: unlike the note
+reader, a message has no score to beat first, because it is checked against the plan and a person
+reads it before it goes anywhere.
 
 ## Out of scope
 
