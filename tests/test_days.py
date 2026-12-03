@@ -264,10 +264,11 @@ def clock(monkeypatch):
 def test_a_refresh_from_one_browser_reads_nothing_from_storage(store):
     day = "c8" * 16
     v = version(client.post("/api/reset", headers=visitor(day, 0)))
-    v = version(client.post("/api/stalls", json=STALL, headers=visitor(day, v)))
+    r = client.post("/api/stalls", json=STALL, headers=visitor(day, v))
+    v, proposal_id = version(r), r.json()["id"]
     reads = store.gets
     for _ in range(5):  # what the three role screens ask for every 4 seconds
-        for path in ("/api/day", "/api/roles", "/api/log", "/api/precheck", "/api/proposals/1"):
+        for path in ("/api/day", "/api/roles", "/api/log", "/api/precheck", f"/api/proposals/{proposal_id}"):
             assert client.get(path, headers=visitor(day, v)).status_code == 200, path
     assert store.gets == reads, "a browser that does not share its day already knows its newest version"
 
