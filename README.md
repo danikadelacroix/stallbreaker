@@ -144,9 +144,10 @@ Reading notes:
 - If the provider is busy, slow or refuses, the rules read the note straight away and the note
   box names the reason.
 - To set a model up, copy `.env.example` to `.env` and fill in `LLM_PROVIDER` (`groq`, `openai`
-  or `openrouter`) and `LLM_API_KEY`. Groq's free plan is enough to score `openai/gpt-oss-20b`
+  or `openrouter`) and `LLM_API_KEY`. Groq's free plan is enough to score a model
   on the outside notes: `.venv/bin/python experiments/intake_eval.py --live --outside`. One note
-  is about 1,900 tokens of prompt.
+  is about 2,700 tokens of prompt as Groq counts them, so a run of 40 takes about 15 minutes
+  inside the free plan's limit of 8,000 tokens a minute.
 
 Wording a plan (spec 103):
 
@@ -243,12 +244,23 @@ part and any new arrival time all match, or if a note that cannot be read comes 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
 | Plain rules | 32 of 32 | 30 of 30 | **32 of 40** |
+| `openai/gpt-oss-20b` on Groq | not run | not run | **32 of 40** |
+| `openai/gpt-oss-120b` on Groq | not run | not run | **36 of 40** |
 
 The first two columns flatter the rules: the same people wrote those notes and the rules. The
 last column is the one to quote. Those 40 notes were written by someone who saw only the day's
 jobs and parts, and nothing is tuned on them. Of the 8 misses, 4 came out as "unclear" (a person
 picks the job by hand) and 4 were wrong readings a person has to catch on the confirm card. A
 model reader is scored on the same notes and has to beat 32 of 40 to be worth switching on.
+
+Two open-weight models were scored through Groq's free plan on 2 Dec 2026. The smaller one only
+tied the rules, so it would not be switched on. The larger one read 36 and never chose a wrong
+job, part or time: of its 4 misses, 2 came out as "unclear" and 2 were notes it should have
+left alone. It is the default model, and it reads notes wherever a key is set. A third model,
+Qwen 3.8 27B, returned broken JSON for 19 of the 40 notes even in strict mode, so it has no
+score: a run counts only if every note got an answer. The hosted copy has no key yet and still
+reads notes with the rules.
+
 Fourteen of our notes are replies from a source and fourteen are notes as a speech engine writes
 them ("ten thirteen", "10:13", "break pads"); the outside notes were written before either
 could be read and were left as they were.
@@ -307,8 +319,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 - How long it takes to make a car movable, and which jobs allow it, are our assumptions.
 - The parts check runs on the rest of today's jobs. In a dealership it would run every
   night for the next day.
-- No model reader has been scored yet; the published score is for the plain rules. A note that
-  names a part the repair order does not list comes out as unclear.
+- The model scores are from one run each on 40 notes, so a difference of a note or two means
+  little; 36 against 32 is the whole margin. A note that names a part the repair order does not
+  list comes out as unclear.
 - The hosted copy runs on Vercel, with each visitor's day in private storage. "Use another device" on any
   role screen gives a link and a QR code that open the same day on a second phone or laptop (spec 123).
   Sharing has been checked on one machine, not yet with two real devices on the hosted copy. Every push runs the

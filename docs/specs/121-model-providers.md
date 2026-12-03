@@ -1,6 +1,6 @@
 # 121 A model for the note reader at little or no cost
 
-**Status:** Built; no live score yet · **Owner:** danikadelacroix · **Depends on:** 112, 114 · **Code:** `backend/llm.py`, `backend/intake.py`, `experiments/intake_eval.py`
+**Status:** Built; two models scored on 2 Dec 2026, `openai/gpt-oss-120b` reads · **Owner:** danikadelacroix · **Depends on:** 112, 114 · **Code:** `backend/llm.py`, `backend/intake.py`, `experiments/intake_eval.py`
 
 ## Why
 
@@ -20,9 +20,9 @@ Free plans limit tokens per minute and per day, and that is what this spec has t
 **Which provider**
 
 1. Three providers can be used: Groq, OpenAI and OpenRouter. Each one's address is written in the code. No address is read from the environment, so no setting elsewhere on the machine can send notes somewhere else.
-2. The set-up is `LLM_PROVIDER` (`groq`, `openai` or `openrouter`), `LLM_API_KEY` and, if wanted, `LLM_MODEL`, in the git-ignored `.env` or in the host's environment settings. Without `LLM_MODEL`, Groq uses `openai/gpt-oss-20b` and OpenAI uses `gpt-4o-mini`; OpenRouter has no default. Keys named for other tools (`OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`) are never read, so a key kept for other work is never used by accident.
+2. The set-up is `LLM_PROVIDER` (`groq`, `openai` or `openrouter`), `LLM_API_KEY` and, if wanted, `LLM_MODEL`, in the git-ignored `.env` or in the host's environment settings. Without `LLM_MODEL`, Groq uses `openai/gpt-oss-120b` (the model that beat the rules) and OpenAI uses `gpt-4o-mini`; OpenRouter has no default. Keys named for other tools (`OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`) are never read, so a key kept for other work is never used by accident.
 3. A set-up that cannot work (a provider not on the list, a key without a provider, a provider without a key, OpenRouter without a model) leaves the rules reading, and the note box says what is wrong.
-4. Groq's gpt-oss models are asked for low reasoning effort and for no reasoning text in the reply, to stay inside the 5-second limit. OpenRouter is asked to use only providers that do not collect data. Every request asks for the strict answer shape of 112.
+4. Every request names a generic client in its user agent, because Groq refuses Python's default one (HTTP 403, "error code 1010", found on the first real call). Groq's gpt-oss models are asked for low reasoning effort and for no reasoning text in the reply, to stay inside the 5-second limit. Groq's Qwen models are asked to keep their thinking out of the reply: with it in, Qwen's JSON came back broken (HTTP 400, `json_validate_failed`) even in strict mode. OpenRouter is asked to use only providers that do not collect data. Every request asks for the strict answer shape of 112.
 
 **When the model reads**
 
@@ -36,9 +36,10 @@ Free plans limit tokens per minute and per day, and that is what this spec has t
 **Scoring inside a free allowance**
 
 8. `experiments/intake_eval.py --live --outside` scores the model on the 40 outside notes only, about 76,000 tokens with today's prompt, so a run fits a free daily allowance. `--live` alone scores all 102 notes.
-9. While scoring, a busy provider is waited for as long as it asks (10 seconds if it does not say, never more than 60), and asked again, up to 6 times in all. A note still not answered counts as a miss.
+9. While scoring, a provider that is busy, slow or unreachable is waited for as long as it asks (10 seconds if it does not say, never more than 60), and asked again, up to 6 times in all. A refusal is not tried again.
 10. The score file records the date, which notes were scored, how many waits there were, and the average tokens per note in and out as the provider reported them, so the cost can be worked out from the provider's price list.
 11. Scoring one model keeps the published scores of the others.
+12. A model's score is published only if every note got an answer. A run where the provider could not answer some notes is not a score of the model: it prints how many and keeps the earlier scores. (Found on the first Qwen run: dropped connections left 37 of 40 notes unanswered, which would have read as 10 of 40.)
 
 Automated tests never reach a provider (112 rule 15). They replace the network with stand-ins that answer, refuse, are busy or are slow.
 
@@ -64,13 +65,28 @@ With a model set up but off, it adds the reason from `model_off_because`.
 | A6 | Rule 7: a busy provider falls back to the rules at once and says so | `test_a_busy_provider_falls_back_at_once_and_says_so` |
 | A7 | Rule 7: a slow or unreachable provider is named as such | `test_a_slow_or_unreachable_provider_is_named` |
 | A8 | Rule 9: scoring waits for a busy provider and gives up after 6 tries | `test_scoring_waits_for_a_busy_provider` |
-| A9 | Rules 8, 10, 11: a run writes the score with its tokens and waits, and keeps other models' scores | manual: done on 1 Dec 2026 with a stand-in network (a correct model, busy every seventh call): 40 of 40, 6 waits, tokens recorded, the model then reads. Still to do with a real key. |
+| A9 | Rules 8, 10, 11: a run writes the score with its tokens and waits, and keeps other models' scores | manual: done on 1 Dec 2026 with a stand-in network, and on 2 Dec 2026 with a real key on Groq's free plan (below). |
 
 ## Where it stands
 
-Built and tested with stand-ins for the network. No real provider has been called yet: the first
-live run needs a key in `.env`. Until a model's score is published and beats 32 of 40, the rules
-read every note, on this machine and on the hosted copy.
+Scored on the 40 outside notes through Groq's free plan on 2 Dec 2026 (the rules get 32):
+
+| Model | Right | Said unclear | Wrong job, part or time | Read a note it should have left | Tokens a note, in and out | Waits |
+|---|---|---|---|---|---|---|
+| `openai/gpt-oss-20b` | 32 of 40 | 5 | 2 | 1 | 2,700 and 97 | 42 |
+| `openai/gpt-oss-120b` | 36 of 40 | 2 | 0 | 2 | 2,700 and 162 | 47 |
+
+- The smaller model only tied the rules, so rule 5 keeps it off. The larger one beat them and made
+  no wrong reading, so it is the Groq default and reads notes wherever a key is set.
+- `qwen/qwen3.8-27b` (a preview model on Groq) has no score. Its first run lost 37 notes to dropped
+  connections, which the script then counted as misses; that is why rule 12 exists and why a
+  scoring run now tries a dropped call again. On its second run Groq refused 19 of the 40 requests
+  with HTTP 400 because the model's JSON did not parse, even in strict mode.
+- What the first real calls showed that the stand-ins could not: Groq refuses Python's default user
+  agent (rule 4), and a prompt is about 2,700 tokens as Groq counts it, not the 1,900 estimated
+  from its length, so a run of 40 notes is about 108,000 tokens and takes about 15 minutes.
+- Each run is one pass over 40 notes. A difference of a note or two means little.
+- The hosted copy has no key yet, so it reads notes with the rules.
 
 ## Out of scope
 
@@ -79,5 +95,5 @@ through a provider. Falling back from one provider to another. Paying for a plan
 
 ## Open questions
 
-- Whether Groq's published limits for gpt-oss (30 requests and 8,000 tokens a minute, 1,000 requests and 200,000 tokens a day) are the free plan's or the developer plan's. The page does not say clearly; the account's own limits page answers it. Anushka checks after signing up.
-- Whether `openai/gpt-oss-20b` beats 32 of 40. The live run answers it. If not, try `openai/gpt-oss-120b`.
+- Answered on 2 Dec 2026: the limits on a free key were tight enough that a run of 40 notes waited more than 40 times (Groq named a limit of 7,000 input tokens a minute for the Qwen preview model). `openai/gpt-oss-20b` did not beat 32 of 40; `openai/gpt-oss-120b` did.
+- On the hosted copy a free key reads about three notes a minute for all visitors together; past that the rules read and the note box says the provider is busy. Whether that is enough for a live demo, or the prompt should be made smaller and the model scored again, is for Anushka to decide once the key is there.

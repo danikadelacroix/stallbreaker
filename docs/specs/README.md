@@ -27,7 +27,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [109 Hold the bay, or roll the car out?](109-hold-or-release-the-bay.md) | Built | `tests/test_stallbreaker.py`, `tests/test_api.py` |
 | [110 Substitute part numbers](110-substitute-parts.md) | Not planned | |
 | [111 Act alone, or ask](111-act-alone-or-ask.md) | Rule 3 built; acting alone not planned | `tests/test_api.py` |
-| [112 Read the note](112-read-the-note.md) | Built with the rules reader; no model scored yet | `tests/test_intake.py` |
+| [112 Read the note](112-read-the-note.md) | Built; a model beat the rules on the outside notes (121) | `tests/test_intake.py` |
 | [113 A source is a claim until the part is here](113-a-source-is-a-claim.md) | Built | `tests/test_claims.py` |
 | [114 Read a source's reply](114-read-a-source-reply.md) | Built | `tests/test_intake.py` |
 | [115 Landing page, light and dark theme](115-landing-page-and-theme.md) | Built | manual checks |
@@ -36,7 +36,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [118 Fixes from the prototype audit](118-audit-fixes.md) | Built | `tests/test_handoffs.py` |
 | [119 The service manager's screen](119-manager-screen.md) | Built | manual checks |
 | [120 Voice that works: spoken numbers and a spoken read-back](120-voice.md) | Built; a real voice still to try | `tests/test_intake.py` |
-| [121 A model for the note reader at little or no cost](121-model-providers.md) | Built; no live score yet | `tests/test_intake.py` |
+| [121 A model for the note reader at little or no cost](121-model-providers.md) | Built; two models scored, one reads | `tests/test_intake.py`, `experiments/out/intake_eval.md` |
 | [122 One rail for the three roles](122-role-rail.md) | Built | `tests/test_roles.py`, manual checks |
 | [123 One day on several devices, and storage read only when needed](123-one-day-several-devices.md) | Built; two real devices on the hosted copy still to try | `tests/test_days.py`, manual checks |
 

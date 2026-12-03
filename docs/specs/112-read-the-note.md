@@ -1,6 +1,6 @@
 # 112 Read the note
 
-**Status:** Built with the rules reader; no model scored yet · **Owner:** danikadelacroix · **Depends on:** 004, 005 · **Code:** `backend/intake.py`, `backend/llm.py`
+**Status:** Built; `openai/gpt-oss-120b` beat the rules on the outside notes (121) · **Owner:** danikadelacroix · **Depends on:** 004, 005 · **Code:** `backend/intake.py`, `backend/llm.py`
 
 ## Why
 
@@ -60,7 +60,7 @@ and let a person confirm it before anything else happens.
 
 ## Where it stands
 
-The rules reader gets 34 of 34 of our own notes and 32 of 40 of the outside notes. The gap is the point of the outside group. A model reader has to beat 32 of 40 on the same notes to be worth switching on, and it is scored the same way.
+The rules reader gets 34 of 34 of our own notes and 32 of 40 of the outside notes. The gap is the point of the outside group. A model reader has to beat 32 of 40 on the same notes to be worth switching on, and it is scored the same way. On 2 Dec 2026 `openai/gpt-oss-20b` tied at 32 and `openai/gpt-oss-120b` read 36 (121).
 
 ## Out of scope
 

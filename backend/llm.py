@@ -17,12 +17,14 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TIMEOUT_SECONDS = 5
+# Some providers refuse Python's default user agent (Groq answers 403, "error code 1010"). A generic name, saying nothing about who runs it.
+USER_AGENT = "notes-reader/1.0"
 WAIT_IF_NOT_SAID = 10   # seconds to wait for a busy provider that does not say how long
 LONGEST_WAIT = 60
 
 # Each provider's address is fixed here on purpose: no address is ever read from the environment.
 PROVIDERS = {
-    "groq": {"label": "Groq", "url": "https://api.groq.com/openai/v1/chat/completions", "model": "openai/gpt-oss-20b"},
+    "groq": {"label": "Groq", "url": "https://api.groq.com/openai/v1/chat/completions", "model": "openai/gpt-oss-120b"},  # 36 of 40 outside notes
     "openai": {"label": "OpenAI", "url": "https://api.openai.com/v1/chat/completions", "model": "gpt-4o-mini"},
     "openrouter": {"label": "OpenRouter", "url": "https://openrouter.ai/api/v1/chat/completions", "model": None},
 }
@@ -47,6 +49,8 @@ def _settings(provider, model):
     """What each provider is asked for on top of the strict answer shape."""
     if provider == "groq" and model.startswith("openai/gpt-oss"):
         return {"reasoning_effort": "low", "include_reasoning": False}  # stay inside the time limit; keep the answer pure JSON
+    if provider == "groq" and model.startswith("qwen/"):
+        return {"reasoning_format": "hidden"}  # with its thinking in the reply, Qwen's JSON came back broken (HTTP 400)
     if provider == "openrouter":
         return {"provider": {"data_collection": "deny"}}  # only providers that do not collect data
     return {}
@@ -74,7 +78,7 @@ class _Provider:
                 "response_format": {"type": "json_schema", "json_schema": {"name": "reading", "strict": True, "schema": schema}},
                 **_settings(self.provider, self.name)}
         request = urllib.request.Request(self._url, data=json.dumps(body).encode(), method="POST",
-                                         headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"})
+                                         headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json", "User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 reply = json.load(response)
@@ -88,9 +92,11 @@ class _Provider:
         except urllib.error.URLError as e:
             slow = isinstance(e.reason, (TimeoutError, socket.timeout))
             self.problem = f"{self.label} took longer than {TIMEOUT_SECONDS} seconds" if slow else f"could not reach {self.label}"
+            self.retry_after = WAIT_IF_NOT_SAID  # worth one more try in a scoring run; a person waiting gets the rules at once
             return None
         except (TimeoutError, socket.timeout):
             self.problem = f"{self.label} took longer than {TIMEOUT_SECONDS} seconds"
+            self.retry_after = WAIT_IF_NOT_SAID
             return None
         except Exception:
             self.problem = f"{self.label}'s reply was not the answer asked for"
@@ -134,8 +140,9 @@ def setup_problem():
 
 
 def ask_patiently(ask, system, user, schema, tries=6, sleep=time.sleep):
-    """For scoring runs only, never while a person waits: when the provider is busy, wait as long as it
-    asks (at most a minute) and ask again, up to `tries` times in all. Returns (answer or None, waits)."""
+    """For scoring runs only, never while a person waits: when the provider is busy, slow or unreachable, wait as
+    long as it asks (10 seconds if it does not say, at most a minute) and ask again, up to `tries` times in all.
+    Returns (answer or None, waits)."""
     waits = 0
     for attempt in range(tries):
         answer = ask(system, user, schema)

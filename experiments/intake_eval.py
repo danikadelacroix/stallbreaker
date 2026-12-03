@@ -67,11 +67,14 @@ def main():
         if ask is None:
             sys.exit(f"No model is set up ({llm.setup_problem() or 'nothing set'}). Put LLM_PROVIDER and LLM_API_KEY in .env first.")
         mine = [c for c in cases if c["split"] == "outside"] if "--outside" in sys.argv else cases
-        spent = {"waits": 0, "in": 0, "out": 0, "answered": 0}
+        spent = {"waits": 0, "in": 0, "out": 0, "answered": 0, "no_answer": 0}
 
         def with_model(text):
             answer, waits = llm.ask_patiently(ask, intake.SYSTEM, intake._question(conn, text), intake.SCHEMA)
             spent["waits"] += waits
+            if answer is None and getattr(ask, "problem", None):
+                spent["no_answer"] += 1
+                print(f"  no answer for a note: {ask.problem}", flush=True)
             usage = getattr(ask, "usage", None) or {}
             if usage:
                 spent["answered"] += 1
@@ -81,10 +84,18 @@ def main():
             return reading or intake._unclear("no usable answer")
         result = score(with_model, mine)
         per = max(spent["answered"], 1)
+        if spent["no_answer"]:  # a score with unanswered notes says more about the network than the model (spec 121 rule 10)
+            print(f"Not published: {spent['no_answer']} of {len(mine)} notes got no answer from {getattr(ask, 'label', 'the provider')} "
+                  f"after retries. The earlier scores are unchanged. Run it again later.", flush=True)
+            sys.exit(2)
         results[f"model: {ask.name}"] = {**result, "run_on": datetime.date.today().isoformat(), "provider": getattr(ask, "label", None),
                                          "notes": "outside only" if "--outside" in sys.argv else "all", "waits": spent["waits"],
+                                         "no_answer": spent["no_answer"],
                                          "tokens_per_note": {"in": round(spent["in"] / per), "out": round(spent["out"] / per)}}
     os.makedirs(OUT, exist_ok=True)
+    if os.path.exists(path):  # read again just before saving, so a model scored meanwhile by another run is kept (rule 11)
+        earlier = {k: v for k, v in json.load(open(path)).items() if k.startswith("model: ") and k not in results}
+        results.update(earlier)
     json.dump(results, open(os.path.join(OUT, "intake_eval.json"), "w"), indent=1)
     lines = ["# Reading technicians' notes", "",
              f"{len(cases)} notes, read on the demo day at 11:00. A reading is right only if the repair order, the part and",
@@ -101,7 +112,8 @@ def main():
         if "tokens_per_note" in r:
             which = "the outside notes only" if r["notes"] == "outside only" else "all the notes"
             lines.append(f"- {name} on {r['provider']}, run on {r['run_on']} on {which}: about {r['tokens_per_note']['in']:,} tokens in "
-                         f"and {r['tokens_per_note']['out']:,} out per note, as the provider counted them; waited for a busy provider {r['waits']} times.")
+                         f"and {r['tokens_per_note']['out']:,} out per note, as the provider counted them; waited for a busy provider {r['waits']} times"
+                         + ".")
     for name, r in results.items():
         m = r["outside_misses"]
         lines.append(f"- {name}, misses on outside notes: said 'unclear' {m['said_unclear']} times (safe: a person picks the job by hand), "
