@@ -62,6 +62,11 @@ and let a person confirm it before anything else happens.
 
 The rules reader gets 34 of 34 of our own notes and 32 of 40 of the outside notes. The gap is the point of the outside group. A model reader has to beat 32 of 40 on the same notes to be worth switching on, and it is scored the same way. On 2 Dec 2026 `openai/gpt-oss-20b` tied at 32 and `openai/gpt-oss-120b` read 36 (121).
 
+A gap found by hand on 3 Dec 2026, with the model reading: typed on Pooja's screen, "the explorer im on,
+gskt kit in the bin is for the 2.0 not the 2.5" was read as the day's other Explorer (RO-1007, timing belt
+kit). That job is open and needs that part, so the checks passed and only the confirm card stood in the
+way. With "pooja" in the note it was read correctly. The reader is not told who wrote the note.
+
 ## Out of scope
 
 A part the repair order does not list (common in real shops, and next on the list). Several

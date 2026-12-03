@@ -125,8 +125,9 @@ can check, not a forecast model.
 
 **Where a language model is used** (`backend/llm.py`, `backend/intake.py`, `backend/words.py`)
 
-A language model has two jobs here, both with words: reading messy notes, and wording a plan
-the solver has already chosen. It never chooses a source, a schedule or a time in the plan.
+A language model has two jobs here, both with words: reading messy notes, and drafting the
+message to a customer whose car will be late. It never chooses a source, a schedule or a time in
+the plan, and it does not write the reason for a plan either.
 
 Reading notes:
 
@@ -153,11 +154,14 @@ Wording a plan (spec 103):
 
 - The decision card opens with "Why this plan", one or two sentences, and shows a draft message
   for each customer the plan makes late, before the manager approves. Nothing is sent.
-- With no model set up the wording is fixed and built from the plan's own facts, and says so.
-- With a model, one request per plan holds only that plan's facts. Its text is used only if every
-  time, number and repair order in it is in those facts, and a customer message must name its own
-  repair order and new ready time and nothing about money, another repair or the source. A piece
-  that fails is replaced by the fixed wording, and the card says why.
+- The reason is always fixed wording built from the plan's own numbers. We tried a model first:
+  two models worded four real plans, and four of the eight reasons said something false about
+  the plan ("avoids extra job moves" for a plan that moves two) while passing every check on
+  times and numbers. A check can compare numbers; it cannot check a comparison.
+- A model drafts the customer messages when one is set up. One request per plan holds only that
+  plan's facts. A message is used only if every time and number in it is in those facts, it
+  names its own repair order and new ready time, and it says nothing about money, another repair
+  or the source. One that fails is replaced by the fixed wording, and the card says why.
 - The log keeps the words that were on the card when the plan was approved, and who wrote them.
 
 ## Project layout
@@ -169,13 +173,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 126 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 8 on the words for a plan |
+| `tests/` | 127 checks: 15 on the engine, 39 on the API, 24 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 126 checks
+.venv/bin/python -m pytest -q                      # 127 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

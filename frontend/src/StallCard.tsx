@@ -78,12 +78,14 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
   )
 }
 
-/** Who wrote the words on a plan, and that they were checked (spec 103 rule 8). */
-function byLine(w: PlanWords): string {
-  const model = [w.reason_by, ...w.messages.map((m) => m.written_by)].find((by) => by.startsWith('model: '))?.replace('model: ', '')
-  if (w.fell_back_because) return `Fixed wording was used where the model's text could not be: ${w.fell_back_because}.`
-  if (model) return `Written by ${model}. Every time and number in it was checked against the plan.`
-  return 'Fixed wording, built from the plan. A model writes this once one is set up.'
+/** Who wrote the customer messages on a plan, and that a model's were checked (spec 103 rule 8). Null when nobody is told anything. */
+function byLine(w: PlanWords): string | null {
+  if (w.messages.length === 0) return null
+  const model = w.messages.map((m) => m.written_by).find((by) => by.startsWith('model: '))?.replace('model: ', '')
+  const one = w.messages.length === 1
+  if (w.fell_back_because) return `Fixed wording was used where the model's message could not be: ${w.fell_back_because}.`
+  if (model) return `${one ? 'Message' : 'Messages'} drafted by ${model}. Every time and number in ${one ? 'it' : 'them'} was checked against the plan.`
+  return `${one ? 'Message' : 'Messages'} in fixed wording. A model drafts ${one ? 'it' : 'them'} once one is set up.`
 }
 
 function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
@@ -125,7 +127,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
       <header><p className="plan-kicker">{title}</p>{proven}</header>
       <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
       <div className="plan-why" aria-live="polite">
-        <p className="plan-why-h">Why this plan</p>
+        <p className="plan-why-h">Why this plan <span>from the plan's own numbers</span></p>
         <p className="plan-why-text">{words ? words.reason : writing ? 'Writing the reason…' : 'The reason could not be loaded. The numbers below are the plan.'}</p>
       </div>
       <ul className="plan-numbers">
@@ -147,7 +149,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
           ))}
         </div>
       )}
-      {words && <p className="plan-by">{byLine(words)}</p>}
+      {words && byLine(words) && <p className="plan-by">{byLine(words)}</p>}
       {buttons}
     </article>
   )

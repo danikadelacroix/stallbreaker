@@ -2,10 +2,11 @@
 
 The solver has already chosen and checked the plan. This module only words it: a reason of at
 most two sentences for the service manager, and a draft message for each customer whose promise
-the plan newly misses. With no model set up the wording is fixed and built from the plan's own
-facts. With a model, its text is used only if every time, number and repair order in it is in
-the facts it was given; a piece that fails is replaced by the fixed wording for that piece.
-Nothing here changes a plan, and nothing is sent to a customer.
+the plan newly misses. The reason is always fixed wording built from the plan's own facts: the
+first real runs showed a model stating false comparisons that no check on numbers can catch.
+With a model set up, it drafts the customer messages, and each is used only if every time and
+number in it is in the facts it was given and it keeps to its own repair; one that fails is
+replaced by the fixed wording. Nothing here changes a plan, and nothing is sent to a customer.
 """
 import json
 import re
@@ -14,19 +15,19 @@ from . import llm
 from .repo import clock
 
 FIXED = "fixed wording"
-REASON_MAX, MESSAGE_MAX = 320, 400
+MESSAGE_MAX = 400
 
 SYSTEM = (
-    "You write for the service manager of a car dealership. You are given the facts of one re-plan that a solver has already chosen and checked. "
-    "Write 'reason': at most two plain sentences, under 300 characters, on why this source and this plan, set against the other sources or against nobody re-planning. "
-    "Write 'messages': one short, polite message for each customer in customers_to_tell and for nobody else, naming their repair order, "
-    "saying when the car will now be ready and when it was promised, with an apology. "
-    "Use only the facts given. Never invent or change a time, a number or a repair order, and write times exactly as given (HH:MM). "
-    "In a customer message never mention money, another repair order, or the name of where the part comes from. Never suggest a different plan."
+    "You write for the service desk of a car dealership. You are given the facts of one re-plan that a solver has already chosen and checked. "
+    "Write 'messages': one short, polite message for each customer in customers_to_tell and for nobody else. "
+    "Each message must contain that customer's repair order id exactly as given, in brackets after the vehicle, "
+    "for example 'your 2020 Ford Explorer (RO-1013)'. It says in a few plain words why the car is late, from that customer's 'why', "
+    "then when the car will now be ready and when it was promised, with an apology. "
+    "Use only the facts given. Never invent or change a time or a number, and write times exactly as given (HH:MM). "
+    "Never mention money, another repair order, or the name of where the part comes from. Never suggest a different plan."
 )
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reason", "messages"],
-          "properties": {"reason": {"type": "string"},
-                         "messages": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ro_id", "text"],
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["messages"],
+          "properties": {"messages": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ro_id", "text"],
                                                                   "properties": {"ro_id": {"type": "string"}, "text": {"type": "string"}}}}}}
 
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
@@ -113,7 +114,8 @@ def facts(p, opt):
                         "from": f"{c['before']['bay']} at {clock(c['before']['start_min'])} with {c['before']['technician']}",
                         "to": f"{c['after']['bay']} at {clock(c['after']['start_min'])} with {c['after']['technician']}"} for c in opt["changes"]],
         "customers_to_tell": [{"ro_id": o["ro_id"], "vehicle": o["vehicle"], "promised": clock(o["promise_min"]), "ready": clock(o["end_min"]),
-                               "why": "waiting for this part" if o["ro_id"] == p["ro_id"] else "moved because of a delay on another repair"}
+                               "why": "a part for the repair has to be brought in" if o["ro_id"] == p["ro_id"]
+                               else "the day's work had to be re-arranged after a delay on another repair"}
                               for o in who_to_tell(p, opt)],
     }
 
@@ -129,16 +131,6 @@ def _not_in_facts(text, shown):
         return _RO.sub(" ", _TIME.sub(" ", s))
     known = {float(n) for n in _NUMBER.findall(bare(shown))}
     return next((n for n in _NUMBER.findall(bare(text)) if float(n) not in known), None)
-
-
-def _check_reason(text, shown):
-    """Why a model's reason cannot be used, or None."""
-    if not isinstance(text, str) or not text.strip():
-        return "the model gave no reason"
-    if len(text) > REASON_MAX:
-        return f"the model's reason is longer than {REASON_MAX} characters"
-    unknown = _not_in_facts(text, shown)
-    return f"the model's reason names {unknown}, which is not in the plan's facts" if unknown else None
 
 
 def _check_message(text, customer, shown, source_names):
@@ -165,27 +157,21 @@ def _check_message(text, customer, shown, source_names):
 
 
 def write(p, opt, ask=None):
-    """The reason and the customer messages for one plan: a model's where they pass the checks, the fixed wording otherwise."""
+    """The reason and the customer messages for one plan. The reason is fixed wording; a model's messages are used where they pass the checks."""
     out = fixed(p, opt)
     ask = ask if ask is not None else llm.reader()
-    if ask is None:
+    due = {o["ro_id"]: o for o in who_to_tell(p, opt)}
+    if ask is None or not due:  # no model, or nobody to tell: nothing to ask
         return out
     shown = json.dumps(facts(p, opt))
     answer = ask(SYSTEM, shown, SCHEMA)
     if not isinstance(answer, dict):
         out["fell_back_because"] = getattr(ask, "problem", None) or "the model gave no usable answer"
         return out
-    by, problems = f"model: {ask.name}", []
-    problem = _check_reason(answer.get("reason"), shown)
-    if problem:
-        problems.append(problem)
-    else:
-        out["reason"], out["reason_by"] = answer["reason"].strip(), by
-    given = {}
+    by, problems, given = f"model: {ask.name}", [], {}
     for m in answer.get("messages") if isinstance(answer.get("messages"), list) else []:
         if isinstance(m, dict) and isinstance(m.get("ro_id"), str):
             given.setdefault(m["ro_id"], m.get("text"))
-    due = {o["ro_id"]: o for o in who_to_tell(p, opt)}
     sources = {s["name"] for s in p.get("sources", [])} | {p["no_replan"]["source_name"], p.get("old_source_name")}
     for message in out["messages"]:
         ro = message["ro_id"]

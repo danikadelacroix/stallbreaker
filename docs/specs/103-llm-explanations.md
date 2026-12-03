@@ -1,6 +1,6 @@
 # 103 Why this plan, and what the customer is told
 
-**Status:** Changing: the reason becomes fixed wording only (2 Dec 2026 finding, below) · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
+**Status:** Built; the reason is fixed wording, and a real model drafts the customer messages · **Owner:** danikadelacroix · **Depends on:** 004, 005, 107, 119, 121 · **Code:** `backend/words.py`, `backend/llm.py`, `frontend/src/StallCard.tsx`
 
 ## Why
 
@@ -54,9 +54,9 @@ messages as approved.
 | # | Check | Test |
 |---|---|---|
 | A1 | Rules 1, 4: with no model, the reason and one message per newly late customer come from fixed wording and say so | `test_without_a_model_the_words_are_fixed_wording` |
-| A2 | Rules 4, 5, 8: a model's messages that pass are used and labelled with its name; the reason stays fixed wording whatever the model returns | `test_a_models_messages_are_used_and_the_reason_stays_fixed` (to write) |
-| A3 | Rule 6: a message with a time or number that is not in the facts is thrown away | `test_an_invented_time_or_number_is_thrown_away` (to rewrite) |
-| A10 | Rule 5: a plan that makes no customer late asks the model nothing | `test_a_plan_with_nobody_to_tell_asks_the_model_nothing` (to write) |
+| A2 | Rules 4, 5, 8: a model's messages that pass are used and labelled with its name; the reason stays fixed wording whatever the model returns | `test_a_models_messages_are_used_and_the_reason_stays_fixed` |
+| A3 | Rule 6: a message with a time or number that is not in the facts is thrown away | `test_an_invented_time_or_number_is_thrown_away` |
+| A10 | Rule 5: a plan that makes no customer late asks the model nothing | `test_a_plan_with_nobody_to_tell_asks_the_model_nothing` |
 | A4 | Rule 6: a customer message with money, another repair order, the source's name, or without the new ready time is thrown away; a missing or extra message is too | `test_a_customer_message_keeps_to_its_own_repair` |
 | A5 | Rule 5: the request holds the plan's facts and nothing else about a person | `test_the_model_is_given_only_the_plans_facts` |
 | A6 | Rule 7: a busy provider gives fixed wording at once and the reason is named | `test_a_busy_provider_gives_fixed_wording` |
@@ -70,10 +70,10 @@ messages as approved.
   reason ("Local vendor gets the water pump gasket kit here at 11:30, the earliest any safe source can…"),
   the draft message for RO-1013 sits under the facts, and the line under it says "Fixed wording, built
   from the plan."
-- A stand-in model in place of a provider (a local script, no provider reached), wide screen: its reason
-  and message show on the card with "Written by demo stand-in. Every time and number in it was checked
-  against the plan." After approving, the decision log shows the same reason and message, each marked
-  "model: demo stand-in". The card's buttons wait until the words are back.
+- A stand-in model in place of a provider (a local script, no provider reached), wide screen, while a
+  model still wrote the reason too: its reason and message showed on the card, and after approving, the
+  decision log showed the same words, each marked "model: demo stand-in". The card's buttons wait until
+  the words are back.
 
 ## What the first real runs showed (2 Dec 2026)
 
@@ -88,7 +88,15 @@ the demo day: RO-1013's missing gasket kit and RO-1017's refused tensioner, two 
   comparison. So the reason is no longer written by a model (rule 4).
 - Both models left the repair order out of the customer message ("Your 2020 Ford Explorer will now
   be ready at 14:30, instead of the promised 14:00"). The check caught it and the fixed wording was
-  used. The request now asks for the repair order in so many words, with an example.
+  used. The request now asks for the repair order in so many words, with an example, and for the
+  reason the car is late.
+- After that change (3 Dec 2026), `openai/gpt-oss-120b` drafted ten messages across five real plans of
+  the demo day and all ten passed the checks, each in about a second and about 1,100 tokens. One reads:
+  "Your 2020 Ford Explorer (RO-1013) is delayed because a part for the repair has to be brought in.
+  It will now be ready at 14:30, later than the promised 14:00. We apologize for the inconvenience."
+- In the browser with the real model (3 Dec 2026): the card shows the fixed reason under "Why this plan,
+  from the plan's own numbers", the model's message under "What the customer is told", and "Message
+  drafted by openai/gpt-oss-120b. Every time and number in it was checked against the plan."
 
 ## Where it stands
 
