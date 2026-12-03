@@ -27,6 +27,8 @@ where the stalled job is between the three of them.
 7. Parts counter: an ordered part to chase (no answer by the time it should have one, or due and not here), first; then the parts that can be ordered ahead within the limit (one item for all of them); then each ordered part its source has not confirmed yet.
 8. The manager's panel also lists, without counting them, the shortages waiting for a technician's report (rule 5), with a way to plan them straight away.
 
+Spec 125 adds two things that wait: a changed plan for a technician to see, and a customer for the manager to tell.
+
 **Whose turn it is**
 
 9. A strip at the top of each role screen follows one stalled job through four steps: 1 Report (technician), 2 Decide (service manager), 3 Get the part (parts counter), 4 Back to work (technician). It names the job and the part, says in one sentence what happens next, and links to the role that owns the step when that is not the current role.

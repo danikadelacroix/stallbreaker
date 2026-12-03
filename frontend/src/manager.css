@@ -97,3 +97,9 @@
 .plan-told blockquote { margin: 6px 0 0; padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; line-height: 1.5; }
 .plan-by { font-size: 12.5px; color: var(--slate); margin-bottom: 12px; }
 .log-why { font-size: 13.5px; margin-top: 4px; }
+
+/* who an approved plan has reached (spec 125) */
+.log-told { font-size: 13px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.log-told .yes { color: var(--ok-ink); }
+.log-told .no { color: var(--warn-text); font-weight: 600; }
+.log-told .old { color: var(--slate); }

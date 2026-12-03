@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Order, PartNeed, Proposal } from '../types'
-import { answerRequest, clock, getDay, getProposal, reportStall } from '../api'
+import { answerRequest, clock, getDay, getProposal, noticeDone, reportStall } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { usePoll } from '../usePoll'
 import { Shell, TodoCard } from './Shell'
@@ -57,6 +57,8 @@ export function TechnicianView() {
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
   const pick = (name: string) => { setMe(name); chooseTechnician(name) }
+  /** The technician has seen that a plan moved their job (spec 125 rule 4). */
+  const seen = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice(null) })
 
   const mine = day.orders.filter((o) => o.technician === me).sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0))
   const open = mine.filter((o) => o.status !== 'done')
@@ -108,7 +110,11 @@ export function TechnicianView() {
       <p className="panel-h"><span>Waiting on you</span><b>{waiting.length}</b></p>
       {waiting.length > 0 && (
         <ul className="todos">
-          {waiting.map((i, n) => (
+          {waiting.map((i, n) => i.kind === 'plan_changed' ? (
+            <TodoCard key={`notice-${i.notice_id}`} first={n === 0} tag="Your plan changed" tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
+              <button type="button" className="primary" disabled={busy} onClick={() => void seen(i.notice_id!)}>Got it</button>
+            </TodoCard>
+          ) : (
             <TodoCard key={`${i.ro_id}-${i.part_id}`} first={n === 0} tag="Report it" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
               <button type="button" className="primary" disabled={busy || !!pending} onClick={() => void report(i.ro_id!, i.part_id!)}>Report it now</button>
               <span className="muted small">or say it in the note box</span>

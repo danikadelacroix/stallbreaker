@@ -1,6 +1,6 @@
 # 125 The people a plan changes are told
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 005, 103, 116, 122 · **Code:** `backend/notices.py`, `backend/roles.py`, `frontend/src/roles/`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 004, 005, 103, 116, 122 · **Code:** `backend/notices.py`, `backend/roles.py`, `frontend/src/roles/`
 
 ## Why
 
@@ -48,14 +48,30 @@ A plan is not finished when it is approved. It is finished when the people it ch
 
 | # | Check | Test |
 |---|---|---|
-| A1 | Rules 1, 3, 4: approving RO-1013's plan gives Pooja a notice with the old and new bay and time and the part's arrival, and Diya one for RO-1024; both count in the rail | `test_an_approved_plan_tells_the_technicians_it_moves` (to write) |
-| A2 | Rule 4: "Got it" marks it seen at the clock's time and takes it off the technician's list | `test_got_it_marks_a_notice_seen` (to write) |
-| A3 | Rules 6, 7: the customer of RO-1013 is the manager's to tell, with the message that was on the card; "Told" records it | `test_the_customer_is_the_managers_to_tell` (to write) |
-| A4 | Rule 5: unseen notices are listed for the manager and not counted; the log shows who saw the plan and whether the customer was told | `test_the_manager_and_the_log_see_who_knows` (to write) |
-| A5 | Rule 8: a second plan for the same job replaces the unseen notice and the untold message | `test_a_newer_plan_replaces_what_was_not_seen` (to write) |
-| A6 | Rule 2: a job that changes hands tells both technicians | `test_a_job_that_changes_hands_tells_both` (to write) |
-| A7 | Rule 9: a reset clears the notices; reading them changes nothing; an unknown notice is a 404 | `test_notices_are_cleared_by_a_reset_and_reading_changes_nothing` (to write) |
-| A8 | Rules 4 to 7 in a browser, two screens | manual check, written down below once done |
+| A1 | Rules 1, 3, 4: approving RO-1013's plan gives Pooja a notice with the old and new bay and time and the part's arrival, and Diya one for RO-1024; both count in the rail | `test_an_approved_plan_tells_the_technicians_it_moves` |
+| A2 | Rule 4: "Got it" marks it seen at the clock's time and takes it off the technician's list | `test_got_it_marks_a_notice_seen` |
+| A3 | Rules 6, 7: the customer of RO-1013 is the manager's to tell, with the message that was on the card; "Told" records it | `test_the_customer_is_the_managers_to_tell` |
+| A4 | Rule 5: unseen notices are listed for the manager and not counted; the log shows who saw the plan and whether the customer was told | `test_the_manager_and_the_log_see_who_knows` |
+| A5 | Rule 8: a second plan for the same job replaces the unseen notice and the untold message | `test_a_newer_plan_replaces_what_was_not_seen` |
+| A6 | Rule 2: a job that changes hands tells both technicians | `test_a_job_that_changes_hands_tells_both` |
+| A7 | Rule 9: a reset clears the notices; reading them changes nothing; an unknown notice is a 404 | `test_notices_are_cleared_by_a_reset_and_reading_changes_nothing` |
+| A8 | Rules 4 to 7 in a browser, two screens | manual check, below |
+
+## Manual check (3 Dec 2026, local, Chrome, with `openai/gpt-oss-120b` drafting the message)
+
+- Service manager, after approving RO-1013's plan: the panel leads with "Do now · Tell the customer"
+  for RO-1013, with the drafted message, "Copy the message", "Told" and who drafted it. Under "Not seen
+  yet, not counted" it lists Pooja (RO-1013, Bay 4 at 11:30) and Diya (RO-1024, Bay 7 at 11:20). The rail
+  shows 1 on the technician and 1 on the service manager.
+- Technician, as Pooja: the panel leads with "Do now · Your plan changed": "RO-1013 water pump
+  replacement moves from Bay 7 at 10:30 to Bay 4 at 11:30. The water pump gasket kit arrives 11:30 from
+  Local vendor." After "Got it" nothing waits on her and her number leaves the rail.
+- Service manager again: "Told" clears the item. The decision log reads "Who knows: Pooja (RO-1013) saw
+  it 10:30 · Diya (RO-1024) has not seen it yet · customer of RO-1013 told 10:30".
+- Phone width (375 px), as Diya: her notice and its "Got it" are on the first screen, and the page does
+  not scroll sideways.
+- A second stall the same morning (RO-1007) moved RO-1031 from Meera to Nisha: Nisha's notice says the
+  job is now hers and Meera's says it is no longer hers (seen in the notices' text, not in a browser).
 
 ## Out of scope
 

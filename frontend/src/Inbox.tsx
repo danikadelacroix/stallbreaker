@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Proposal, RolesNow } from './types'
 import { TodoCard } from './roles/Shell'
@@ -10,17 +11,24 @@ interface Props {
   onDecision: () => void
   /** Ask the engine for plans for a job that will be short of a part. */
   onPlan: (roId: string, partId: string) => void
+  /** The customer has been told (spec 125 rule 7). */
+  onTold: (noticeId: number) => void
   /** The note box, one step away. */
   children?: ReactNode
 }
 
-const TAG = { decide: 'Decide', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead' } as const
+const TAG = { decide: 'Decide', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', tell_customer: 'Tell the customer' } as const
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8). */
-export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, children }: Props) {
+/** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8; spec 125 rules 5 to 7). */
+export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold, children }: Props) {
+  const [copied, setCopied] = useState<number | null>(null)
   const items = now?.todo.manager ?? []
   const later = now?.later ?? []
+  const unseen = now?.unseen ?? []
+  const copy = async (id: number, text: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(id) } catch { /* the message is on the card to copy by hand */ }
+  }
   return (
     <>
       <p className="panel-h"><span>Waiting on you</span><b>{items.length}</b></p>
@@ -28,7 +36,13 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, childr
         ? <p className="panel-empty">Nothing waits on you right now. {later.length ? 'The technicians have parts to report first.' : 'The day is on plan.'}</p>
         : (
           <ul className="todos">
-            {items.map((i, n) => (
+            {items.map((i, n) => i.kind === 'tell_customer' ? (
+              <TodoCard key={`tell-${i.notice_id}`} first={n === 0} tag={TAG.tell_customer} title={i.title ?? i.ro_id ?? ''} text={i.text}>
+                <button type="button" className="ghost" onClick={() => void copy(i.notice_id!, i.text)}>{copied === i.notice_id ? 'Copied' : 'Copy the message'}</button>
+                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Told</button>
+                <span className="muted small">{i.written_by?.startsWith('model: ') ? `drafted by ${i.written_by.replace('model: ', '')}` : 'fixed wording'}</span>
+              </TodoCard>
+            ) : (
               <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Decide'}
                 title={`${i.ro_id} · ${i.part_name}`} text={i.text} tone={i.kind === 'decide' ? 'warn' : 'bad'}>
                 {i.kind === 'decide'
@@ -38,12 +52,22 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, childr
             ))}
           </ul>
         )}
+      {unseen.length > 0 && (
+        <>
+          <p className="panel-h"><span>Not seen yet</span><span>not counted</span></p>
+          <ul className="todos">
+            {unseen.map((i) => (
+              <TodoCard key={`unseen-${i.notice_id}`} tag={`${i.technician} has not seen it`} tone="calm" title={i.title ?? i.ro_id ?? ''} text={i.text} />
+            ))}
+          </ul>
+        </>
+      )}
       {later.length > 0 && (
         <>
           <p className="panel-h"><span>Not reported yet</span><span>not counted</span></p>
           <ul className="todos">
             {later.map((i) => (
-              <TodoCard key={`later-${i.ro_id}-${i.part_id}`} tag={`${i.technician}'s job`} tone="calm" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+              <TodoCard key={`later-${i.ro_id}-${i.part_id}`} tag={`${i.technician}\u2019s job`} tone="calm" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
                 <button type="button" className="link" disabled={busy || !!proposal} onClick={() => onPlan(i.ro_id!, i.part_id!)}>Plan it now instead</button>
               </TodoCard>
             ))}

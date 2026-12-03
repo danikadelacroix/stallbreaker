@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import days, db, intake, llm, precheck, repo, roles, seed, stalls
+from . import days, db, intake, llm, notices, precheck, repo, roles, seed, stalls
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -197,7 +197,9 @@ def reset(seed_value: int = seed.DEFAULT_SEED):
 @one_at_a_time
 def log():
     import json
-    return [{"id": r["id"], "at_min": r["at_min"], "kind": r["kind"], "detail": json.loads(r["detail"])}
+    asked = notices.by_decision(conn())  # who each approved plan had to reach, and whether it did (spec 125)
+    return [{"id": r["id"], "at_min": r["at_min"], "kind": r["kind"], "detail": json.loads(r["detail"]),
+             **({"notices": asked.get(r["id"], [])} if r["kind"] in roles.DECISIONS else {})}
             for r in conn().execute("SELECT * FROM audit_log ORDER BY id DESC")]
 
 
@@ -264,6 +266,17 @@ def get_precheck():
 def get_roles():
     """What waits on the technician, the service manager and the parts counter, and whose turn it is (spec 122)."""
     return roles.now(conn())
+
+
+@app.post("/api/notices/{notice_id}/done")
+@one_at_a_time
+def notice_done(notice_id: int):
+    """A technician has seen a changed plan, or the manager has told a customer (spec 125)."""
+    try:
+        notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="There is no such notice.")
+    return {"ok": True}
 
 
 @app.post("/api/precheck/order")

@@ -7,7 +7,7 @@ only: nothing here changes the day.
 """
 import json
 
-from . import precheck, repo
+from . import notices, precheck, repo
 from .repo import clock
 
 NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician
@@ -66,7 +66,17 @@ def now(conn):
         why = f"Its {_lower(p['part_name'])} is late." if late else f"Its {_lower(p['part_name'])} was reported missing at {clock(proposal['created_min'])}."
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["id"]))
-    manager += redecide + plan_ahead
+    # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
+    seen_first, to_tell = [], []
+    for n in notices.waiting(conn):
+        item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
+                "title": n["title"], "text": n["text"], "notice_id": n["id"]}
+        if n["kind"] == notices.TECHNICIAN:
+            seen_first.append(item)
+        else:
+            to_tell.append({**item, "written_by": n["written_by"]})
+    to_plan = redecide + plan_ahead
+    manager += to_tell + to_plan
 
     chase, confirm = [], []
     for o in day["orders"]:
@@ -95,14 +105,14 @@ def now(conn):
                            count=n, cost=cost))
     parts += sorted(confirm, key=lambda i: i["arrives_min"])
 
-    return {"now_min": t, "journey": _journey(conn, orders, proposal, report, manager), "todo": {"technician": report, "manager": manager, "parts": parts},
-            "later": report}
+    return {"now_min": t, "journey": _journey(conn, orders, proposal, manager[0] if proposal else None, report, to_plan),
+            "todo": {"technician": seen_first + report, "manager": manager, "parts": parts}, "later": report, "unseen": seen_first}
 
 
-def _journey(conn, orders, proposal, report, manager):
+def _journey(conn, orders, proposal, deciding, report, to_plan):
     """Where one stalled job is between the three roles (spec 122 rule 10)."""
     if proposal:
-        d = manager[0]
+        d = deciding
         return {"step": 2, "owner": "manager", "ro_id": d["ro_id"], "part_id": d["part_id"], "part_name": d["part_name"],
                 "says": f"{d['ro_id']} is short of the {_lower(d['part_name'])}. The service manager picks a plan."}
     last = _last_decided(conn, orders)
@@ -118,8 +128,8 @@ def _journey(conn, orders, proposal, report, manager):
         tech = i["technician"]
         return {"step": 1, "owner": "technician", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
                 "says": f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. {tech} reports it from the technician screen."}
-    if manager:
-        i = manager[0]
+    if to_plan:
+        i = to_plan[0]
         return {"step": 2, "owner": "manager", "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
                 "says": f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now."}
     if last:

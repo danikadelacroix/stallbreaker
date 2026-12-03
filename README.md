@@ -33,6 +33,10 @@ stores, a vendor and an OEM depot) on a schedule board.
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said and orders ahead within the spending limit. What one does shows up for the others within
   seconds. These are demo roles: there is no sign-in.
+- **A plan reaches the people it changes.** When a plan is approved, each technician whose job
+  it moves gets a notice with the old and new bay and time, and presses "Got it". Each customer
+  it makes late becomes "Tell the customer" for the service manager, with the draft message and
+  a "Told" button. The manager and the decision log show who has seen the plan and who has not.
 - **Read a note.** Type or dictate what the technician said ("1013 wp off, gskt kit in bin is
   for the 2.0"). The app works out which repair order and which part, shows what it
   understood with the exact words it relied on, and opens nothing until you confirm. It also
@@ -177,13 +181,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 133 checks: 15 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan |
+| `tests/` | 140 checks: 15 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 11 on visitors' own days, 7 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 133 checks
+.venv/bin/python -m pytest -q                      # 140 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

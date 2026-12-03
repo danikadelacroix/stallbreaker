@@ -105,6 +105,8 @@ export function getWords(proposalId: number, option: string): Promise<PlanWords>
 export const readNote = (text: string, speaker?: string) => call<NoteReading>('/api/intake', post(speaker ? { text, speaker } : { text }))
 export const getIntakeInfo = () => call<IntakeInfo>('/api/intake/info')
 export const getPrecheck = () => call<Precheck>('/api/precheck')
+/** A technician has seen a changed plan, or the manager has told a customer (spec 125). */
+export const noticeDone = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/done`, post())
 /** What waits on each role, and whose turn it is (spec 122). */
 export const getRoles = () => call<RolesNow>('/api/roles')
 export const orderPrecheck = () => call<{ precheck: Precheck; day: Day }>('/api/precheck/order', post())

@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from shopcore import Assign, Plan, Source, Stall, _stall_in_progress, hold_or_roll_out, metrics, right_shift, validate  # noqa: E402
 
-from . import claims, db, llm, policy, repo, sourcing, words  # noqa: E402
+from . import claims, db, llm, notices, policy, repo, sourcing, words  # noqa: E402
 
 OPTIONS = [
     ("keep_promises", "Fewest missed promises", ("late", "tard", "cost", "moves", "shift", "hold")),
@@ -491,7 +491,8 @@ def approve(conn, proposal_id, option_key, expected_version=None, expected_ro=No
         detail.update(old_source=p["old_source_name"],
                       to_do_by_hand=[f"Cancel the request with {p['old_source_name']}.", f"Order {p['part_name']} from {opt['source_name']}."])
     kind = "stall_resolved" if not late else "part_late_replanned" if kept else "source_switched"
-    conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
+    logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
+    notices.after_approval(conn, logged.lastrowid, now, p, opt, said)  # the technicians it moves, and the customers to tell (spec 125)
     conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))
     conn.execute("UPDATE proposals SET status = 'approved' WHERE id = ?", (proposal_id,))
     conn.commit()

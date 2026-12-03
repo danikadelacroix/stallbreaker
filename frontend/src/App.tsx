@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment } from './types'
-import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, replanLate, reportStall, resetDay, setClock } from './api'
+import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, replanLate, reportStall, resetDay, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
@@ -182,7 +182,8 @@ export default function App() {
   return (
     <Shell role="manager" store={day.store.name} now={roles.now} actions={clockControls}
       panel={
-        <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}>
+        <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
+          onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}>
           <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={(ro, part, t) => lateFromNote(ro, part, t)}
             onAnswer={(ro, part, what) => { setSelectedId(ro); return answer(ro, part, what) }}
             onCannotSupply={(ro, part) => otherSources(ro, part, { cannot_supply: true })} />

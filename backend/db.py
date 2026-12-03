@@ -36,9 +36,13 @@ CREATE TABLE IF NOT EXISTS reported_shortages (ro_id TEXT NOT NULL, part_id TEXT
 CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL,
   arrives_min INTEGER NOT NULL, cost REAL NOT NULL, state TEXT NOT NULL DEFAULT 'requested', requested_min INTEGER NOT NULL DEFAULT 0,
   moved_from TEXT, PRIMARY KEY (ro_id, part_id));
+-- What an approved plan asks of a person (spec 125): kind 'plan_changed' for a technician (who) to see that a job moved,
+-- 'tell_customer' for the service manager. done_min: when it was seen or the customer told. closed_because: 'replaced' by a newer plan.
+CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_min INTEGER NOT NULL, log_id INTEGER NOT NULL, kind TEXT NOT NULL,
+  ro_id TEXT NOT NULL, who TEXT, title TEXT NOT NULL, text TEXT NOT NULL, written_by TEXT, done_min INTEGER, closed_because TEXT);
 """
 TABLES = ["stores", "suppliers", "technicians", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices"]
 
 
 def connect(path=None):

@@ -1,0 +1,95 @@
+"""The people a plan changes are told (spec 125).
+
+An approved plan moves other people's work. Each technician whose job it moves gets a notice to
+see, and each customer it makes late becomes the service manager's to tell. A notice stays open
+until its person says they have seen it, or the customer was told, or a newer plan replaces it.
+Nothing here changes a plan, and nothing is sent to anyone outside the shop.
+"""
+from .repo import clock
+
+TECHNICIAN, CUSTOMER = "plan_changed", "tell_customer"
+
+
+def _lower(name):
+    return name[:1].lower() + name[1:]
+
+
+def for_changes(changes, stalled):
+    """The notices a plan owes the technicians, from the jobs it moved. `stalled` describes the job that was waiting on the part
+    (its part, source, arrival time and new slot), or is None. A pure function: it reads nothing and saves nothing."""
+    out, covered = [], False
+    for c in changes:
+        b, a, ro, job = c["before"], c["after"], c["ro_id"], _lower(c["description"])
+        is_stalled = stalled is not None and ro == stalled["ro_id"]
+        covered = covered or is_stalled
+        part = f" The {_lower(stalled['part_name'])} arrives {clock(stalled['arrives_min'])} from {stalled['source_name']}." if is_stalled else ""
+        slot = f"{a['bay']} at {clock(a['start_min'])}"
+        if b["technician"] != a["technician"]:  # the job changes hands: both are told (rule 2)
+            out.append({"who": a["technician"], "ro_id": ro, "title": f"{ro} · now yours, {slot}",
+                        "text": f"{ro} {job} is now yours: {slot}. It was {b['technician']}'s.{part}"})
+            if b["technician"]:
+                out.append({"who": b["technician"], "ro_id": ro, "title": f"{ro} · no longer yours",
+                            "text": f"{ro} {job} is no longer yours: it goes to {a['technician']}, {slot}."})
+            continue
+        if b["bay"] != a["bay"]:
+            where = f"moves from {b['bay']} at {clock(b['start_min'])} to {slot}"
+        elif b["start_min"] != a["start_min"]:
+            where = (f"waits in {a['bay']}: work goes on at {clock(a['start_min'])}" if is_stalled and stalled.get("in_progress")
+                     else f"stays in {a['bay']} and now starts {clock(a['start_min'])}, not {clock(b['start_min'])}")
+        elif is_stalled:
+            where = f"keeps {slot}"
+        else:
+            continue  # nothing this technician has to do differently
+        out.append({"who": a["technician"], "ro_id": ro, "title": f"{ro} · {slot}", "text": f"{ro} {job} {where}.{part}"})
+    if stalled is not None and not covered:  # the stalled job's technician is always told, for the part (rule 3)
+        j, ro = stalled["job"], stalled["ro_id"]
+        slot = f"{j['bay']} at {clock(j['start_min'])}"
+        where = f"waits in {j['bay']}: work goes on at {clock(j['start_min'])}" if stalled.get("in_progress") else f"keeps {slot}"
+        out.append({"who": j["technician"], "ro_id": ro, "title": f"{ro} · {slot}",
+                    "text": f"{ro} {_lower(stalled['description'])} {where}. "
+                            f"The {_lower(stalled['part_name'])} arrives {clock(stalled['arrives_min'])} from {stalled['source_name']}."})
+    return out
+
+
+def _replace_open(conn, kind, ro_id, who):
+    """A newer plan for the same job: what was not seen, or not told, is closed and the newest takes its place (rule 8)."""
+    conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind = ? AND ro_id = ? AND who IS ? AND done_min IS NULL AND closed_because IS NULL",
+                 (kind, ro_id, who))
+
+
+def after_approval(conn, log_id, now, p, opt, said):
+    """Record what an approved plan asks of people. `said` is the words that were on the card (spec 103). Does not commit."""
+    stalled = {"ro_id": p["ro_id"], "description": p["description"], "part_name": p["part_name"], "in_progress": p.get("in_progress"),
+               "source_name": opt["source_name"], "arrives_min": opt["arrives_min"], "job": opt["stalled_job"]}
+    for n in for_changes(opt["changes"], stalled):
+        _replace_open(conn, TECHNICIAN, n["ro_id"], n["who"])
+        conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (now, log_id, TECHNICIAN, n["ro_id"], n["who"], n["title"], n["text"]))
+    for m in said["messages"]:
+        _replace_open(conn, CUSTOMER, m["ro_id"], None)
+        conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text, written_by) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
+                     (now, log_id, CUSTOMER, m["ro_id"], f"{m['ro_id']} · {m.get('vehicle') or 'the customer'}", m["text"], m["written_by"]))
+
+
+def waiting(conn):
+    """Every notice still waiting on someone, oldest first."""
+    return [dict(r) for r in conn.execute("SELECT * FROM notices WHERE done_min IS NULL AND closed_because IS NULL ORDER BY id")]
+
+
+def done(conn, notice_id, now):
+    """A technician has seen it, or the customer was told. Twice changes nothing. Raises LookupError for a notice that does not exist."""
+    row = conn.execute("SELECT * FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
+        raise LookupError(notice_id)
+    if row["done_min"] is None and row["closed_because"] is None:
+        conn.execute("UPDATE notices SET done_min = ? WHERE id = ?", (now, notice_id))
+        conn.commit()
+
+
+def by_decision(conn):
+    """For the decision log: what each approved plan asked of people, and whether it happened."""
+    out = {}
+    for r in conn.execute("SELECT * FROM notices ORDER BY id"):
+        out.setdefault(r["log_id"], []).append({"kind": r["kind"], "ro_id": r["ro_id"], "who": r["who"], "done_min": r["done_min"],
+                                                "closed_because": r["closed_because"]})
+    return out

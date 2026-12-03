@@ -54,6 +54,18 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                   {' '}Plan approved ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
                 </p>
                 {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason} <span className="muted small">({d.reason_by})</span></p>}
+                {(e.notices ?? []).length > 0 && (
+                  <p className="log-told">
+                    <strong>Who knows:</strong>{' '}
+                    {(e.notices ?? []).map((n, i) => (
+                      <span key={i} className={n.done_min !== null ? 'yes' : n.closed_because ? 'old' : 'no'}>
+                        {n.kind === 'tell_customer' ? `customer of ${n.ro_id}` : `${n.who} (${n.ro_id})`}{' '}
+                        {n.done_min !== null ? `${n.kind === 'tell_customer' ? 'told' : 'saw it'} ${clock(n.done_min)}`
+                          : n.closed_because ? 'replaced by a newer plan' : n.kind === 'tell_customer' ? 'not told yet' : 'has not seen it yet'}
+                      </span>
+                    ))}
+                  </p>
+                )}
                 {byHand.length > 0 && <p className="by-hand"><strong>To do by hand:</strong> {byHand.join(' ')}</p>}
                 {(d.customer_messages ?? []).map((m) => (
                   <blockquote key={m.ro_id}>

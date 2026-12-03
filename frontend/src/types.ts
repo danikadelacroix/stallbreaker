@@ -94,6 +94,8 @@ export interface Proposal {
 export interface LogEntry {
   id: number; at_min: number; kind: string
   detail: Record<string, unknown> & { customer_messages?: { ro_id: string; text: string; written_by?: string }[]; reason?: string; reason_by?: string }
+  /** For an approved plan: who it had to reach, and whether it did (spec 125). */
+  notices?: NoticeStatus[]
 }
 
 export interface PrecheckItem {
@@ -144,18 +146,27 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 
 /** One thing waiting on a role (spec 122). */
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm'
+  kind: 'report' | 'decide' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
   proposal_id?: number; count?: number; cost?: number; start_min?: number
+  /** For what an approved plan asks of a person (spec 125): the notice, a short title, and who wrote a customer message. */
+  notice_id?: number; title?: string; written_by?: string
   source_name?: string; arrives_min?: number; chase?: 'no_answer' | 'not_here' | null
 }
 
 /** Where one stalled job is between the three roles: 1 report, 2 decide, 3 get the part, 4 back to work. */
 export interface Journey { step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string }
 
-export interface RolesNow { now_min: number; journey: Journey; todo: Record<RoleId, TodoItem[]>; later: TodoItem[] }
+export interface RolesNow {
+  now_min: number; journey: Journey; todo: Record<RoleId, TodoItem[]>; later: TodoItem[]
+  /** Technicians' notices of a changed plan that have not been seen yet, for the service manager. */
+  unseen: TodoItem[]
+}
+
+/** What an approved plan asked of one person, and whether it happened (spec 125). */
+export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
 
 /** Why a plan, and a draft message for each customer it makes late (spec 103). Written by a model or as fixed wording. */
 export interface PlanWords {
