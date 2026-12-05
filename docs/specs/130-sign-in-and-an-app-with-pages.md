@@ -1,6 +1,6 @@
 # 130 Sign in, then an app with pages
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 116, 119, 122, 123, 129 · **Code:** `frontend/src/SignIn.tsx`, `frontend/src/session.ts`, `frontend/src/router.tsx`, `frontend/src/roles/Shell.tsx`, `frontend/src/OrdersTable.tsx`, `frontend/src/ActivityPage.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 119, 122, 123, 129 · **Code:** `frontend/src/SignIn.tsx`, `frontend/src/session.ts`, `frontend/src/router.tsx`, `frontend/src/roles/Shell.tsx`, `frontend/src/OrdersTable.tsx`, `frontend/src/ActivityPage.tsx`
 
 ## Why
 
@@ -43,8 +43,10 @@ their name always in the same place.
 10. The demo tag opens a small menu: that the shop and its data are simulated, "Use another
     device" (123) and, for the service manager, the clock and "Reset day".
 11. On a phone (under 760 px) the pages are a bar along the bottom, left out when the person has
-    one page. The top bar keeps the demo tag, the bell and the person. Nothing scrolls sideways
-    except the board and tables inside their own cards.
+    one page. The top bar keeps the demo tag, the bell and the person; under 430 px the tag drops
+    the clock, which stays in its menu. Nothing scrolls sideways except the board and tables
+    inside their own cards. On a laptop the board fits beside the sidebar and the panel without a
+    sideways scroll from 1280 px up.
 
 **The pages**
 
@@ -54,7 +56,7 @@ their name always in the same place.
     technician, bay, time, promise and status. Tabs filter by status and show a count each. A
     search box filters by order number, customer, vehicle or job. Picking a row opens the job's
     details, the same panel as on the board.
-14. Activity is the decision log, newest first.
+14. Activity is the day's log, newest first: the morning plan and every decision, each with its time.
 15. My jobs is the technician's screen of 116 rules 4 to 8. Who the technician is comes from
     signing in. Parts on order and Parts check are the two halves of the parts counter's screen of
     116 rules 9 to 11.
@@ -63,10 +65,10 @@ their name always in the same place.
 **The stalled job's tracker**
 
 17. The strip of 122 rule 9 becomes a tracker for the stalled job. It shows only while a job is
-    stalled, on each person's first page: the order and the part, four steps (Reported, Plan
-    approved, Part here, Back to work) and one sentence on where it stands. It says "Your turn"
-    to the person whose step it is. It has no link to another role's screen and gives no
-    instruction for another role.
+    stalled, on each person's first page: the order and the part, four steps (Report, Approve
+    plan, Part arrives, Back to work) and one sentence on where it stands. It says "Your turn"
+    to the person whose step it is. A technician sees it only for their own job. It has no link
+    to another role's screen and gives no instruction for another role.
 
 ## What this replaces
 
@@ -88,6 +90,26 @@ their name always in the same place.
 | M6 | Rule 13: the tabs' counts add up to 40; search by customer finds the order; a row opens the details | manual |
 | M7 | Rule 17: a report as Pooja, the decision as Leela, the order as Jaya: the tracker moves through its steps on each first page and is gone when nothing is stalled | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane, with a model reading notes. M1: the
+sign-in page at 1440 px in dark, 1280 px in light and 375 px in dark; each of the three people
+opens their first page. M2: signed out, `/app/schedule` opens sign-in; `/demo/manager` signs in and
+opens Schedule; the service manager asking for `/app/parts` gets Schedule; a `/#join=` link opens
+sign-in with the notice that a shared day was joined. M3: Schedule, Repair orders and Activity as
+Leela Nair, My jobs as Pooja Rao, Parts on order and Parts check as Jaya Bose, moving between them
+without a reload; the count sits at the end of the sidebar row, and on the icon when the sidebar is
+collapsed. M4: the bell (empty and with one item), the person's menu (switching and signing out),
+the demo menu with the clock, "Reset day" and "Use another device". M5: sign-in and all six
+pages at 375 px with no sideways scroll; the orders table and the parts check scroll inside their
+cards. M6: 6 + 0 + 21 + 13 = 40;
+"sofia" finds RO-1013; the row opens the job's details. M7: reported as Pooja, approved as Leela
+(Local vendor, 11:30), marked here as Jaya; the tracker moved a step each time and then moved on
+to the next job short of a part, RO-1007. B1: `npm run build` passes.
+
+Two things found on the way and fixed: a board bar that misses its promise had lost its text to a
+style meant for the "part is late" box, and messages now clear when the page changes.
 
 ## Out of scope
 

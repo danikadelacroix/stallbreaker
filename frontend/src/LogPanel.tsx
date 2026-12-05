@@ -10,8 +10,7 @@ const SWITCH_WHY: Record<string, string> = {
 /** What has been decided today, newest first. */
 export function LogPanel({ entries }: { entries: LogEntry[] }) {
   return (
-    <section className="log" aria-label="Decision log">
-      <h2>Decision log</h2>
+    <section className="log" aria-label="Activity">
       <ol>
         {entries.map((e) => {
           const d = e.detail
@@ -53,7 +52,7 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                     : `${String(d.part)} sourced from ${String(d.source)} (${money(d.cost)}), arriving ${clock(Number(d.arrives_min))}.`}
                   {' '}Plan approved ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
                 </p>
-                {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason} <span className="muted small">({d.reason_by})</span></p>}
+                {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason}</p>}
                 {(e.notices ?? []).length > 0 && (
                   <p className="log-told">
                     <strong>Who knows:</strong>{' '}
@@ -69,7 +68,7 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                 {byHand.length > 0 && <p className="by-hand"><strong>To do by hand:</strong> {byHand.join(' ')}</p>}
                 {(d.customer_messages ?? []).map((m) => (
                   <blockquote key={m.ro_id}>
-                    <span className="msg-label">Draft message to the customer of {m.ro_id}{m.written_by ? ` · ${m.written_by}` : ''}</span>
+                    <span className="msg-label">Message to the customer of {m.ro_id}{m.written_by?.startsWith('model: ') ? ' · AI draft' : ''}</span>
                     {m.text}
                   </blockquote>
                 ))}
@@ -78,7 +77,7 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
           }
           return (
             <li key={e.id}>
-              <p><time>{clock(e.at_min)}</time> Morning plan built by the {String(d.built_by)}: {String(d.orders)} repair orders, {String(d.missed_promises)} promises missed.</p>
+              <p><time>{clock(e.at_min)}</time> Morning plan: {String(d.orders)} repair orders, {String(d.missed_promises)} promises missed.</p>
             </li>
           )
         })}

@@ -28,7 +28,7 @@ export interface PartNeed {
 export type OrderStatus = 'done' | 'in_progress' | 'scheduled' | 'waiting_for_part' | 'unplanned'
 
 export interface Order {
-  id: string; vehicle: string; description: string; minutes: number; skill: string
+  id: string; customer: string; vehicle: string; description: string; minutes: number; skill: string
   release_min: number; vehicle_ready_min: number; promise_min: number; parts: PartNeed[]
   start_min: number | null; end_min: number | null; technician: string | null; bay: string | null
   /** Technician minutes to make the car movable part-way through the job. Null: it cannot be moved while apart. */
@@ -43,6 +43,9 @@ export interface Day {
   store: { id: string; name: string }
   sister_stores: { id: string; name: string; shuttle_minutes: number }[]
   now_min: number; day_start_clock: string; horizon_min: number; plan_version: number
+  /** The service manager and the parts counter lead (spec 129). */
+  staff: { id: string; name: string; role: 'manager' | 'parts' }[]
+  /** `id` is the first name, which every sentence uses; `name` is the full name. */
   technicians: { id: string; name: string; skills: string[] }[]
   bays: { id: string; name: string; kind: string }[]
   orders: Order[]

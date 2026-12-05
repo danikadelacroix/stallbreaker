@@ -35,7 +35,7 @@ function LateControl({ order, part, busy, onConfirm, onReplan }: LateProps) {
 
   const verdict = arrives !== original && result && result.at === arrives ? result.check : null
   return (
-    <div className="late">
+    <div className="late-box">
       <label htmlFor={`late-${part.part_id}`}>New arrival time <strong>{clock(arrives)}</strong></label>
       <input id={`late-${part.part_id}`} type="range" min={original} max={original + 240} step={15} value={arrives} disabled={busy}
         onChange={(e) => setArrives(Number(e.target.value))} />
@@ -103,7 +103,7 @@ export function OrderPanel({ order, busy, canReport, now, deciding = null, forPa
     <aside className="panel">
       <p className="eyebrow">{order.id} · {STATUS_LABEL[order.status]}</p>
       <h2>{order.description}</h2>
-      <p className="vehicle">{order.vehicle}</p>
+      <p className="vehicle">{order.vehicle} · {order.customer}</p>
       <dl>
         <div><dt>Technician</dt><dd>{order.technician ?? '—'}</dd></div>
         <div><dt>Bay</dt><dd>{order.bay ?? '—'}</dd></div>

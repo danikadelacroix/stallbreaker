@@ -1,21 +1,41 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
-import { Landing } from './Landing.tsx'
-import { RolePicker } from './roles/RolePicker.tsx'
+import { SignIn } from './SignIn.tsx'
+import { ActivityPage } from './ActivityPage.tsx'
 import { TechnicianView } from './roles/TechnicianView.tsx'
 import { PartsView } from './roles/PartsView.tsx'
 import { joinFromAddress } from './api.ts'
+import { currentPath, go, usePath } from './router.tsx'
+import { HOME, signIn, useSession } from './session.ts'
+import { roleOfPage } from './roles/roleInfo.ts'
+import type { RoleId } from './types.ts'
 
-// The landing page at /, the role picker at /demo, and one view per role under it (specs 115, 116).
-// A link from another device carries the day to join (spec 123 rule 6).
+// A link from another device carries the day to join (spec 123 rule 6); it opens on sign-in (spec 130 rule 4).
 const joined = joinFromAddress()
-const path = window.location.pathname.replace(/\/+$/, '')
-const page = path === '/demo' ? <RolePicker joined={joined} />
-  : path === '/demo/manager' ? <App />
-  : path === '/demo/technician' ? <TechnicianView />
-  : path === '/demo/parts' ? <PartsView />
-  : <Landing />
+// Addresses from before there was a sign-in still open the right place (spec 130 rule 4).
+const old = /^\/demo(?:\/(manager|technician|parts))?$/.exec(currentPath())
+if (old) {
+  const role = old[1] as RoleId | undefined
+  if (role) signIn(role)
+  window.history.replaceState(null, '', role ? HOME[role] : '/')
+}
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>)
+/** Sign-in at /, and each person's own pages under /app (spec 130 rules 1 to 3, 6). */
+function Root() {
+  const path = usePath()
+  const session = useSession()
+  const pageRole = roleOfPage(path)
+  const to = path === '/' ? (session && !joined ? HOME[session.role] : null)
+    : !pageRole || !session ? '/'
+    : pageRole !== session.role ? HOME[session.role] : null
+  useEffect(() => { if (to) go(to, true) }, [to])
+  if (to) return null
+  if (path === '/' || !session) return <SignIn joined={joined} />
+  if (session.role === 'technician') return <TechnicianView />
+  if (session.role === 'parts') return <PartsView page={path === '/app/parts-check' ? 'check' : 'orders'} />
+  return path === '/app/activity' ? <ActivityPage /> : <App page={path === '/app/orders' ? 'orders' : 'schedule'} />
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)

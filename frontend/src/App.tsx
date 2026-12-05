@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
-import { answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, replanLate, reportStall, resetDay, setClock } from './api'
+import { answerRequest, approveProposal, checkLate, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
 import { OrderPanel } from './OrderPanel'
 import { StallCard } from './StallCard'
-import { LogPanel } from './LogPanel'
+import { OrdersTable } from './OrdersTable'
+import { DemoClock } from './DemoClock'
+import { go } from './router'
 import { IntakePanel } from './IntakePanel'
 import './roles/roles.css'
 import './manager.css'
@@ -45,9 +47,10 @@ function buildView(day: Day | null, proposal: Proposal | null, option: PlanOptio
   return { orders, segments: [...day.segments, ...extra.filter((s) => s.end_min > s.start_min)], moved }
 }
 
-export default function App() {
-  const [day, setDay] = useState<Day | null>(null)
-  const [log, setLog] = useState<LogEntry[]>([])
+/** The service manager's pages that act on the day: Schedule (what waits, the decision, the board) and Repair orders (spec 130 rules 12, 13). */
+export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders' }) {
+  const [day, setDay] = useState<Day | null>(seen.day)
+  const [log, setLog] = useState<LogEntry[]>(seen.log ?? [])
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [previewKey, setPreviewKey] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -64,6 +67,9 @@ export default function App() {
     catch (e) { setError(message(e)); return false }
     finally { setBusy(false); void roles.refresh() }
   }
+
+  // A message belongs to the page it was shown on.
+  useEffect(() => { setNotice(null); setPanelOpen(false) }, [page])
 
   // Escape closes the job details.
   useEffect(() => {
@@ -110,14 +116,18 @@ export default function App() {
 
   const view = buildView(day, proposal, option)
 
-  if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. Is it running on port 8000? ({error})</p></main>
+  if (error && !day) return <main className="center"><p className="error" role="alert">Could not load the day. Check the connection and try again. ({error})</p></main>
   if (!day) return <main className="center"><p>Loading the day…</p></main>
 
-  const selected = view.orders.find((o) => o.id === selectedId) ?? null
+  // The board shows the plan being previewed; the table shows the day as it stands.
+  const selected = (page === 'orders' ? day.orders : view.orders).find((o) => o.id === selectedId) ?? null
   const s = day.summary
   const decided = log.filter((e) => ['stall_resolved', 'part_late_replanned', 'source_switched'].includes(e.kind)).length
   /** Bring the decision into view after the manager asked for it. */
-  const toDecision = () => requestAnimationFrame(() => document.getElementById('decision')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  const toDecision = () => {
+    if (page !== 'schedule') go('/app/schedule')
+    window.setTimeout(() => document.getElementById('decision')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
   const openJob = (roId: string) => { setSelectedId(roId); setPanelOpen(true) }
 
   const openStall = (roId: string, partId: string, force: string | null = null, bay: 'hold' | 'roll_out' | null = null) => run(async () => {
@@ -132,10 +142,10 @@ export default function App() {
     setDay(await approveProposal(proposal, key))
     await refreshSide()
     setNotice(proposal.kind !== 'late_part'
-      ? `Plan approved for ${proposal.ro_id}: ${proposal.part_name} from ${chosen?.source_name}. The decision is in the log.`
+      ? `Plan approved for ${proposal.ro_id}: ${proposal.part_name} from ${chosen?.source_name}. The decision is in Activity.`
       : chosen?.source_id === proposal.old_source_id
-        ? `New plan approved for ${proposal.ro_id}: staying with ${chosen?.source_name}. The decision is in the log.`
-        : `Source changed for ${proposal.ro_id}: ${proposal.part_name} now from ${chosen?.source_name}. What to do by hand is in the log.`)
+        ? `New plan approved for ${proposal.ro_id}: staying with ${chosen?.source_name}. The decision is in Activity.`
+        : `Source changed for ${proposal.ro_id}: ${proposal.part_name} now from ${chosen?.source_name}. What to do by hand is in Activity.`)
     setProposal(null)
   })
   const dismiss = () => run(async () => {
@@ -165,38 +175,37 @@ export default function App() {
   const lateReplan = (p: Proposal) => { setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision() }
 
   const clockControls = (
-    <div className="clock">
-      <label htmlFor="clock">Demo clock <strong>{clock(day.now_min)}</strong></label>
-      <input
-        id="clock" type="range" min={0} max={day.horizon_min} step={15} value={day.now_min} disabled={busy || !!proposal}
-        onChange={(e) => void run(async () => { setDay(await setClock(Number(e.target.value))); await refreshSide() })}
-      />
-      <button type="button" disabled={busy} onClick={() => void run(async () => {
+    <DemoClock day={day} busy={busy} locked={!!proposal}
+      onClock={(min) => void run(async () => { setDay(await setClock(min)); await refreshSide() })}
+      onReset={() => void run(async () => {
         setDay(await resetDay()); await refreshSide(); setProposal(null); setSelectedId(null); setNotice(null); setPanelOpen(false)
-      })}>
-        {busy ? 'Working…' : 'Reset day'}
-      </button>
-    </div>
+      })} />
   )
 
   return (
-    <Shell role="manager" store={day.store.name} now={roles.now} actions={clockControls}
-      panel={
+    <Shell role="manager" day={day} now={roles.now} title={page === 'orders' ? 'Repair orders' : 'Schedule'} demo={clockControls} tracker={page === 'schedule'}
+      panel={page !== 'schedule' ? undefined : (
         <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
           onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}>
           <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={lateFromNote}
             onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
             onCannotSupply={(ro, part, ref) => otherSources(ro, part, ref, { cannot_supply: true })} />
         </Inbox>
-      }>
+      )}>
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
-      <p className="day-line" aria-label="Today at a glance">
+      {page === 'orders' && (
+        <>
+          {proposal && <p className="notice" role="status">{proposal.ro_id} is waiting for your decision. <button type="button" className="link" onClick={toDecision}>Go to the decision</button></p>}
+          <OrdersTable orders={day.orders} selectedId={panelOpen ? selectedId : null} onOpen={openJob} />
+        </>
+      )}
+      {page === 'schedule' && <p className="day-line" aria-label="Today at a glance">
         <strong className={s.promises_at_risk ? 'bad' : 'good'}>{s.promises_at_risk} {s.promises_at_risk === 1 ? 'promise' : 'promises'} missed</strong>
         <span>{s.orders} repair orders</span><span>{s.done} done</span><span>{s.in_progress} in progress</span>
         {s.waiting_for_part > 0 && <span>{s.waiting_for_part} waiting for a part</span>}<span>{s.scheduled} still to start</span>
-      </p>
-      <div className="mgr-main">
+      </p>}
+      {page === 'schedule' && <div className="mgr-main">
         {proposal && (
           <StallCard
             key={proposal.id} proposal={proposal} previewKey={option!.key} busy={busy}
@@ -212,8 +221,7 @@ export default function App() {
         )}
         <Board day={day} orders={view.orders} segments={view.segments} selectedId={selectedId} onSelect={openJob}
           moved={view.moved} preview={proposal && option ? option.title : null} />
-        <div id="log"><LogPanel entries={log} /></div>
-      </div>
+      </div>}
       {panelOpen && selected && (
         <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>
           <div className="drawer-head">

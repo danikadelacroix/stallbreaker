@@ -234,10 +234,10 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .parts li { display: block; }
 .part-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .part-line > div { display: flex; flex-direction: column; }
-.late { margin-top: 8px; padding: 10px 12px; background: var(--tint); border-radius: 8px; display: grid; gap: 8px; }
-.late label { font-size: 13px; }
-.late label strong { font-variant-numeric: tabular-nums; margin-left: 4px; }
-.late input[type='range'] { width: 100%; accent-color: var(--accent); }
+.late-box { margin-top: 8px; padding: 10px 12px; background: var(--tint); border-radius: 8px; display: grid; gap: 8px; }
+.late-box label { font-size: 13px; }
+.late-box label strong { font-variant-numeric: tabular-nums; margin-left: 4px; }
+.late-box input[type='range'] { width: 100%; accent-color: var(--accent); }
 .verdict { font-size: 13px; }
 .verdict.good { color: var(--ok-ink); font-weight: 600; }
 .verdict.bad { color: var(--bad-ink); font-weight: 600; }
@@ -266,7 +266,7 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .theme-toggle svg { width: 18px; height: 18px; }
 
 /* Times and numbers line up in a monospaced face (spec 115 rule 13). */
-.clock label strong, .stats strong, .tick, .bar-id, .now span, .metrics strong, .log time, .late label strong, .sources td:nth-child(3) { font-family: var(--font-mono); }
+.clock label strong, .stats strong, .tick, .bar-id, .now span, .metrics strong, .log time, .late-box label strong, .sources td:nth-child(3) { font-family: var(--font-mono); }
 .stats strong { font-weight: 600; letter-spacing: -0.02em; }
 .top .brand h1 { font-weight: 800; letter-spacing: -0.01em; }
 .theme-toggle { border-radius: 6px; }

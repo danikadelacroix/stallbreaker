@@ -144,7 +144,7 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan):
     if report:
         i = report[0]
         tech = i["technician"]
-        return at(1, "technician", i, f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. {tech} reports it from the technician screen.", tech)
+        return at(1, "technician", i, f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. It has not been reported yet.", tech)
     if to_plan:
         i = to_plan[0]
         return at(2, "manager", i, f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now.")

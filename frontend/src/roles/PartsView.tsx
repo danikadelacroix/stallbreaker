@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal, SupplierRef } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportShortage, wayBackText } from '../api'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportShortage, seen, wayBackText } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
@@ -13,10 +13,10 @@ import { useRoles } from './roleInfo'
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 const STATE = { requested: 'Requested', confirmed: 'Confirmed', received: 'Received' }
 
-/** The parts counter's day: every ordered part, what its source said, and what can be ordered ahead (spec 116 rules 9 to 11). */
-export function PartsView() {
-  const [day, setDay] = useState<Day | null>(null)
-  const [check, setCheck] = useState<Precheck | null>(null)
+/** The parts counter's pages: Parts on order (every ordered part and what its source said) and Parts check (what can be ordered ahead) (spec 116 rules 9 to 11, spec 130 rule 15). */
+export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
+  const [day, setDay] = useState<Day | null>(seen.day)
+  const [check, setCheck] = useState<Precheck | null>(seen.precheck)
   const [pending, setPending] = useState<Proposal | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,6 +30,7 @@ export function PartsView() {
     setPending(d.open_proposal_id ? await getProposal(d.open_proposal_id) : null)
   }
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
+  useEffect(() => { setNotice(null); setError(null) }, [page])  // a message belongs to the page it was shown on
   useEffect(() => {
     if (!selectedId) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null) }
@@ -44,7 +45,7 @@ export function PartsView() {
     try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false); void roles.refresh() }
   }
 
-  if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
+  if (error && !day) return <main className="center"><p className="error" role="alert">Could not load the day. Check the connection and try again. ({error})</p></main>
   if (!day) return <main className="center"><p>Loading the day…</p></main>
 
   /** News the plan cannot absorb goes to the service manager as a proposal; no plan is shown here (rule 10). */
@@ -93,11 +94,15 @@ export function PartsView() {
   )
 
   return (
-    <Shell role="parts" store={day.store.name} now={roles.now} panel={panel}
-      actions={<span className="role-clock">{clock(day.now_min)}</span>}>
+    <Shell role="parts" day={day} now={roles.now} title={page === 'check' ? 'Parts check' : 'Parts on order'} panel={page === 'orders' ? panel : undefined} tracker={page === 'orders'}>
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
 
+      {page === 'check' && check && (check.flagged.length === 0
+        ? <p className="panel-empty">Every open job has its parts on the shelf or on order.</p>
+        : <PrecheckPanel check={check} busy={busy} canDecide={false} onOrder={() => void orderAhead()} onDecide={() => undefined} />)}
+
+      {page === 'orders' && <>
       <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
         accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
         yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
@@ -129,9 +134,9 @@ export function PartsView() {
         )}
       </section>
 
-      {check && <PrecheckPanel check={check} busy={busy} canDecide={false} onOrder={() => void orderAhead()} onDecide={() => undefined} />}
+      </>}
 
-      {selected && (
+      {page === 'orders' && selected && (
         <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>
           <div className="drawer-head">
             <span className="muted small">Job details</span>

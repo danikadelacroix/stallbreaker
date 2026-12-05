@@ -11,12 +11,10 @@ Built for Tekion's Tek Qubit hackathon (use case: Service Parts Shortage Resolve
 simulated day end to end. All shop data is simulated; part demand history is real.
 Not connected to any dealer system. A language model can be switched on to read notes; without a key, plain rules do it.
 
-**Live:** https://stallbreaker-eight.vercel.app opens on a page that explains the product. The demo at
-[/demo](https://stallbreaker-eight.vercel.app/demo) asks who you are: service manager, technician or parts
-counter, each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
+**Live:** https://stallbreaker-eight.vercel.app opens on sign-in. Pick who you are (the service manager,
+a technician or the parts counter; there is no account to make) and the app opens on that person's pages,
+each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
 day, kept in private storage; a redeploy was shown to read a saved day back intact (spec 117).
-
-![The landing page: what StallBreaker does, who it is for, and the first stall of the demo day](docs/landing.jpg)
 
 ![The service manager's screen: what needs a decision, the recommended plan next to what happens if nobody re-plans, and its preview on the board](docs/stall-flow.jpg)
 
@@ -89,7 +87,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 # terminal 1: the API (creates and seeds the database on first run)
 .venv/bin/python -m uvicorn backend.app:app --port 8000
 
-# terminal 2: the web app, then open http://localhost:5173 (the demo is at /demo, the manager's view at /demo/manager)
+# terminal 2: the web app, then open http://localhost:5173 (sign in as anyone; /demo/manager signs in as the service manager)
 cd frontend && npm install && npm run dev
 ```
 

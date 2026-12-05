@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Proposal, RolesNow } from './types'
 import { TodoCard } from './roles/Shell'
+import { Link } from './router'
 
 interface Props {
   now: RolesNow | null; proposal: Proposal | null; busy: boolean
@@ -40,7 +41,7 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
               <TodoCard key={`tell-${i.notice_id}`} first={n === 0} tag={TAG.tell_customer} title={i.title ?? i.ro_id ?? ''} text={i.text}>
                 <button type="button" className="ghost" onClick={() => void copy(i.notice_id!, i.text)}>{copied === i.notice_id ? 'Copied' : 'Copy the message'}</button>
                 <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Told</button>
-                <span className="muted small">{i.written_by?.startsWith('model: ') ? `drafted by ${i.written_by.replace('model: ', '')}` : 'fixed wording'}</span>
+                {i.written_by?.startsWith('model: ') && <span className="badge plain">AI draft</span>}
               </TodoCard>
             ) : (
               <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Decide'}
@@ -82,7 +83,7 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
         </details>
       )}
       <footer className="panel-foot">
-        <a href="#log">{decided === 0 ? 'Nothing decided yet today' : `${plural(decided, 'plan')} decided today`} · see the log</a>
+        <Link to="/app/activity">{decided === 0 ? 'Nothing decided yet today' : `${plural(decided, 'plan')} decided today`} · see the activity</Link>
       </footer>
     </>
   )

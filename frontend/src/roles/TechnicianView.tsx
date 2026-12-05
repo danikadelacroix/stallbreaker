@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Order, PartNeed, SupplierRef } from '../types'
-import { answerRequest, clock, getDay, noticeDone, reportShortage } from '../api'
+import { answerRequest, clock, getDay, noticeDone, reportShortage, seen as lastSeen } from '../api'
+import { useSession } from '../session'
 import { IntakePanel } from '../IntakePanel'
 import { usePoll } from '../usePoll'
 import { Shell, TodoCard } from './Shell'
-import { chooseTechnician, chosenTechnician, useRoles, waitingOn } from './roleInfo'
+import { useRoles, waitingOn } from './roleInfo'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 const STATUS: Record<Order['status'], string> = { done: 'Done', in_progress: 'In progress', scheduled: 'Up next', waiting_for_part: 'Waiting for a part', unplanned: 'Not planned' }
@@ -21,8 +22,8 @@ function partLine(p: PartNeed): { text: string; tone: 'ok' | 'warn' | 'plain' } 
 
 /** The technician's day: their own jobs, and a way to say what is missing (spec 116 rules 4 to 8). */
 export function TechnicianView() {
-  const [day, setDay] = useState<Day | null>(null)
-  const [me, setMe] = useState(chosenTechnician)
+  const [day, setDay] = useState<Day | null>(lastSeen.day)
+  const me = useSession()?.technician ?? 'Pooja'  // who the technician is comes from signing in (spec 130 rule 15)
   const roles = useRoles()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,7 +39,7 @@ export function TechnicianView() {
     try { await work(); setError(null); return true } catch (e) { setError(message(e)); return false } finally { setBusy(false); void roles.refresh() }
   }
 
-  if (error && !day) return <main className="center"><p className="error" role="alert">Could not reach the StallBreaker API. ({error})</p></main>
+  if (error && !day) return <main className="center"><p className="error" role="alert">Could not load the day. Check the connection and try again. ({error})</p></main>
   if (!day) return <main className="center"><p>Loading the day…</p></main>
 
   /** A report is saved at once, even while the manager decides another job; the manager plans each in turn. */
@@ -52,7 +53,6 @@ export function TechnicianView() {
     setDay(await answerRequest(roId, partId, 'received', ref))
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
-  const pick = (name: string) => { setMe(name); chooseTechnician(name) }
   /** The technician has seen that a plan moved their job (spec 125 rule 4). */
   const seen = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice(null) })
 
@@ -70,7 +70,7 @@ export function TechnicianView() {
           <div>
             <p className="job-id">{o.id} · {o.bay} · {o.start_min !== null ? `${clock(o.start_min)} to ${clock(o.end_min!)}` : 'not planned'}</p>
             <h3>{o.description}</h3>
-            <p className="muted">{o.vehicle} · promised {clock(o.promise_min)}</p>
+            <p className="muted">{o.vehicle} · {o.customer} · promised {clock(o.promise_min)}</p>
           </div>
           <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
         </div>
@@ -99,12 +99,6 @@ export function TechnicianView() {
   const sent = mine.flatMap((o) => o.parts.filter((p) => p.reported_missing).map((p) => ({ o, p })))
   const panel = (
     <>
-      <div className="panel-who">
-        <label htmlFor="who">You are</label>
-        <select id="who" value={me} onChange={(e) => pick(e.target.value)}>
-          {day.technicians.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </div>
       <p className="panel-h"><span>Waiting on you</span><b>{waiting.length}</b></p>
       {waiting.length > 0 && (
         <ul className="todos">
@@ -115,7 +109,6 @@ export function TechnicianView() {
           ) : (
             <TodoCard key={`${i.ro_id}-${i.part_id}`} first={n === 0} tag="Report it" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
               <button type="button" className="primary" disabled={busy} onClick={() => void report(i.ro_id!, i.part_id!)}>Report it now</button>
-              <span className="muted small">or say it in the note box</span>
             </TodoCard>
           ))}
         </ul>
@@ -128,20 +121,19 @@ export function TechnicianView() {
           ))}
         </ul>
       )}
-      {waiting.length === 0 && sent.length === 0 && <p className="panel-empty">Nothing waits on you, {me}. Your jobs for the day are in order on this screen.</p>}
+      {waiting.length === 0 && sent.length === 0 && <p className="panel-empty">Nothing waits on you right now.</p>}
     </>
   )
 
   return (
-    <Shell role="technician" store={day.store.name} now={roles.now} me={me} panel={panel}
-      actions={<span className="role-clock">{clock(day.now_min)}</span>}>
+    <Shell role="technician" day={day} now={roles.now} me={me} title="My jobs" panel={panel} tracker>
       <div className="tech">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="notice" role="status">{notice}</p>}
 
         <div className="tech-next">
-          <h2 className="role-h">{open.length ? `${me}'s next job` : `${me}'s jobs`}</h2>
-          {open.length === 0 && <p className="muted">No open jobs for {me} today.</p>}
+          <h2 className="role-h">{open.length ? 'Next job' : 'Jobs'}</h2>
+          {open.length === 0 && <p className="muted">No open jobs today.</p>}
           {open.length > 0 && <ul className="jobs">{jobCard(open[0])}</ul>}
         </div>
 

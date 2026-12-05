@@ -1,6 +1,6 @@
 # 131 Screens that do not explain themselves
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 103, 112, 116, 120, 121, 122, 125, 130 · **Code:** `frontend/src/IntakePanel.tsx`, `frontend/src/StallCard.tsx`, `frontend/src/Inbox.tsx`, `frontend/src/LogPanel.tsx`, `frontend/src/roles/Shell.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 103, 112, 116, 120, 121, 122, 125, 130 · **Code:** `frontend/src/IntakePanel.tsx`, `frontend/src/StallCard.tsx`, `frontend/src/Inbox.tsx`, `frontend/src/LogPanel.tsx`, `frontend/src/roles/Shell.tsx`
 
 ## Why
 
@@ -49,3 +49,14 @@ The on-screen part of: 103 rules 6, 7 and 8; 112 rules 10 and 14; 121's line on 
 | M3 | Rules 6, 7, 8: the top bar, the panel and the activity page | manual |
 | M4 | Rule 1: no model name, provider name or score in the built app's text | a grep of `frontend/src` |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally, with a model reading notes. M1: the note box on My jobs and on
+Parts on order shows the one line about the AI service and the line about speech, and nothing
+else; the box was not checked with the rules reading, which needs the API started without a key.
+M2: the customer message for RO-1013 carries "AI draft" on the plan card, in the service
+manager's list and on the Activity page after the decision; the reason is shown with no author. M3: the top bar says
+"Demo" once, the panel has no role description, and Activity opens with "Morning plan: 40 repair
+orders, 0 promises missed." M4: a search of `frontend/src` for model and provider names finds one
+comment in `types.ts` and no text shown on a screen. B1: `npm run build` passes.

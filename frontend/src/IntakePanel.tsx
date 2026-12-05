@@ -89,7 +89,6 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
     (heard) => read(heard.slice(0, 600), true),
   )
   const mine = !reading || reading.kind === 'unclear' || !accept || accept.includes(reading.kind)
-  const outside = info?.eval?.[info.reader]?.outside
 
   return (
     <section className="intake" aria-label="Read a note">
@@ -99,13 +98,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
           placeholder={mic.listening ? 'Listening…' : placeholder ?? 'For example: 1013 wp off, gskt kit in bin is for the 2.0 not 2.5t'}
           onChange={(e) => { setText(e.target.value); setReading(null) }} />
         <div className="intake-foot">
-          <p className="muted small">
-            {info?.sends_notes_out
-              ? `Read by ${info.reader.replace('model: ', '')} on ${info.provider ?? 'its provider'}. The note is sent to ${info.provider ?? 'that provider'}; phone numbers, emails and VINs are removed first.`
-              : 'Read by rules on this machine. Nothing is sent anywhere.'}
-            {!info?.sends_notes_out && info?.model_off_because && ` The model is off: ${info.model_off_because}.`}
-            {outside && ` On ${outside.of} test notes written by someone else, this reader got ${outside.right} right.`}
-          </p>
+          <p className="muted small">{info?.sends_notes_out && 'Notes are read by an AI service. Phone numbers, emails and VINs are removed first.'}</p>
           <div className="intake-buttons">
             {mic.supported && (
               <button type="button" className={`ghost mic ${mic.listening ? 'on' : ''}`} aria-pressed={mic.listening} disabled={busy || working} onClick={mic.toggle}>
@@ -120,7 +113,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
       </div>
       {mic.supported && (
         <p className="muted small mic-note">
-          {mic.problem ?? 'Speak uses this browser’s own speech service. When you stop talking the note is read; you still confirm with the button.'}
+          {mic.problem ?? 'Speak uses this browser’s own speech service.'}
           {voice.supported && <label className="readback"><input type="checkbox" checked={voice.on} onChange={voice.toggle} /> Read it back aloud</label>}
         </p>
       )}
@@ -140,7 +133,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 <strong>{reading.ro_id}</strong> · {reading.description} · {reading.vehicle}<br />
                 <strong>{understood(reading)}</strong>
               </p>
-              <p className="muted small">From the words “{reading.quote}”. Read by {reading.read_by.replace('model: ', '')}.</p>
+              <p className="muted small">From the words “{reading.quote}”.</p>
               {speaker && reading.technician && reading.technician !== speaker && (
                 <p className="fallback">This is {reading.technician}’s job, not yours. Check it is the one you mean before sending.</p>
               )}
@@ -169,9 +162,6 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 }}>{yes?.[reading.kind] ?? YES[reading.kind]}</button>}
               </div>
             </>
-          )}
-          {reading.fell_back_because && (
-            <p className="fallback small">The model was not used: {reading.fell_back_because}. Plain rules read this note instead.</p>
           )}
         </div>
       )}

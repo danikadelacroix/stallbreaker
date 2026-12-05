@@ -33,7 +33,7 @@ export function ShareDay() {
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true) } catch { /* the link is in the box to copy by hand */ }
   }
-  const leave = () => { leaveSharedDay(); window.location.assign('/demo') }
+  const leave = () => { leaveSharedDay(); window.location.assign('/') }
 
   return (
     <>
@@ -42,7 +42,7 @@ export function ShareDay() {
       </button>
       <dialog ref={box} className="share" aria-labelledby="share-h">
         <h2 id="share-h">Use this day on another device</h2>
-        <p>Scan the code with a phone, or open the link on another laptop. Both devices then work on the same day: one person can be the technician while another is the service manager. What one does shows on the other within a few seconds.</p>
+        <p>Scan the code with a phone, or open the link on another laptop, and sign in there as someone else. Both devices work on the same day, and what one does shows on the other within a few seconds.</p>
         <div className="share-code">
           {code
             ? (

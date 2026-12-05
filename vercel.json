@@ -14,6 +14,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/app/(.*)",
+      "destination": "/index.html"
+    },
+    {
       "source": "/demo",
       "destination": "/index.html"
     },

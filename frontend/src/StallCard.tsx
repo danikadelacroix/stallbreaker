@@ -78,22 +78,15 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
   )
 }
 
-/** Who wrote the customer messages on a plan, and that a model's were checked (spec 103 rule 8). Null when nobody is told anything. */
-function byLine(w: PlanWords): string | null {
-  if (w.messages.length === 0) return null
-  const model = w.messages.map((m) => m.written_by).find((by) => by.startsWith('model: '))?.replace('model: ', '')
-  const one = w.messages.length === 1
-  if (w.fell_back_because) return `Fixed wording was used where the model's message could not be: ${w.fell_back_because}.`
-  if (model) return `${one ? 'Message' : 'Messages'} drafted by ${model}. Every time and number in ${one ? 'it' : 'them'} was checked against the plan.`
-  return `${one ? 'Message' : 'Messages'} in fixed wording. A model drafts ${one ? 'it' : 'them'} once one is set up.`
-}
+/** True for a customer message a model drafted: it is marked so the person sending it reads it first (spec 131 rule 4). */
+const aiDraft = (m: PlanWords['messages'][number]) => m.written_by.startsWith('model: ')
 
 function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
   const nr = p.no_replan
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
   const proven = (
     <span className={`badge ${o.proven_best ? 'ok' : 'warn'}`}>
-      {o.proven_best ? `Proven best in ${o.solve_seconds.toFixed(2)} s` : 'Best found within the time limit'}
+      {o.proven_best ? 'Proven best' : 'Best found in time'}
     </span>
   )
   const needs = (
@@ -127,7 +120,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
       <header><p className="plan-kicker">{title}</p>{proven}</header>
       <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
       <div className="plan-why" aria-live="polite">
-        <p className="plan-why-h">Why this plan <span>from the plan's own numbers</span></p>
+        <p className="plan-why-h">Why this plan</p>
         <p className="plan-why-text">{words ? words.reason : writing ? 'Writing the reason…' : 'The reason could not be loaded. The numbers below are the plan.'}</p>
       </div>
       <ul className="plan-numbers">
@@ -145,11 +138,10 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
         <div className="plan-told">
           <p className="plan-why-h">What the customer is told <span>a draft: nothing is sent</span></p>
           {words.messages.map((m) => (
-            <blockquote key={m.ro_id}><span className="msg-label">{m.ro_id} · {m.vehicle}</span>{m.text}</blockquote>
+            <blockquote key={m.ro_id}><span className="msg-label">{m.ro_id} · {m.vehicle}{aiDraft(m) && ' · AI draft'}</span>{m.text}</blockquote>
           ))}
         </div>
       )}
-      {words && byLine(words) && <p className="plan-by">{byLine(words)}</p>}
       {buttons}
     </article>
   )

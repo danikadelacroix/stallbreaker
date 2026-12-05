@@ -41,7 +41,7 @@ function markShared() {
 /** The link that opens this day in another browser. Asking for it marks the day as shared. */
 export function shareLink(): string {
   markShared()
-  return `${window.location.origin}/demo#join=${dayId()}`
+  return `${window.location.origin}/#join=${dayId()}`
 }
 /** If the address carries a day to join, use that day from now on and take its id out of the address bar. True if it did. */
 export function joinFromAddress(): boolean {
@@ -60,6 +60,7 @@ export function leaveSharedDay() {
   memoryVersion = 0
   memoryShared = 0
   try { localStorage.removeItem(DAY_KEY); localStorage.removeItem(`${DAY_KEY}-v`); localStorage.removeItem(SHARED_KEY) } catch { /* this page only */ }
+  forgetSeen()
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -74,8 +75,25 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     const detail = body && typeof body.detail === 'string' ? body.detail : `Request failed (${res.status})`
     throw new Error(detail)
   }
-  return res.json() as Promise<T>
+  const body = await res.json() as T
+  remember(path, body)
+  return body
 }
+
+/** The last answers seen, so a page that opens after another paints at once and then refreshes (spec 130 rule 7). */
+export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null } = { day: null, roles: null, log: null, precheck: null }
+const isDay = (x: unknown): x is Day => !!x && typeof x === 'object' && 'orders' in x && 'store' in x
+function remember(path: string, body: unknown) {
+  const inner = body && typeof body === 'object' ? body as { day?: unknown; precheck?: unknown } : {}
+  if (isDay(body)) seen.day = body
+  else if (isDay(inner.day)) seen.day = inner.day
+  if (path === '/api/roles') seen.roles = body as RolesNow
+  if (path === '/api/log') seen.log = body as LogEntry[]
+  if (path === '/api/precheck') seen.precheck = body as Precheck
+  else if (inner.precheck) seen.precheck = inner.precheck as Precheck
+}
+/** Forget what was seen: the day was left for another. */
+export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null }
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getDay = () => call<Day>('/api/day')
