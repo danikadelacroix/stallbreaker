@@ -13,7 +13,7 @@ screen. Each should open the app and see their own part of the job, in their own
 **Entering**
 
 1. "Open the demo" leads to a role picker at `/demo`: three cards, each saying who the person is and what they do here. Each role has its own address (`/demo/manager`, `/demo/technician`, `/demo/parts`), and the header of every view can switch role.
-2. These are demo roles. There is no sign-in, and the limits below are limits of each screen, not access control on the API. The picker says so.
+2. These are demo roles. There is no sign-in, and the limits below are limits of each screen, not access control on the API. The front page says there is no account to make (spec 128 rule 7).
 3. All roles share the one demo day. What one role does shows up in the others: each view checks for news every few seconds while its tab is visible.
 
 **Technician**

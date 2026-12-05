@@ -33,9 +33,9 @@ technician's first action below the fold, notes lost on failure, numbers that mi
 
 **The walkthrough and the first screen**
 
-8. The demo walks in the order the work happens: the technician reports, the service manager approves, the parts counter follows up. The landing page, the role picker and each start-here guide say the same, and no step asks for something an earlier step has made impossible.
+8. The demo walks in the order the work happens: the technician reports, the service manager approves, the parts counter follows up. The landing page and each start-here guide say the same, the role picker numbers its cards in that order (spec 128), and no step asks for something an earlier step has made impossible.
 9. On a 375 × 667 phone, the technician's next job and its "Report missing" buttons are on the first screen.
-10. The landing page's still of the decision has no button that looks real; its one action opens the demo.
+10. The landing page's pictures of the product are links into the demo: whatever looks like a button in them opens the demo at that screen (spec 128 rule 5).
 
 **Honest numbers and claims**
 
