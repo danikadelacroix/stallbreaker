@@ -1,6 +1,6 @@
 # 128 A front page that shows the product instead of explaining it
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 115, 116, 118, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`, `frontend/src/roles/RolePicker.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 115, 116, 118, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`, `frontend/src/roles/RolePicker.tsx`
 
 ## Why
 
@@ -29,8 +29,8 @@ a heading and a line.
    most one short line under it.
 4. Get started gives three short steps (open the demo shop, choose your role, bring a teammate in on
    another device) and the button.
-5. Every picture is a link into the demo at that screen, so whatever looks like a button in it opens
-   the demo. The words and numbers in the pictures are the demo day's own for RO-1013 at 10:30.
+5. Every picture is a link into the demo, so whatever looks like a button in it opens the demo: the
+   first-screen picture opens the role picker, and each how-it-works picture opens that role's screen. The words and numbers in the pictures are the demo day's own for RO-1013 at 10:30.
 6. No block of text on the page is longer than one sentence, except the get-started steps.
 
 **The role picker**
@@ -57,6 +57,14 @@ a heading and a line.
 | M3 | Rule 7: the role picker has no paragraph under the cards | manual |
 | M4 | Rule 8: no sideways scroll at 375 px; no blue, purple or gradient in `landing.css` | manual, a grep |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 5 Dec 2026, locally in Chrome. M1: the page at 1280 px in light and at 375 px in dark; at
+phone width the first-screen picture shows the decision and the board, without the plan card. M2: the
+three pictures in order, each linking to its role's screen, none cut off. M3: the role picker has no
+paragraph under the cards. M4: no sideways scroll at 375 px, and `landing.css` has no blue, purple or
+gradient. The numbers in the pictures were read from the API for RO-1013 at 10:30.
 
 ## Out of scope
 

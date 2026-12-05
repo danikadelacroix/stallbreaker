@@ -35,7 +35,6 @@ export function RolePicker({ joined = false }: { joined?: boolean }) {
               </li>
             ))}
           </ol>
-          <p className="lp-note">New here? Follow the work: start as the technician and report the missing part, then switch to the service manager to approve a plan, then the parts counter to follow the order. These are demo roles: there is no sign-in. This demo day is yours alone: other visitors get their own, and it stays as you left it.</p>
         </section>
       </main>
     </div>
