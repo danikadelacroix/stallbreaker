@@ -1,6 +1,6 @@
 # 128 A front page that reads like the product
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 115, 116, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 115, 116, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`
 
 ## Why
 
@@ -76,6 +76,15 @@ only what StallBreaker does today.
 | M3 | Rule 9: both themes; no sideways scroll at 375 px; no blue, purple or gradient in the styles | manual, a grep of `landing.css` |
 | M4 | The role picker at `/demo`, which shares the front page's styles, still looks as before | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 5 Dec 2026, locally in Chrome. M1: the first screen at 1280 px (dark and light) and at 375 px.
+M2: the three tabs switch by click and by arrow keys and show `roleInfo.ts`'s lists; the table was
+checked against `TechnicianView.tsx`, `App.tsx`, `PartsView.tsx` and `OrderPanel.tsx`. M3: no sideways
+scroll at 375 px, the table fits without scrolling, and `landing.css` has no blue, purple or gradient.
+M4: the role picker at `/demo` looks as before. The plan numbers in the pictures are the demo day's
+own for RO-1013 at 10:30, read from the API.
 
 ## Out of scope
 
