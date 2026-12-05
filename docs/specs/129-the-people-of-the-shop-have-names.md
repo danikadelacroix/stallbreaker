@@ -1,6 +1,6 @@
 # 129 The people of the shop have names
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 002, 103, 116 · **Code:** `backend/people.py`, `backend/seed.py`, `backend/db.py`, `backend/repo.py`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 002, 103, 116 · **Code:** `backend/people.py`, `backend/seed.py`, `backend/db.py`, `backend/repo.py`
 
 ## Why
 

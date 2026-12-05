@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from shopcore import Bay, Job, Shop, Tech, dispatch_edd, initial_plan, metrics, validate  # noqa: E402
 
-from . import db  # noqa: E402
+from . import db, people  # noqa: E402
 
 DEFAULT_SEED = 2026
 START_CLOCK = 150  # 10:30, minutes after 08:00
@@ -134,7 +134,8 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
     techs = [Tech(TECH_NAMES[i], frozenset(SKILLSETS[i % len(SKILLSETS)])) for i in range(10)]
     bays = [Bay(f"Bay {i + 1}", "lift") for i in range(8)] + [Bay(f"Bay {i + 9}", "flat") for i in range(2)]
     for t in techs:
-        ex("INSERT INTO technicians VALUES (?, ?, ?)", (t.id, t.id, json.dumps(sorted(t.skills))))
+        ex("INSERT INTO technicians VALUES (?, ?, ?)", (t.id, people.technician_name(t.id), json.dumps(sorted(t.skills))))
+    conn.executemany("INSERT INTO staff VALUES (?, ?, ?)", people.STAFF)
     for b in bays:
         ex("INSERT INTO bays VALUES (?, ?, ?)", (b.id, b.id, b.kind))
 
@@ -153,8 +154,8 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
     for rid, vehicle, jt, release, promise in _work_orders(rng, n_orders):
         code, desc, minutes, skill, kinds, kit, _w = jt
         roll_out, set_up = MOVABLE.get(code, (None, 0))
-        ex("INSERT INTO repair_orders VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-           (rid, vehicle, code, desc, minutes, skill, json.dumps(kinds), release, promise, roll_out, set_up))
+        ex("INSERT INTO repair_orders VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+           (rid, vehicle, code, desc, minutes, skill, json.dumps(kinds), release, promise, roll_out, set_up, people.customer_of(rid)))
         for pid, qty in kit.items():
             ex("INSERT INTO ro_parts VALUES (?, ?, ?)", (rid, pid, qty))
         jobs.append(Job(rid, desc, minutes, skill, tuple(kinds), due=promise, release=release))

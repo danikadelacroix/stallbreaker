@@ -10,6 +10,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS stores (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_home INTEGER NOT NULL, shuttle_minutes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS suppliers (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, lead_minutes INTEGER NOT NULL, surcharge REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS technicians (id TEXT PRIMARY KEY, name TEXT NOT NULL, skills TEXT NOT NULL);
+-- The people who sign in besides the technicians (spec 129). role: 'manager' or 'parts'.
+CREATE TABLE IF NOT EXISTS staff (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bays (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS parts (id TEXT PRIMARY KEY, name TEXT NOT NULL, unit_cost REAL NOT NULL, series_id TEXT);
 CREATE TABLE IF NOT EXISTS stock (store_id TEXT NOT NULL, part_id TEXT NOT NULL, on_hand INTEGER NOT NULL, PRIMARY KEY (store_id, part_id));
@@ -20,7 +22,7 @@ CREATE TABLE IF NOT EXISTS job_type_parts (code TEXT NOT NULL, part_id TEXT NOT 
 CREATE TABLE IF NOT EXISTS repair_orders (
   id TEXT PRIMARY KEY, vehicle TEXT NOT NULL, job_code TEXT NOT NULL, description TEXT NOT NULL, minutes INTEGER NOT NULL,
   skill TEXT NOT NULL, bay_kinds TEXT NOT NULL, release_min INTEGER NOT NULL, promise_min INTEGER NOT NULL,
-  roll_out_min INTEGER, set_up_min INTEGER NOT NULL DEFAULT 0);
+  roll_out_min INTEGER, set_up_min INTEGER NOT NULL DEFAULT 0, customer TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS ro_parts (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, qty INTEGER NOT NULL, PRIMARY KEY (ro_id, part_id));
 CREATE TABLE IF NOT EXISTS assignments (ro_id TEXT PRIMARY KEY, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, tech_id TEXT NOT NULL, bay_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -42,7 +44,7 @@ CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_min INTEGER NOT NULL, log_id INTEGER NOT NULL, kind TEXT NOT NULL,
   ro_id TEXT NOT NULL, who TEXT, title TEXT NOT NULL, text TEXT NOT NULL, written_by TEXT, done_min INTEGER, closed_because TEXT);
 """
-TABLES = ["stores", "suppliers", "technicians", "bays", "parts", "stock", "job_types", "job_type_parts",
+TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
           "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices"]
 
 
@@ -69,6 +71,11 @@ def connect(path=None):
             for row in conn.execute("SELECT rowid, ro_id, part_id, source_id, requested_min FROM sourced").fetchall():
                 identity = uuid5(namespace, repr(tuple(row)))
                 conn.execute("UPDATE sourced SET request_id = ? WHERE rowid = ?", (identity.hex, row["rowid"]))
+        if "customer" not in columns("repair_orders"):  # a day saved before the people had names (spec 129)
+            conn.execute("ALTER TABLE repair_orders ADD COLUMN customer TEXT NOT NULL DEFAULT ''")
+        from .people import fill
+
+        fill(conn)
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS proposal_public_id ON proposals(public_id)")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS supplier_request_id ON sourced(request_id)")
     seed_value = get_meta(conn, "seed")

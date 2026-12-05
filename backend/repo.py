@@ -125,7 +125,7 @@ def day(conn):
     for r in conn.execute("SELECT * FROM repair_orders ORDER BY id"):
         a = assign.get(r["id"])
         orders.append({
-            "id": r["id"], "vehicle": r["vehicle"], "description": r["description"], "minutes": r["minutes"], "skill": r["skill"],
+            "id": r["id"], "customer": r["customer"], "vehicle": r["vehicle"], "description": r["description"], "minutes": r["minutes"], "skill": r["skill"],
             "release_min": max(r["release_min"], arrivals.get(r["id"], 0)), "vehicle_ready_min": r["release_min"],
             "promise_min": r["promise_min"], "parts": needs.get(r["id"], []),
             "roll_out_min": r["roll_out_min"], "set_up_min": r["set_up_min"],
@@ -149,6 +149,7 @@ def day(conn):
         "sister_stores": [{"id": r["id"], "name": r["name"], "shuttle_minutes": r["shuttle_minutes"]} for r in conn.execute("SELECT * FROM stores WHERE is_home = 0 ORDER BY shuttle_minutes")],
         "now_min": now, "day_start_clock": "08:00", "horizon_min": 600,
         "plan_version": db.get_meta(conn, "plan_version", 1),
+        "staff": [{"id": r["id"], "name": r["name"], "role": r["role"]} for r in conn.execute("SELECT * FROM staff ORDER BY rowid")],
         "technicians": [{"id": r["id"], "name": r["name"], "skills": json.loads(r["skills"])} for r in conn.execute("SELECT * FROM technicians ORDER BY rowid")],
         "bays": [{"id": r["id"], "name": r["name"], "kind": r["kind"]} for r in conn.execute("SELECT * FROM bays ORDER BY rowid")],
         "orders": orders,
