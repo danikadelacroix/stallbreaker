@@ -244,13 +244,8 @@ export function Landing() {
               <h4>Demo shop</h4>
               <a href="/demo">Choose a role</a>{ROLES.map((r) => <a key={r.id} href={`/demo/${r.id}`}>{r.name}</a>)}
             </nav>
-            <nav aria-label="Project">
-              <h4>Project</h4>
-              <a href="https://github.com/danikadelacroix/stallbreaker">Source on GitHub</a>
-              <a href="https://github.com/danikadelacroix/stallbreaker/tree/main/docs/specs">Specs</a>
-            </nav>
           </div>
-          <p className="lp-footer-note">All shop data is simulated; part demand history is real (Monash car parts dataset). Not connected to any dealer system. Built for Tekion’s Tek Qubit 2026.</p>
+          <p className="lp-footer-note">Demo environment: the shop and its data are simulated.</p>
         </div>
       </footer>
     </div>

@@ -148,7 +148,7 @@
 
 /* footer */
 .lp-footer { padding: 48px 0 40px; }
-.lp-footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
+.lp-footer-grid { display: grid; grid-template-columns: 3fr 1fr; gap: 32px; }
 @media (max-width: 700px) { .lp-footer-grid { grid-template-columns: 1fr 1fr; } .lp-footer-brand { grid-column: 1 / -1; } }
 .lp-footer-brand p { color: var(--slate); font-size: 14px; line-height: 1.55; margin-top: 12px; max-width: 300px; }
 .lp-footer nav { display: flex; flex-direction: column; gap: 9px; }

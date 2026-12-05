@@ -19,7 +19,8 @@ a heading and a line.
 
 1. The page has four parts and nothing else: the header, a first screen, how it works, and get
    started, then the footer. No roles section, no table of who can do what, no feature cards, no
-   list of safeguards, no closing band.
+   list of safeguards, no closing band. The footer has the name, one line, the links into the demo shop, and a note that
+   the data is simulated: no links to source code or specs, and no word on where it was built.
 2. The first screen has a heading, one sentence, and one button, "Open the demo shop", next to a
    picture of the service manager's screen: the stall waiting for a decision, the recommended plan,
    and the board with the stalled job moved.
