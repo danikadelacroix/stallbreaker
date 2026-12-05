@@ -43,7 +43,10 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [125 The people a plan changes are told](125-the-people-a-plan-changes-are-told.md) | Built | `tests/test_told.py`, manual checks |
 | [126 Reports and supplier replies that hold](126-reports-and-supplier-replies-that-hold.md) | Built (Anjali Rajput) | `tests/test_claims.py`, `tests/test_days.py`, `tests/test_handoffs.py` |
 | [127 The day reads true from start to end](127-the-day-reads-true-end-to-end.md) | Built | `tests/test_reads_true.py`, manual checks |
-| [128 A front page that shows the product instead of explaining it](128-a-front-page-that-reads-like-the-product.md) | Built | manual checks |
+| [128 A front page that shows the product instead of explaining it](128-a-front-page-that-reads-like-the-product.md) | Replaced by 130 | |
+| [129 The people of the shop have names](129-the-people-of-the-shop-have-names.md) | Proposed | `tests/test_people.py` |
+| [130 Sign in, then an app with pages](130-sign-in-and-an-app-with-pages.md) | Proposed | manual checks |
+| [131 Screens that do not explain themselves](131-screens-that-do-not-explain-themselves.md) | Proposed | manual checks |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

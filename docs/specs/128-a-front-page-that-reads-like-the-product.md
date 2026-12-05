@@ -1,6 +1,6 @@
 # 128 A front page that shows the product instead of explaining it
 
-**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 115, 116, 118, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`, `frontend/src/roles/RolePicker.tsx`
+**Status:** Replaced by 130 (sign-in is the front door) · **Owner:** danikadelacroix · **Depends on:** 115, 116, 118, 122, 123 · **Code:** `frontend/src/Landing.tsx`, `frontend/src/landing.css`, `frontend/src/roles/RolePicker.tsx`
 
 ## Why
 
