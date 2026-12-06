@@ -44,11 +44,12 @@ its promise. Nobody was told the job could go back to where it started.
 
 **A part that comes early**
 
-7. When an ordered part is marked received before its job is due to start, and nothing else the
-   job needs is outstanding, the shop works out whether the job could finish sooner: first with
-   no other job moving, then with the jobs that the plan approved for that part had moved, free
-   to move again. No other job may end later than it does now. The earlier finish wins, and
-   when both are the same, the one that moves nothing else.
+7. When a part that a plan was approved for is marked received before its job is due to start
+   (or to go on, for a car waiting in its bay), and nothing else the job needs is outstanding,
+   the shop works out whether the job could finish sooner: first with no other job moving, then
+   with the jobs that plan had moved free to move again. No other job may end later than it
+   does now. The earlier finish wins, and when both are the same, the one that moves nothing
+   else. A part ordered ahead for a job that never moved changes nothing when it comes early.
 8. The job keeps its technician and its bay where they are free. A car waiting in its bay stays
    in that bay.
 9. If the job can finish sooner, the service manager gets one item, "Part came early", that
@@ -79,13 +80,14 @@ between the receipt and the answer.
 | A2 | Rule 2: "in an hour" counts from now | `test_in_an_hour_counts_from_now` |
 | A3 | Rule 3: a length with no word for late gives no new time | `test_a_length_alone_is_not_a_delay` |
 | A4 | Rule 5: a note with a new clock time and no repair order reads as the one ordered part it names | `test_a_new_time_with_no_repair_order` |
-| A5 | Rule 5: two ordered parts that fit come back unclear; a named source picks one | `test_two_parts_that_fit_ask_for_the_number` |
+| A5 | Rule 5: two ordered parts that fit come back unclear; the number, or the technician who wrote it, picks one | `test_two_parts_that_fit_ask_for_the_number` |
 | A6 | Rule 6: the 112 test notes read exactly as before | `tests/test_intake.py` (the published scores) |
 | A7 | Rules 7, 9: a part received before its job starts puts "Part came early" on the service manager's list and moves nothing | `test_an_early_part_is_offered_not_applied` |
 | A8 | Rules 7, 8, 11: "Move it up" puts the job where it can finish soonest, moves no other job later, tells the technicians and is kept in the log | `test_move_it_up` |
 | A9 | Rules 9, 12: a technician and the parts counter are refused; pressing it twice changes nothing | `test_who_may_move_it_up` |
 | A10 | Rule 10: the item goes away once the clock reaches the job's planned start | `test_the_offer_goes_when_it_is_no_use` |
 | A11 | Rule 11: an untold customer message is closed when the car is ready by its promise again | `test_the_customer_message_follows_the_move` |
+| A12 | Rules 7, 8: a car waiting in its bay goes on in that bay as soon as its part is in, and a part ordered ahead is not offered | `test_a_car_waiting_in_its_bay_goes_on_early` |
 | M1 | Rules 5, 9, 11 on screen as the parts counter, the service manager and the technician | manual |
 | B1 | The frontend builds | `npm run build` in CI |
 
