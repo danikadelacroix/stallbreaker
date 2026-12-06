@@ -1,0 +1,101 @@
+"""Today, the service manager's first page (spec 132).
+
+How many promises are safe, what is stuck, what is on its way and which bays are free, in one
+read of the day. Nothing here changes the day.
+"""
+from . import repo
+
+DUE_NEXT = 6  # how many promises "Promised next" lists
+
+
+def group(order):
+    """Which of the three groups an order is in (rule 3): late, at risk or on time."""
+    if order["late"]:
+        return "late"
+    waiting = any(p["shortfall"] or p["reported_missing"] or (p["request"] or {}).get("chase") for p in order["parts"])
+    return "at_risk" if waiting and order["status"] != "done" else "on_time"
+
+
+def _lower(name):
+    return name[:1].lower() + name[1:]
+
+
+def _why(order, state):
+    """One line on why a promise is late or at risk (rule 9)."""
+    if state == "late":
+        return f"Planned finish {repo.clock(order['end_min'])}, promised {repo.clock(order['promise_min'])}."
+    for p in order["parts"]:
+        request, name = p["request"], _lower(p["name"])
+        if request and request["chase"] == "no_answer":
+            return f"{request['source_name']} has not confirmed the {name}, due {repo.clock(request['arrives_min'])}."
+        if request and request["chase"] == "not_here":
+            return f"The {name} from {request['source_name']} was due {repo.clock(request['arrives_min'])} and is not here."
+        if p["reported_missing"]:
+            return f"The {name} was reported missing, and none is ordered."
+        if p["shortfall"]:
+            return f"No {name} on the shelf, and none ordered."
+    return ""
+
+
+def _due(order):
+    """When a job waiting in its bay without a plan can go on: when its last ordered part is due, if any is ordered."""
+    due = [p["request"]["arrives_min"] for p in order["parts"] if p["request"] and p["request"]["state"] != "received"]
+    return max(due) if due else None
+
+
+def _bays(day):
+    """Every bay as it is right now (rule 6)."""
+    now, orders = day["now_min"], {o["id"]: o for o in day["orders"]}
+    planned = [o for o in day["orders"] if o["start_min"] is not None]
+    out = []
+    for bay in day["bays"]:
+        here = [s for s in day["segments"] if s["bay"] == bay["id"] and s["start_min"] <= now < s["end_min"]]
+        held = next((s for s in here if s["kind"] == "hold"), None)  # taken apart, and waiting in the bay for its part
+        leaving = next((s for s in here if s["kind"] == "done"), None)  # still being made ready to roll out
+        job = next((o for o in planned if o["bay"] == bay["id"] and o["start_min"] <= now < o["end_min"]
+                    and o["status"] in ("in_progress", "waiting_for_part")), None)
+        if held:
+            o = orders[held["ro_id"]]
+            state, technician, until = "waiting_for_part", o["technician"], held["end_min"]
+        elif leaving:
+            o = orders[leaving["ro_id"]]
+            state, technician, until = "working", leaving["technician"], leaving["end_min"]
+        elif job:
+            o, technician = job, job["technician"]
+            state, until = ("working", job["end_min"]) if job["status"] == "in_progress" else ("waiting_for_part", _due(job))
+        else:
+            o, state, technician, until = None, "free", None, None
+        ahead = [x for x in planned if x["bay"] == bay["id"] and x["start_min"] >= now and x["status"] != "done" and x is not o]
+        nxt = min(ahead, key=lambda x: (x["start_min"], x["id"])) if ahead else None
+        out.append({"id": bay["id"], "name": bay["name"], "kind": bay["kind"], "state": state,
+                    "ro_id": o["id"] if o else None, "description": o["description"] if o else None,
+                    "technician": technician, "until_min": until,
+                    "next": {"ro_id": nxt["id"], "start_min": nxt["start_min"]} if nxt else None})
+    return out
+
+
+def run(conn):
+    day = repo.day(conn)
+    orders = day["orders"]
+    groups = {o["id"]: group(o) for o in orders}
+    on_the_way = sorted(
+        ({"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"], "source_name": p["request"]["source_name"],
+          "arrives_min": p["request"]["arrives_min"], "state": p["request"]["state"], "chase": p["request"]["chase"]}
+         for o in orders for p in o["parts"] if p["request"] and p["request"]["state"] != "received"),
+        key=lambda w: (w["arrives_min"], w["ro_id"], w["part_id"]))
+    still_open = sorted((o for o in orders if o["status"] != "done"), key=lambda o: (o["promise_min"], o["id"]))
+    count = lambda status: sum(o["status"] == status for o in orders)
+    to_watch = sorted((o for o in orders if groups[o["id"]] != "on_time"), key=lambda o: (groups[o["id"]] != "late", o["promise_min"], o["id"]))
+    return {
+        "now_min": day["now_min"],
+        "promises": {"total": len(orders), **{g: sum(v == g for v in groups.values()) for g in ("on_time", "at_risk", "late")}},
+        "work": {"done": count("done"), "in_progress": count("in_progress"), "waiting_for_part": count("waiting_for_part"),
+                 "to_start": count("scheduled") + count("unplanned")},
+        "bays": _bays(day),
+        "parts_on_the_way": on_the_way,
+        "parts_spend": round(conn.execute("SELECT COALESCE(SUM(cost), 0) FROM sourced").fetchone()[0], 2),
+        "watch": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
+                   "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]], "why": _why(o, groups[o["id"]])} for o in to_watch],
+        "due_next": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
+                      "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]]} for o in still_open[:DUE_NEXT]],
+    }

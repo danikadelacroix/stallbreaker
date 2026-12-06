@@ -34,10 +34,12 @@ their name always in the same place.
    switch and the person signed in.
 6. The pages. Service manager: Schedule (first), Repair orders, Activity. Technician: My jobs.
    Parts counter: Parts on order (first), Parts check. The sidebar marks the page that is open and
-   shows a count on the page where something waits on the person.
+   shows a count on the page where something waits on the person. Later specs add pages: Today,
+   now the service manager's first page (132), and Stock for the parts counter (133).
 7. Moving between pages does not reload the app, and the frame does not flicker.
 8. The bell shows how many things wait on the person and lists them. Picking one opens the page
-   where it is done.
+   where it is done. Since 134 the bell counts what the person has not seen yet and lists what
+   happened, with what waits as its first line.
 9. The person's menu shows their name and job, switches to another person in one step, and signs
    out.
 10. The demo tag opens a small menu: that the shop and its data are simulated, "Use another

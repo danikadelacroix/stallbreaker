@@ -246,6 +246,11 @@ def record_shortage(conn, ro_id, part_id):
             INSERT INTO reported_shortages (ro_id, part_id) VALUES (?, ?)
             ON CONFLICT (ro_id, part_id) DO NOTHING
         """, pair)
+        if inserted.rowcount == 1:  # the day's log keeps the report, with whose job it is (spec 134 rule 7)
+            told = conn.execute("""SELECT a.tech_id, COALESCE(p.name, ?) AS part FROM assignments a
+                                   LEFT JOIN parts p ON p.id = ? WHERE a.ro_id = ?""", (part_id, part_id, ro_id)).fetchone()
+            conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'shortage_reported', ?)",
+                         (db.get_meta(conn, "now_min", 0), json.dumps({"ro_id": ro_id, "part": told["part"], "technician": told["tech_id"]})))
     return inserted.rowcount == 1
 
 

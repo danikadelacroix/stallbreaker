@@ -75,6 +75,14 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'shortage_reported') {
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {String(d.part)} reported missing{d.technician ? ` (${String(d.technician)}\u2019s job)` : ''}.</p>
+              </li>
+            )
+          }
+          if (e.kind !== 'morning_plan') return null
           return (
             <li key={e.id}>
               <p><time>{clock(e.at_min)}</time> Morning plan: {String(d.orders)} repair orders, {String(d.missed_promises)} promises missed.</p>

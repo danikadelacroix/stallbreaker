@@ -196,3 +196,42 @@ export interface PlanWords {
   /** Set when a model was set up and some piece of its text was not used. */
   fell_back_because: string | null
 }
+
+/** Which group a promise is in (spec 132 rule 3). */
+export type PromiseState = 'on_time' | 'at_risk' | 'late'
+
+/** One bay as it is right now (spec 132 rule 6). */
+export interface BayNow {
+  id: string; name: string; kind: string; state: 'working' | 'waiting_for_part' | 'free'
+  ro_id: string | null; description: string | null; technician: string | null
+  /** When the work ends, or when the part it waits for is due. Null: nothing is ordered yet. */
+  until_min: number | null
+  next: { ro_id: string; start_min: number } | null
+}
+
+/** The service manager's first page (spec 132). */
+export interface Today {
+  now_min: number
+  promises: { total: number; on_time: number; at_risk: number; late: number }
+  work: { done: number; in_progress: number; waiting_for_part: number; to_start: number }
+  bays: BayNow[]
+  parts_on_the_way: { ro_id: string; part_id: string; part_name: string; source_name: string; arrives_min: number; state: 'requested' | 'confirmed'; chase: 'no_answer' | 'not_here' | null }[]
+  parts_spend: number
+  /** The promises that are late or at risk, late first, each with why (spec 132 rule 9). */
+  watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string }[]
+  due_next: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState }[]
+}
+
+/** One part on the shelf, with who needs it today and who could lend one (spec 133). */
+export interface StockPart {
+  part_id: string; name: string; unit_cost: number; status: 'short' | 'on_order' | 'enough'
+  on_hand: number; needed: number; spare: number; short: number; on_order: number; next_arrival_min: number | null
+  stores: { id: string; name: string; on_hand: number; can_lend: boolean; safe: boolean; risk: number | null; basis: string | null }[]
+  jobs: { ro_id: string; qty: number; start_min: number | null; state: 'on_shelf' | 'short' | 'reported' | 'on_order' | 'received'; source_name: string | null; arrives_min: number | null }[]
+}
+export interface Stock { counted_min: number; now_min: number; parts: StockPart[] }
+
+/** One thing that happened today, as the person signed in is told it (spec 134). */
+export interface FeedItem { id: string; at_min: number; kind: string; ro_id: string | null; text: string; page: 'today' | 'schedule' | 'activity' | 'jobs' | 'parts' }
+/** `epoch` changes when the day is reset, so what was seen starts again. */
+export interface Feed { epoch: number; items: FeedItem[] }

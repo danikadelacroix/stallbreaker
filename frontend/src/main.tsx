@@ -4,6 +4,8 @@ import './index.css'
 import App from './App.tsx'
 import { SignIn } from './SignIn.tsx'
 import { ActivityPage } from './ActivityPage.tsx'
+import { TodayPage } from './TodayPage.tsx'
+import { StockPage } from './StockPage.tsx'
 import { TechnicianView } from './roles/TechnicianView.tsx'
 import { PartsView } from './roles/PartsView.tsx'
 import { joinFromAddress } from './api.ts'
@@ -34,7 +36,8 @@ function Root() {
   if (to) return null
   if (path === '/' || !session) return <SignIn joined={joined} />
   if (session.role === 'technician') return <TechnicianView />
-  if (session.role === 'parts') return <PartsView page={path === '/app/parts-check' ? 'check' : 'orders'} />
+  if (session.role === 'parts') return path === '/app/stock' ? <StockPage /> : <PartsView page={path === '/app/parts-check' ? 'check' : 'orders'} />
+  if (path === '/app/today') return <TodayPage />
   return path === '/app/activity' ? <ActivityPage /> : <App page={path === '/app/orders' ? 'orders' : 'schedule'} />
 }
 

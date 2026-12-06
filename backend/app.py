@@ -3,14 +3,15 @@ import asyncio
 import functools
 import logging
 import os
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import days, db, intake, llm, notices, precheck, repo, roles, seed, stalls
+from . import days, db, feed, intake, llm, notices, precheck, repo, roles, seed, stalls, stock, today
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -319,6 +320,32 @@ def get_precheck():
 def get_roles():
     """What waits on the technician, the service manager and the parts counter, and whose turn it is (spec 122)."""
     return roles.now(conn())
+
+
+@app.get("/api/today")
+@one_at_a_time
+def get_today():
+    """The service manager's first page: promises, work, bays and parts on the way (spec 132). Changes nothing."""
+    return today.run(conn())
+
+
+@app.get("/api/stock")
+@one_at_a_time
+def get_stock():
+    """The parts shelf: what is here, needed, short and on order, and what the sister stores hold (spec 133). Changes nothing."""
+    return stock.run(conn())
+
+
+@app.get("/api/feed")
+@one_at_a_time
+def get_feed(role: Literal["manager", "technician", "parts"], technician: str | None = Query(default=None, min_length=1, max_length=40)):
+    """What happened today for one person, newest first (spec 134). Changes nothing."""
+    if role == "technician" and technician is None:
+        raise HTTPException(status_code=422, detail="Say which technician.")
+    try:
+        return feed.read(conn(), role, technician)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="That technician is not on this day.")
 
 
 @app.post("/api/notices/{notice_id}/done")

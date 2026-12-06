@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import './shell.css'
-import type { Day, Journey, RolesNow, TodoItem } from '../types'
-import { clock } from '../api'
+import type { Day, Feed, FeedItem, Journey, RolesNow, TodoItem } from '../types'
+import { clock, dayKey, getFeed, lastFeed } from '../api'
+import { usePoll } from '../usePoll'
 import { Logo } from '../Logo'
 import { ThemeToggle } from '../theme'
 import { Link, go, usePath } from '../router'
@@ -10,7 +11,7 @@ import { HOME, initials, mainPeople, personOf, signIn, signOut, useSession } fro
 import type { Person } from '../session'
 import { Icon } from './Icon'
 import { ShareDay } from './ShareDay'
-import { PAGES, waitingOn } from './roleInfo'
+import { PAGES, todoHeading, todoPage, waitingOn } from './roleInfo'
 import type { Role } from './roleInfo'
 
 const SIDE = 'sb-side'
@@ -85,7 +86,7 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
           </div>
           <div className="top-tools">
             <DemoMenu day={day}>{demo}</DemoMenu>
-            <Bell items={waiting} to={HOME[role]} />
+            <Bell key={`${role}-${who.technician ?? ''}`} role={role} technician={who.technician} waiting={waiting} to={todoPage(role)} />
             <ThemeToggle />
             <PersonMenu day={day} who={who} />
           </div>
@@ -137,32 +138,69 @@ function DemoMenu({ day, children }: { day: Day; children?: ReactNode }) {
   )
 }
 
-const TAGS: Record<TodoItem['kind'], string> = {
-  report: 'Report it', decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead',
-  chase: 'Chase the source', order_ahead: 'Order ahead', confirm: 'Get it confirmed', plan_changed: 'Your plan changed', tell_customer: 'Tell the customer',
+const FEED_PAGE: Record<FeedItem['page'], string> = { today: '/app/today', schedule: '/app/schedule', activity: '/app/activity', jobs: '/app/jobs', parts: '/app/parts' }
+const NEWS: Record<string, string> = {
+  morning_plan: 'Plan ready', shortage_reported: 'Reported missing', parts_ordered_ahead: 'Ordered ahead', plan_approved: 'Plan approved',
+  order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time',
 }
-const heading = (i: TodoItem) => i.title ?? (i.kind === 'order_ahead' ? `${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs` : `${i.ro_id} · ${i.part_name}`)
 
-/** How many things wait on the person, and what they are (spec 130 rule 8). */
-function Bell({ items, to }: { items: TodoItem[]; to: string }) {
+/** What a person did themself is in their list, and is not counted as news to them. */
+const OWN: Record<Role, string[]> = { manager: ['plan_approved'], parts: ['parts_ordered_ahead'], technician: [] }
+
+/** The lines this person has already seen, kept on this browser for this day (spec 134 rule 2). A reset day starts again. */
+function seenLines(key: string, epoch: number | undefined): Set<string> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(key) ?? 'null') as { epoch: number; ids: string[] } | null
+    return new Set(kept && kept.epoch === epoch ? kept.ids : [])
+  } catch { return new Set() }
+}
+
+/** What happened today that concerns the person, newest first, and how many lines they have not seen (spec 134 rules 1 to 3). */
+function Bell({ role, technician, waiting, to }: { role: Role; technician?: string; waiting: TodoItem[]; to: string }) {
   const pop = usePop()
+  const [feed, setFeed] = useState<Feed | null>(() => lastFeed(role, technician))
+  const [marked, setMarked] = useState(0)  // goes up each time the list is marked as seen
+  const [fresh, setFresh] = useState<Set<string>>(new Set())  // the lines that were new when the list was opened
+  const load = useCallback(() => getFeed(role, technician).then(setFeed).catch(() => { /* the next round will try again */ }), [role, technician])
+  useEffect(() => { void load() }, [load])
+  usePoll(load)
+
+  const key = `sb-bell:${dayKey()}:${role}:${technician ?? ''}`
+  const epoch = feed?.epoch
+  const seen = useMemo(() => seenLines(key, epoch), [key, epoch, marked])  // eslint-disable-line react-hooks/exhaustive-deps
+  const items = feed?.items ?? []
+  const unseen = items.filter((i) => !seen.has(i.id) && !OWN[role].includes(i.kind))
+  const toggle = () => {
+    if (!pop.open && feed) {
+      setFresh(new Set(unseen.map((i) => i.id)))
+      try { localStorage.setItem(key, JSON.stringify({ epoch: feed.epoch, ids: items.map((i) => i.id) })) } catch { /* this visit only */ }
+      setMarked((n) => n + 1)
+    }
+    pop.setOpen(!pop.open)
+  }
+  const close = () => pop.setOpen(false)
   return (
     <div className="pop-wrap" ref={pop.ref}>
-      <button type="button" className="bell" aria-expanded={pop.open} aria-label={items.length ? `${items.length} waiting on you` : 'Nothing waits on you'}
-        onClick={() => pop.setOpen(!pop.open)}>
-        <Icon name="bell" size={19} />{items.length > 0 && <span className="bell-count" aria-hidden="true">{items.length}</span>}
+      <button type="button" className="bell" aria-expanded={pop.open} aria-label={unseen.length ? `${unseen.length} new` : 'Nothing new'} onClick={toggle}>
+        <Icon name="bell" size={19} />{unseen.length > 0 && <span className="bell-count" aria-hidden="true">{unseen.length}</span>}
       </button>
       {pop.open && (
         <div className="pop pop-bell">
-          <p className="pop-h">Waiting on you</p>
-          {items.length === 0 ? <p className="pop-text">Nothing waits on you right now.</p> : (
+          <p className="pop-h">Today</p>
+          {waiting.length > 0 && (
+            <Link to={to} className="feed-waits" onClick={close}>
+              <span><b>{waiting.length} {waiting.length === 1 ? 'thing waits' : 'things wait'} on you</b>
+                <small>{todoHeading(waiting[0])}{waiting.length > 1 ? ` and ${waiting.length - 1} more` : ''}</small></span>
+              <Icon name="arrow" size={17} />
+            </Link>
+          )}
+          {items.length === 0 ? <p className="pop-text">Nothing has happened yet today.</p> : (
             <ul className="pop-list">
-              {items.map((i, n) => (
-                <li key={`${i.kind}-${i.ro_id}-${i.part_id}-${i.notice_id ?? n}`}>
-                  <Link to={to} onClick={() => pop.setOpen(false)}>
-                    <span className="pop-tag">{TAGS[i.kind]}</span>
-                    <b>{heading(i)}</b>
-                    {i.kind !== 'tell_customer' && <span className="pop-line">{i.text}</span>}
+              {items.map((i) => (
+                <li key={i.id} className={fresh.has(i.id) ? 'feed-new' : ''}>
+                  <Link to={FEED_PAGE[i.page]} onClick={close}>
+                    <span className="feed-top"><span className="pop-tag">{NEWS[i.kind] ?? 'Update'}</span><time className="mono">{clock(i.at_min)}</time></span>
+                    <span className="feed-text">{i.text}</span>
                   </Link>
                 </li>
               ))}

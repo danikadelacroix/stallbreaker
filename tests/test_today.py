@@ -141,3 +141,19 @@ def test_the_groups_match_the_rule_through_a_stall():
 def test_today_changes_nothing():
     post("/api/reset")
     assert unchanged_by(today)
+
+
+def test_the_promises_to_watch_say_why():
+    post("/api/reset")
+    t = today()
+    assert {w["ro_id"] for w in t["watch"]} == {"RO-1007", "RO-1013", "RO-1017", "RO-1035", "RO-1040"}
+    assert all(w["state"] == "at_risk" for w in t["watch"])
+    assert [w["promise_min"] for w in t["watch"]] == sorted(w["promise_min"] for w in t["watch"])
+    assert "water pump gasket kit" in next(w for w in t["watch"] if w["ro_id"] == "RO-1013")["why"]
+    post("/api/precheck/order")
+    approve(post("/api/stalls", GASKET))
+    t, orders = today(), {o["id"]: o for o in get("/api/day")["orders"]}
+    assert [(w["ro_id"], w["state"]) for w in t["watch"]] == [("RO-1013", "late"), ("RO-1007", "at_risk")]  # late first
+    late = t["watch"][0]
+    assert (late["customer"], late["end_min"]) == (orders["RO-1013"]["customer"], orders["RO-1013"]["end_min"]) and "promised" in late["why"]
+    assert len(t["watch"]) == t["promises"]["at_risk"] + t["promises"]["late"]

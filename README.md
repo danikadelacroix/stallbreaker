@@ -30,7 +30,14 @@ stores, a vendor and an OEM depot) on a schedule board.
   is read when they stop talking and read back aloud, and they confirm with one button. The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said and orders ahead within the spending limit. What one does shows up for the others within
-  seconds. These are demo roles: there is no sign-in.
+  seconds. These are demo roles: there are no accounts or passwords.
+- **Today.** The service manager's first page: promises on time, at risk and late, jobs
+  waiting for a part, parts on the way, every bay as it is right now, and each promise to watch
+  with the reason in one line.
+- **Stock.** The parts counter sees the shelf: what is here, what today's jobs need, what is
+  short, what is on order, and what each sister store holds and can safely lend.
+- **A bell for each person.** It lists what happened today that concerns them (a part reported
+  missing, a plan approved, a part arriving) and counts what they have not seen.
 - **A plan reaches the people it changes.** When a plan is approved, each technician whose job
   it moves gets a notice with the old and new bay and time, and presses "Got it". Each customer
   it makes late becomes "Tell the customer" for the service manager, with the draft message and
@@ -181,13 +188,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 153 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true |
+| `tests/` | 181 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 153 checks
+.venv/bin/python -m pytest -q                      # 181 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

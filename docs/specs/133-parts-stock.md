@@ -1,6 +1,6 @@
 # 133 Parts stock
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 002, 113, 130 · **Code:** `backend/stock.py`, `frontend/src/StockPage.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 002, 113, 130 · **Code:** `backend/stock.py`, `frontend/src/StockPage.tsx`, `frontend/src/pages.css`
 
 ## Why
 
@@ -13,7 +13,9 @@ every plan and shown nowhere outside a plan.
 
 1. Stock is the parts counter's third page, after Parts on order and Parts check.
 2. It lists every part the shop keeps, one row each: on the shelf, needed by today's open jobs,
-   short, on order with the next arrival, and what each sister store holds.
+   left over, short, on order with the next arrival, and what each sister store holds. On a phone
+   the table scrolls inside its card, and each row also says its numbers in one line under the
+   part's name, so nothing has to be scrolled to.
 3. A part is **Short** when a job still open today needs it, the shelf cannot cover it and nothing
    is ordered for that job. It is **On order** when nothing is short and at least one is on its
    way. Otherwise it is **Enough**. The page agrees with the parts check: the same jobs are short.
@@ -22,7 +24,8 @@ every plan and shown nowhere outside a plan.
    rule plans already use (107): the share of past months in which demand was above what the store
    would have left. A store with none to lend says so.
 6. A row opens to show the jobs that need the part today: the order, when it starts, and whether
-   its part is on the shelf, short, reported missing, on order or received.
+   its part is on the shelf, short, reported missing, on order or received. Beside them it says
+   for each sister store whether lending one is safe, with the reason, and what the part costs.
 7. Tabs filter by All, Short and On order, each with its count, and a search box filters by part
    name or number.
 8. The page reads the day and changes nothing. Ordering stays on Parts check and in a plan.
@@ -43,11 +46,22 @@ every plan and shown nowhere outside a plan.
 |---|---|---|
 | A1 | Rules 2, 4: all 15 parts, once each, short first then on order then by name | `test_every_part_is_listed_once_in_order` |
 | A2 | Rule 3: on the demo day the short parts are the three the parts check flags, and the missing counts add up to its five shortfalls | `test_short_agrees_with_the_parts_check` |
+| A2b | Rules 3, 6: a part a technician reports missing is short, and its job says "reported" | `test_a_reported_part_is_short_and_says_so` |
 | A3 | Rules 2, 3: after ordering ahead, the parts ordered show as on order with their arrival, and the lending store holds fewer | `test_ordering_ahead_shows_on_order` |
 | A4 | Rule 5: each sister store's line agrees with the lending rule for one part | `test_lending_follows_the_risk_rule` |
 | A5 | Rule 6: a part's jobs are the open jobs that need it, and their quantities add up to `needed` | `test_a_parts_jobs_add_up` |
 | A6 | Rule 8: asking for the page changes nothing | `test_stock_changes_nothing` |
-| M1 | Rules 1, 6, 7: the page at 1440 and 375 px, the tabs, the search and an opened row | manual |
+| M1 | Rules 1, 2, 6, 7: the page at 1440 and 375 px, the tabs, the search and an opened row | manual |
+| B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane, as Jaya Bose. A1 to A6 and A2b pass.
+M1: at 1440 px the table shows 15 parts with the three short ones first; the tabs read All 15,
+Short 3, On order 0 in the morning; searching "brk" leaves three rows; an opened row lists its
+jobs and both sister stores. At 375 px the page does not scroll sideways and each row carries its
+line ("2 here · 4 needed · 2 short"). The On order tab with parts in it was checked by the test,
+not by eye. B1: `npm run build` passes.
 
 ## Out of scope
 

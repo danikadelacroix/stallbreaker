@@ -123,6 +123,7 @@ def restore_legacy_readiness(conn, seed_value):
 def build(conn, seed=DEFAULT_SEED, n_orders=40):
     rng = random.Random(seed)
     plan_version = db.get_meta(conn, "plan_version", 0) + 1
+    epoch = db.get_meta(conn, "epoch", 0) + 1  # which day this is: a reset starts each person's list of news again (spec 134 rule 2)
     db.wipe(conn)
     ex = conn.execute
     ex("INSERT INTO stores VALUES ('home', 'Main Street', 1, 0)")
@@ -175,6 +176,7 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
     db.set_meta(conn, "now_min", START_CLOCK)
     db.set_meta(conn, "stock_counted_min", START_CLOCK)  # the shelf holds what jobs open at this time still need
     db.set_meta(conn, "plan_version", plan_version)
+    db.set_meta(conn, "epoch", epoch)
     m = metrics(jobs, plan)
     ex("INSERT INTO audit_log (at_min, kind, detail) VALUES (0, 'morning_plan', ?)",
        (json.dumps({"orders": len(jobs), "missed_promises": m["late"], "built_by": source}),))

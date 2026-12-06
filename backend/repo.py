@@ -62,14 +62,15 @@ def parts_blocked(conn):
     }
 
 
-def peg(conn, now, planned=None, covered=None):
+def peg(conn, now, planned=None, covered=None, left=None):
     """Hand out the home store's stock to the jobs that were open when it was counted, in the
     order they start. Jobs that have finished since still used their parts, so they count against
     the shelf, but only jobs still open now are flagged.
 
     Returns {(ro_id, part_id): reason} for every need that cannot be met: 'out_of_stock' when the
     shelf is empty, 'claimed_by_earlier_jobs' when earlier jobs today will use what is there.
-    Parts already ordered for a job are skipped."""
+    Parts already ordered for a job are skipped. Pass a dict as `left` to be given what stays on
+    the shelf once every job has taken its parts."""
     shelf = {r["part_id"]: r["on_hand"] for r in conn.execute("SELECT part_id, on_hand FROM stock WHERE store_id = (SELECT id FROM stores WHERE is_home = 1)")}
     start_stock = dict(shelf)
     ordered = {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM sourced")}
@@ -93,6 +94,8 @@ def peg(conn, now, planned=None, covered=None):
             shelf[r["part_id"]] -= r["qty"]
         elif r["ro_id"] not in finished:
             short[key] = "out_of_stock" if start_stock.get(r["part_id"], 0) < r["qty"] else "claimed_by_earlier_jobs"
+    if left is not None:
+        left.update(shelf)
     return short
 
 

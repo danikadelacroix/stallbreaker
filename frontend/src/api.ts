@@ -1,4 +1,4 @@
-import type { Day, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RolesNow, SupplierRef, WayBack } from './types'
+import type { Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Today, WayBack } from './types'
 
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
@@ -19,6 +19,8 @@ function dayId(): string {
   }
   return memoryDay
 }
+/** Which day this browser is on: what a person has seen is kept per day (spec 134 rule 2). */
+export const dayKey = (): string => dayId()
 function knownVersion(): number {
   try { return Math.max(memoryVersion, Number(localStorage.getItem(`${DAY_KEY}-v`) ?? 0) || 0) } catch { return memoryVersion }
 }
@@ -81,7 +83,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** The last answers seen, so a page that opens after another paints at once and then refreshes (spec 130 rule 7). */
-export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null } = { day: null, roles: null, log: null, precheck: null }
+export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null; today: Today | null; stock: Stock | null; feed: { who: string; feed: Feed } | null } =
+  { day: null, roles: null, log: null, precheck: null, today: null, stock: null, feed: null }
 const isDay = (x: unknown): x is Day => !!x && typeof x === 'object' && 'orders' in x && 'store' in x
 function remember(path: string, body: unknown) {
   const inner = body && typeof body === 'object' ? body as { day?: unknown; precheck?: unknown } : {}
@@ -89,17 +92,33 @@ function remember(path: string, body: unknown) {
   else if (isDay(inner.day)) seen.day = inner.day
   if (path === '/api/roles') seen.roles = body as RolesNow
   if (path === '/api/log') seen.log = body as LogEntry[]
+  if (path === '/api/today') seen.today = body as Today
+  if (path === '/api/stock') seen.stock = body as Stock
   if (path === '/api/precheck') seen.precheck = body as Precheck
   else if (inner.precheck) seen.precheck = inner.precheck as Precheck
 }
 /** Forget what was seen: the day was left for another. */
-export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null }
+export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null; seen.today = null; seen.stock = null; seen.feed = null }
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getDay = () => call<Day>('/api/day')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))
 export const resetDay = () => call<{ day: Day }>('/api/reset', post()).then((r) => r.day)
 export const getLog = () => call<LogEntry[]>('/api/log')
+/** The service manager's first page: today's numbers (spec 132). */
+export const getToday = () => call<Today>('/api/today')
+/** The parts shelf, and what the sister stores hold (spec 133). */
+export const getStock = () => call<Stock>('/api/stock')
+/** What happened today for one person, newest first (spec 134). */
+export function getFeed(role: RoleId, technician?: string): Promise<Feed> {
+  const who = role === 'technician' ? `technician&technician=${encodeURIComponent(technician ?? '')}` : role
+  return call<Feed>(`/api/feed?role=${who}`).then((feed) => { seen.feed = { who, feed }; return feed })
+}
+/** The list last seen for this person, to paint the bell at once. */
+export const lastFeed = (role: RoleId, technician?: string): Feed | null => {
+  const who = role === 'technician' ? `technician&technician=${encodeURIComponent(technician ?? '')}` : role
+  return seen.feed?.who === who ? seen.feed.feed : null
+}
 export const reportShortage = (ro_id: string, part_id: string) =>
   call<{ ro_id: string; part_id: string }>('/api/shortages', post({ ro_id, part_id }))
 export const reportStall = (ro_id: string, part_id: string, force_source: string | null = null, force_bay: 'hold' | 'roll_out' | null = null) =>

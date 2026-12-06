@@ -47,9 +47,9 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [129 The people of the shop have names](129-the-people-of-the-shop-have-names.md) | Built | `tests/test_people.py` |
 | [130 Sign in, then an app with pages](130-sign-in-and-an-app-with-pages.md) | Built | manual checks |
 | [131 Screens that do not explain themselves](131-screens-that-do-not-explain-themselves.md) | Built | manual checks |
-| [132 Today: the service manager's first page](132-today-the-service-managers-first-page.md) | Proposed | `tests/test_today.py` |
-| [133 Parts stock](133-parts-stock.md) | Proposed | `tests/test_stock.py` |
-| [134 A bell that tells each person what happened](134-a-bell-that-tells-each-person-what-happened.md) | Proposed | `tests/test_feed.py` |
+| [132 Today: the service manager's first page](132-today-the-service-managers-first-page.md) | Built | `tests/test_today.py` |
+| [133 Parts stock](133-parts-stock.md) | Built | `tests/test_stock.py` |
+| [134 A bell that tells each person what happened](134-a-bell-that-tells-each-person-what-happened.md) | Built | `tests/test_feed.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

@@ -43,7 +43,7 @@ export function useSession(): Session | null {
 
 export const TITLES: Record<RoleId, string> = { manager: 'Service manager', technician: 'Technician', parts: 'Parts counter' }
 /** Each person's first page. */
-export const HOME: Record<RoleId, string> = { manager: '/app/schedule', technician: '/app/jobs', parts: '/app/parts' }
+export const HOME: Record<RoleId, string> = { manager: '/app/today', technician: '/app/jobs', parts: '/app/parts' }
 
 export interface Person { role: RoleId; technician?: string; name: string; title: string }
 

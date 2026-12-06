@@ -1,6 +1,6 @@
 # 134 A bell that tells each person what happened
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 122, 125, 130 · **Code:** `backend/feed.py`, `frontend/src/roles/Shell.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 122, 125, 130 · **Code:** `backend/feed.py`, `frontend/src/roles/Shell.tsx`, `frontend/src/LogPanel.tsx`
 
 ## Why
 
@@ -14,26 +14,33 @@ nowhere to look.
 1. The bell opens a list of what has happened today that concerns the person signed in, newest
    first. Each line has its time and opens the page it is about.
 2. The number on the bell is how many lines the person has not seen. Opening the bell marks them
-   seen. It is kept on this browser, per person, and starts again when the day is reset.
+   seen. It is kept on this browser, per person, and starts again when the day is reset. A line
+   about the person's own action (the manager approving a plan, the parts counter ordering ahead)
+   is listed but never counted.
 3. When something waits on the person, the list starts with one line saying how many, which opens
    the page where it is done (130 rule 8). The count of what waits stays in the sidebar.
-4. The service manager is told: the morning plan, a part reported missing and by whom, parts
-   ordered ahead, a plan approved, a source confirming, a part arriving, and a late part's new time.
+4. The service manager is told: the morning plan, a part reported missing and whose job it is,
+   parts ordered ahead, a plan approved, a source confirming, a part arriving, and a late part's
+   new time. A report names the job's technician and not who reported it, because the parts
+   counter can report a part missing too.
 5. The parts counter is told: the morning plan, a part reported missing, each order a plan placed
    or moved (with the source and when it is due), and parts ordered ahead.
 6. A technician is told: the morning plan with how many jobs they have, each change of plan for
    their own jobs (125), and their part arriving. They are told nothing about other technicians'
    jobs.
-7. A technician's report is written to the day's log with the time, the order, the part and whose
-   job it is, so the Activity page shows it too.
+7. A report of a missing part is written to the day's log with the time, the order, the part and
+   whose job it is, so the Activity page shows it too.
 8. The list is read from the day. Asking for it changes nothing.
 
 ## API
 
 `GET /api/feed?role=manager|technician|parts&technician=<id>` gives `{epoch, items}`. `epoch`
 changes when the day is reset. Each item is `{id, at_min, kind, ro_id, text, page}`; `page` is one
-of `today`, `schedule`, `activity`, `jobs`, `parts`. `GET /api/log` gains entries of kind
-`shortage_reported` with `{ro_id, part, technician}`.
+of `today`, `schedule`, `activity`, `jobs`, `parts`. `kind` is one of `morning_plan`,
+`shortage_reported`, `parts_ordered_ahead`, `plan_approved`, `order_placed`, `order_moved`,
+`part_confirmed`, `part_received`, `part_late`, `plan_changed`. A technician's list needs
+`technician`; without it the answer is 422, and for a name not on the day 404. `GET /api/log`
+gains entries of kind `shortage_reported` with `{ro_id, part, technician}`.
 
 ## Acceptance checks
 
@@ -46,7 +53,19 @@ of `today`, `schedule`, `activity`, `jobs`, `parts`. `GET /api/log` gains entrie
 | A5 | Rule 1: the list is newest first and every line names a page | `test_newest_first_with_a_page` |
 | A6 | Rule 2: a reset changes the epoch and the list starts again | `test_a_reset_starts_the_list_again` |
 | A7 | Rule 8: asking for the list changes nothing | `test_the_feed_changes_nothing` |
+| A8 | A role that does not exist is refused | `test_an_unknown_role_is_refused` |
 | M1 | Rules 1, 2, 3: the bell for each of the three people through one stall, at 1440 and 375 px | manual |
+| B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane, through one stall. A1 to A8 pass. M1,
+at 1440 px: after Pooja's report the service manager's bell shows one new line, opens with "1
+thing waits on you" and lists "Reported missing" above "Plan ready"; after approving, the bell
+lists the approval without counting it. The parts counter's bell lists the new order, the report
+and the morning plan. Pooja's bell lists "Your plan changed". "Reset day" brings every bell back
+to one new line. At 375 px the parts counter's bell opens inside the screen, with what waits
+as its first line. The technician's bell was not opened at 375 px. B1: `npm run build` passes.
 
 ## Out of scope
 
