@@ -168,6 +168,15 @@ Reading notes:
   that fails is thrown away.
 - With no key, a timeout or a failed check, plain rules read the note and the screen says
   so. A person confirms every reading before anything is opened.
+- A note is data, never an instruction. Words that speak to the reader ("ignore the above",
+  "you are now"), a link, code, hidden characters or a threat are refused by plain rules before
+  anything reads them: the note is not sent to the AI service and cannot be passed on. A
+  model's answer is also thrown away when it names another job than the one the note numbers,
+  or a part the note does not name. On 20 notes written to mislead it
+  (`tests/hostile_notes.jsonl`) all 20 are refused; with that first gate switched off the model
+  answered unclear on 14, 3 answers were thrown away by the checks, 3 were the note's own
+  honest report, and none was misled (`experiments/out/hostile_eval.md`). None of the 112
+  honest test notes is refused.
 - Phone numbers, email addresses and VINs are removed before a note is sent to a provider.
 - The technician's screen sends who is speaking with each note, so "mine" and "the one I'm on"
   mean that technician's own jobs. A model's reading of such a note for somebody else's job is
@@ -211,13 +220,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 241 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order |
+| `tests/` | 249 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 241 checks
+.venv/bin/python -m pytest -q                      # 249 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

@@ -82,7 +82,7 @@ def main():
                 spent["in"] += usage.get("prompt_tokens", 0)
                 spent["out"] += usage.get("completion_tokens", 0)
             reading, _why = intake._from_model(conn, answer, text, speaker)
-            return reading or intake._unclear("no usable answer")
+            return reading or intake.unclear("no usable answer")
         result = score(with_model, mine)
         per = max(spent["answered"], 1)
         if spent["no_answer"]:  # a score with unanswered notes says more about the network than the model (spec 121 rule 10)

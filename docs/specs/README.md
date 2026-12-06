@@ -58,7 +58,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [140 A note or a photo for the service manager](140-a-note-or-a-photo-for-the-service-manager.md) | Built | `tests/test_notes_photos.py` |
 | [141 The parts counter's day](141-the-parts-counters-day.md) | Built | `tests/test_parts_day.py` |
 | [142 A new repair order, and when it can be ready](142-a-new-repair-order.md) | Built | `tests/test_new_order.py` |
-| [143 A note is data, never an instruction](143-a-note-is-data-never-an-instruction.md) | Proposed | `tests/test_guard.py` |
+| [143 A note is data, never an instruction](143-a-note-is-data-never-an-instruction.md) | Built | `tests/test_guard.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

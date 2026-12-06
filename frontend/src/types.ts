@@ -158,6 +158,8 @@ export interface NoteReading {
   read_by: string
   /** Set when a model was set up but its answer could not be used. */
   fell_back_because: string | null
+  /** The words spoke to the app, carried a link or threatened someone: read by nobody and sent nowhere (spec 143). */
+  refused?: boolean
 }
 
 export interface ReaderScore { dev: { right: number; of: number }; held_out: { right: number; of: number }; outside: { right: number; of: number } }

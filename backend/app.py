@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
+from . import customers, days, db, feed, guard, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -435,6 +435,9 @@ def send_note(body: PlainNote, c: who.Caller = who.only("technician")):
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=422, detail="Write the note first.")
+    refused = guard.why(text)
+    if refused:  # words that speak to the app are not passed on as a note either (spec 143 rule 3)
+        raise HTTPException(status_code=422, detail=refused)
     with conn() as day_conn:
         by = who.name(day_conn, c)
         ro_id = intake.job_meant(day_conn, text, c.person)

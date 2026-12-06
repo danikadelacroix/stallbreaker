@@ -126,9 +126,16 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
         <div className={`reading ${reading.kind === 'unclear' ? 'unclear' : ''}`} role="status">
           {reading.kind === 'unclear' ? (
             <>
-              <p className="eyebrow alert">Could not read this note</p>
+              <p className="eyebrow alert">{reading.refused ? 'Not a note about a job' : 'Could not read this note'}</p>
               <p>{reading.why_unclear}</p>
-              {onNote ? (
+              {reading.refused ? (
+                <>
+                  <p className="muted small">Nothing was reported and nothing was sent.</p>
+                  <div className="actions">
+                    <button type="button" className="ghost" disabled={busy} onClick={() => { setReading(null); voice.stop() }}>Close</button>
+                  </div>
+                </>
+              ) : onNote ? (
                 <>
                   <p className="muted small">Nothing was reported. Add the repair order number and try again, or send your words to the service manager as they are.</p>
                   <div className="actions">
