@@ -50,6 +50,9 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [132 Today: the service manager's first page](132-today-the-service-managers-first-page.md) | Built | `tests/test_today.py` |
 | [133 Parts stock](133-parts-stock.md) | Built | `tests/test_stock.py` |
 | [134 A bell that tells each person what happened](134-a-bell-that-tells-each-person-what-happened.md) | Built | `tests/test_feed.py` |
+| [135 Customers: who is waiting, and who has been told](135-customers-who-is-waiting-and-who-has-been-told.md) | Proposed | `tests/test_customers.py` |
+| [136 Technicians: who is on what, and who is free](136-technicians-who-is-on-what-and-who-is-free.md) | Proposed | `tests/test_technicians.py` |
+| [137 What re-planning saved today](137-what-re-planning-saved-today.md) | Proposed | `tests/test_impact.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).
