@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { PlanOption, PlanWords, Proposal } from './types'
+import type { Photo, PlanOption, PlanWords, Proposal } from './types'
+import { Photos } from './Photos'
 import { clock, getWords, span, wayBackText } from './api'
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   onBay: (bay: 'hold' | 'roll_out' | null) => void
   onApprove: (key: string) => void
   onDismiss: () => void
+  /** What the technician photographed on this job (spec 140 rule 7). */
+  photos?: Photo[]
 }
 
 const pctText = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`)
@@ -148,7 +151,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
 }
 
 /** One stall: where the part could come from, and the plans the engine offers. */
-export function StallCard({ proposal: p, previewKey, busy: working, onPreview, onForce, onBay, onApprove, onDismiss }: Props) {
+export function StallCard({ proposal: p, previewKey, busy: working, onPreview, onForce, onBay, onApprove, onDismiss, photos = [] }: Props) {
   const shown = p.options.find((o) => o.key === previewKey) ?? p.options[0]
   // The words for each plan looked at so far. They are asked for once per plan; until they are back the card's buttons wait,
   // so an approval never crosses a save in flight (spec 103 rules 3, 9).
@@ -184,6 +187,12 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
         </div>
         <button type="button" className="ghost" onClick={onDismiss} disabled={busy}>Close without deciding</button>
       </header>
+      {photos.length > 0 && (
+        <div className="stall-photos">
+          <p className="muted small">From the technician</p>
+          <Photos photos={photos} roId={p.ro_id} />
+        </div>
+      )}
 
       <div className="plans">
         {p.options.map((o, i) => (

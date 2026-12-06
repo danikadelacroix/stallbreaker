@@ -1,6 +1,6 @@
 # 140 A note or a photo for the service manager
 
-**Status:** Draft · **Owner:** danikadelacroix · **Depends on:** 116, 121, 125, 138 · **Code:** `backend/photos.py`, `backend/notices.py`, `backend/llm.py`, `frontend/src/Photos.tsx`, `frontend/src/IntakePanel.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 121, 125, 138 · **Code:** `backend/photos.py`, `backend/notices.py`, `backend/llm.py`, `frontend/src/Photos.tsx`, `frontend/src/IntakePanel.tsx`
 
 ## Why
 
@@ -79,6 +79,23 @@ the app had no use for it.
 | A9 | Rules 12, 13, 14: a part the job does not need, a part already reported, an unsure model and a failed call are each "could not read"; with no vision model the reading is refused and `reads_photos` is false | `test_a_photo_reading_is_checked` |
 | M1 | Rules 1, 3, 5, 7: as Pooja at 375 px send a note and add a photo to RO-1013; as the service manager see both and open the photo | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A9 pass. M1, at 375 px as Pooja:
+a picture of 2400 by 1600 px picked on RO-1013 came back as a 1280 px JPEG under 300 KB, shows
+as a small picture on the job and opens full size with "RO-1013 · added 10:30 by Pooja Rao".
+"Customer asked us to look at the wipers too" came back as "Could not read this note" with
+"Send to the service manager", and after the tap "Sent to the service manager, with RO-1013".
+As the service manager: the note waits as "Note from a technician · Pooja Rao · RO-1013" with
+"Seen" and goes once tapped; the photo is on the decision card for RO-1013 and in the job's
+drawer; the bell and the Activity page list the note and the photo.
+
+Rules 11 to 14 were tried once against a real vision model (`qwen/qwen3.8-27b` on Groq) with a
+made-up label: "Read the label · AI" answered in about a second with "Water pump gasket kit is
+missing or wrong" and the label's words, and "Yes" reported the part. Not checked: a photo from
+a real phone camera, a real part label, the parts counter's drawer, the dark theme, and the
+live site, where the vision model is not set yet.
 
 ## Out of scope
 

@@ -202,7 +202,7 @@ def test_a_photo_reading_is_checked(monkeypatch):
                             (None, "Stand-in is busy (too many requests right now)")):                   # the call failed
         got = read(answer, problem)
         assert got["kind"] == "unclear" and got["why_unclear"] and got["part_id"] is None, answer
-    assert "busy" in got["why_unclear"]
+    assert "busy" in got["fell_back_because"], "what went wrong with the provider is kept beside the reading"
     post("/api/shortages", POOJA, {"ro_id": "RO-1013", "part_id": "WTR-GSK"})
     got = read({"label": "GASKET KIT 2.0L", "part_id": "WTR-GSK", "sure": True})
     assert got["kind"] == "unclear" and "already" in got["why_unclear"]

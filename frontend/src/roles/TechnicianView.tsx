@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Order, PartNeed, SupplierRef } from '../types'
-import { answerRequest, clock, finishJob, getDay, noticeDone, reportShortage, seen as lastSeen, span, startJob } from '../api'
+import { addPhoto, answerRequest, clock, finishJob, getDay, getIntakeInfo, noticeDone, reportShortage, seen as lastSeen, sendNote, span, startJob } from '../api'
 import { useSession } from '../session'
 import { IntakePanel } from '../IntakePanel'
+import { JobPhotos } from '../Photos'
 import { usePoll } from '../usePoll'
 import { Shell, TodoCard } from './Shell'
 import { useRoles, waitingOn } from './roleInfo'
@@ -29,8 +30,11 @@ export function TechnicianView() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
+  const [readsPhotos, setReadsPhotos] = useState(false)
+
   const load = async () => setDay(await getDay())
   useEffect(() => { load().catch((e) => setError(message(e))) }, [])
+  useEffect(() => { getIntakeInfo().then((i) => setReadsPhotos(!!i.reads_photos)).catch(() => { /* photos are still kept; they are just not read */ }) }, [])
   usePoll(() => { if (!busy) return load().catch(() => { /* the next round will try again */ }) })
 
   /** Run one action against the API; true if it went through, false (with the error shown) if not. */
@@ -56,6 +60,13 @@ export function TechnicianView() {
   /** The technician says the job has started, and later that it is done (spec 139 rule 9). */
   const start = (roId: string) => run(async () => { setDay(await startJob(roId)); setNotice(null) })
   const finish = (roId: string) => run(async () => { setDay(await finishJob(roId)); setNotice(`${roId} is marked done.`) })
+  /** A photo goes with the job, for the service manager and the parts counter to see (spec 140 rule 5). */
+  const photo = (roId: string, image: string) => run(async () => { setDay(await addPhoto(roId, image)); setNotice(`Photo added to ${roId}. The service manager can see it.`) })
+  /** Words that are not a part report go to the service manager as they are (spec 140 rule 1). */
+  const note = (text: string) => run(async () => {
+    const sent = await sendNote(text)
+    setNotice(`Sent to the service manager${sent.ro_id ? `, with ${sent.ro_id}` : ''}.`)
+  })
   /** The technician has seen that a plan moved their job (spec 125 rule 4). */
   const seen = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice(null) })
 
@@ -109,6 +120,7 @@ export function TechnicianView() {
             })}
           </ul>
         )}
+        <JobPhotos order={o} busy={busy} reads={readsPhotos} onAdd={photo} onReport={report} />
       </li>
     )
   }
@@ -161,7 +173,7 @@ export function TechnicianView() {
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
             yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} speaker={me}
             onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part, _what, ref) => here(ro, part, ref)}
-            onLate={() => false} onCannotSupply={() => false} />
+            onLate={() => false} onCannotSupply={() => false} onNote={note} />
         </div>
 
         {open.length > 1 && (

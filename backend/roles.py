@@ -74,16 +74,18 @@ def now(conn, role="manager", me=None):
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
-    seen_first, to_tell = [], []
+    seen_first, to_tell, said = [], [], []
     for n in notices.waiting(conn):
         item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
                 "title": n["title"], "text": n["text"], "notice_id": n["id"]}
         if n["kind"] == notices.TECHNICIAN:
             seen_first.append(item)
+        elif n["kind"] == notices.NOTE:  # a technician's own words, for the manager to see (spec 140)
+            said.append({**item, "ro_id": n["ro_id"] or None})
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += to_tell + fresh + to_plan
+    manager += to_tell + fresh + to_plan + said
 
     chase, confirm = [], []
     for o in day["orders"]:

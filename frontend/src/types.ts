@@ -36,7 +36,11 @@ export interface Order {
   status: OrderStatus; late: boolean; short_of_parts: boolean; parts_blocked: boolean
   /** When a person said the job started and was done (spec 139); null while nobody has. `over_min`: minutes a started job is past its planned end. */
   started_min: number | null; done_min: number | null; over_min: number
+  /** Photos the job's technician took, oldest first (spec 140). The picture itself is asked for by its id. */
+  photos: Photo[]
 }
+
+export interface Photo { id: string; at_min: number; by: string | null }
 
 /** Extra pieces of a stalled job: work done before the stall, and the time its bay is blocked. */
 export interface Segment { ro_id: string; kind: 'done' | 'hold'; start_min: number; end_min: number; technician: string | null; bay: string }
@@ -160,6 +164,8 @@ export interface IntakeInfo {
   provider: string | null
   /** Why a model that was set up is not reading (not scored, did not beat the rules, set-up problem). */
   model_off_because: string | null
+  /** A vision model is set up, so the label in a photo can be read (spec 140). */
+  reads_photos?: boolean
 }
 
 export type LateCheck =
@@ -171,7 +177,7 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 
 /** One thing waiting on a role (spec 122). */
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string

@@ -28,7 +28,8 @@ stores, a vendor and an OEM depot) on a schedule board.
 - **A view for each person.** The technician sees their own jobs, taps Start and Done on each,
   and reports a missing part by voice or text, without seeing plans or costs. A spoken note
   ("ten thirteen, no gasket kit") is read when they stop talking and read back aloud, and they
-  confirm with one button. The service manager sees what needs a decision
+  confirm with one button. Anything else they want to say goes to the service manager as a
+  note, and they can add a photo of the part to the job. The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said and orders ahead within the spending limit. What one does shows up for the others within
   seconds. The server decides what each person is sent and may do: a technician's phone gets
@@ -145,11 +146,12 @@ demand was higher than what the lending store would have left. A store above 30%
 unsafe and is not chosen unless a manager forces it. This is a simple frequency that anyone
 can check, not a forecast model.
 
-**Where a language model is used** (`backend/llm.py`, `backend/intake.py`, `backend/words.py`)
+**Where a language model is used** (`backend/llm.py`, `backend/intake.py`, `backend/words.py`, `backend/photos.py`)
 
-A language model has two jobs here, both with words: reading messy notes, and drafting the
-message to a customer whose car will be late. It never chooses a source, a schedule or a time in
-the plan, and it does not write the reason for a plan either.
+A language model has three jobs here, all with words: reading messy notes, drafting the
+message to a customer whose car will be late, and reading the label in a technician's photo. It
+never chooses a source, a schedule or a time in the plan, and it does not write the reason for a
+plan either.
 
 Reading notes:
 
@@ -189,6 +191,11 @@ Wording a plan (spec 103):
   names its own repair order and new ready time, and it says nothing about money, another repair
   or the source. One that fails is replaced by the fixed wording, and the card says why.
 - The log keeps the words that were on the card when the plan was approved, and who wrote them.
+- With `LLM_VISION_MODEL` set, a technician can have the label in a photo read (spec 140). The
+  model is sent that one photo and the parts the job needs, and says what the label reads and
+  which of those parts it shows. Code checks that the part is one the job needs and is not
+  already on its way, and the technician confirms before anything is reported. A photo leaves
+  the shop only on that tap. With no vision model, photos are kept with the job and never sent.
 
 ## Project layout
 
@@ -199,13 +206,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 217 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job |
+| `tests/` | 226 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 217 checks
+.venv/bin/python -m pytest -q                      # 226 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -347,6 +354,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 - A job nobody marks is taken to follow the plan. A job running past its planned end is shown
   to the service manager; the plan does not change by itself, and the planner still takes it as
   finished at its planned end.
+- What a photo's label says is the model's reading: code checks the part against the job, not
+  the words against the picture, so they are shown beside the photo for the technician to
+  compare. It has been tried on a made-up label, not on photos from a real shop.
 - The app does not know a part has arrived until someone says so. Until then, a job that
   needs it stays waiting, even after its planned start time passes.
 - The demo day is not very busy, so most stalls move only one or two jobs, and rolling a

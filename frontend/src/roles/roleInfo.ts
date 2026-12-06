@@ -56,7 +56,7 @@ export function waitingOn(now: RolesNow | null, role: Role, me = chosenTechnicia
 /** A short name for each kind of thing that waits on a person. */
 export const TODO_TAGS: Record<TodoItem['kind'], string> = {
   report: 'Report it', decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead',
-  chase: 'Chase the source', order_ahead: 'Order ahead', confirm: 'Get it confirmed', plan_changed: 'Your plan changed', tell_customer: 'Tell the customer',
+  chase: 'Chase the source', order_ahead: 'Order ahead', confirm: 'Get it confirmed', plan_changed: 'Your plan changed', tell_customer: 'Tell the customer', note: 'Note from a technician',
 }
 /** What one waiting thing is about, in a few words. */
 export const todoHeading = (i: TodoItem): string =>

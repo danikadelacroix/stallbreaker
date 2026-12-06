@@ -61,6 +61,11 @@ def _line(role, technician, kind, d, owner, my_jobs):
     if kind == "shortage_reported" and role != "technician":  # the technician said it; the others are told (rule 6)
         whose = f"{d['technician']}'s " if d.get("technician") else ""
         return kind, d["ro_id"], f"The {_lower(d['part'])} for {whose}{d['ro_id']} was reported missing.", "schedule" if role == "manager" else "parts"
+    if kind == "note_sent" and role == "manager":  # a technician's own words (spec 140)
+        about = f", about {d['ro_id']}" if d.get("ro_id") else ""
+        return "note", d.get("ro_id"), f"Note from {d['by']}{about}: {d['text']}", "schedule"
+    if kind == "photo_added" and role == "manager":
+        return "photo", d["ro_id"], f"{d['by']} added a photo to {d['ro_id']}.", "schedule"
     if kind == "parts_ordered_ahead" and role != "technician":
         orders = d.get("orders") or []
         ros = sorted({o["ro_id"] for o in orders})

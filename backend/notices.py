@@ -7,7 +7,10 @@ Nothing here changes a plan, and nothing is sent to anyone outside the shop.
 """
 from .repo import clock
 
+import json
+
 TECHNICIAN, CUSTOMER = "plan_changed", "tell_customer"
+NOTE = "note"  # a technician's own words for the service manager (spec 140)
 
 
 def _lower(name):
@@ -84,6 +87,16 @@ def after_receipt(conn, log_id, now, changes, stalled, messages):
         _replace_open(conn, CUSTOMER, m["ro_id"], None)
         conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text, written_by) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)",
                      (now, log_id, CUSTOMER, m["ro_id"], f"{m['ro_id']} · {m['vehicle']}", m["text"], m["written_by"]))
+
+
+def note(conn, now, sender, name, text, ro_id):
+    """A technician's note for the service manager, as written (spec 140 rules 1 to 4). `ro_id` is the job it can only
+    mean, or None. Returns the notice's id. Does not commit."""
+    logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'note_sent', ?)",
+                          (now, json.dumps({"ro_id": ro_id, "technician": sender, "by": name, "text": text})))
+    made = conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (now, logged.lastrowid, NOTE, ro_id or "", sender, f"{name} · {ro_id}" if ro_id else name, text))
+    return made.lastrowid
 
 
 def waiting(conn):

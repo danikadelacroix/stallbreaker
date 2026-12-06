@@ -240,7 +240,7 @@ def _read_reply(conn, note, text, orders, now):
     cands, why = _order_candidates(note, orders)
     if not cands:
         if why and why.startswith("There is no open"):
-            return _unclear(why)
+            return unclear(why)
         cands = orders  # a reply often names only the part and the source
     ordered = sorted({p["part_id"] for o in cands for p in o["parts"] if p["request"]})
     mentions = _part_mentions(note, ordered)
@@ -253,7 +253,7 @@ def _read_reply(conn, note, text, orders, now):
     if source:  # if none fits the source, keep them: check() then says where the part was really ordered from
         matches = [m for m in matches if m[1]["request"]["source_id"] == source] or matches
     if len(matches) > 1:
-        return _unclear("More than one ordered part fits this reply. Add the repair order number.")
+        return unclear("More than one ordered part fits this reply. Add the repair order number.")
     order, need = matches[0]
     start, end = next((s, e) for s, e, pid in mentions if pid == need["part_id"])
     c0, c1 = _clause(note, start, end)
@@ -266,7 +266,7 @@ def _read_reply(conn, note, text, orders, now):
     return check(conn, reading, text)
 
 
-def _unclear(why):
+def unclear(why):
     return {"kind": "unclear", "ro_id": None, "part_id": None, "arrives_min": None, "quote": None, "why_unclear": why}
 
 
@@ -280,12 +280,12 @@ def read_with_rules(conn, text, speaker=None):
         return reply
     cands, why = _order_candidates(note, orders, speaker)
     if not cands:
-        return _unclear(why)
+        return unclear(why)
     kit = {p["part_id"] for o in cands for p in o["parts"]}
     picked = _pick_part(note, _part_mentions(note, sorted(kit)))
     if picked is None:
         which = cands[0]["id"] if len(cands) == 1 else "this job"
-        return _unclear(f"Could not tell which part of {which} is the problem.")
+        return unclear(f"Could not tell which part of {which} is the problem.")
     start, end, part_id, c0, c1 = picked
     cands = [o for o in cands if any(p["part_id"] == part_id for p in o["parts"])]
     if len(cands) > 1 and speaker:  # several jobs fit: the speaker's own is meant (spec 124 rule 5)
@@ -293,7 +293,7 @@ def read_with_rules(conn, text, speaker=None):
     if len(cands) > 1:
         cands = [o for o in cands if o["status"] in ("in_progress", "waiting_for_part")] or cands
     if len(cands) != 1:
-        return _unclear("More than one open job matches this note. Add the repair order number.")
+        return unclear("More than one open job matches this note. Add the repair order number.")
     order = cands[0]
     need = next(p for p in order["parts"] if p["part_id"] == part_id)
     reading = {"kind": "missing_part", "ro_id": order["id"], "part_id": part_id, "arrives_min": None,
@@ -307,39 +307,39 @@ def read_with_rules(conn, text, speaker=None):
 def check(conn, reading, text):
     """The rules every reading must pass, whoever made it. A reading that fails comes back unclear, with the reason."""
     if not isinstance(reading, dict) or reading.get("kind") not in KINDS:
-        return _unclear("The reading was not in the expected form.")
+        return unclear("The reading was not in the expected form.")
     if reading["kind"] == "unclear":
-        return _unclear(reading.get("why_unclear") or "Could not tell what this note is about.")
+        return unclear(reading.get("why_unclear") or "Could not tell what this note is about.")
     now = db.get_meta(conn, "now_min", 0)
     order = next((o for o in _open_orders(conn) if o["id"] == reading.get("ro_id")), None)
     if order is None:
-        return _unclear(f"There is no open repair order {reading.get('ro_id')} today.")
+        return unclear(f"There is no open repair order {reading.get('ro_id')} today.")
     need = next((p for p in order["parts"] if p["part_id"] == reading.get("part_id")), None)
     if need is None:
-        return _unclear(f"{order['id']} does not need that part.")
+        return unclear(f"{order['id']} does not need that part.")
     quote = reading.get("quote")
     if not quote or quote.lower() not in text.lower():
-        return _unclear("The words quoted are not in the note.")
+        return unclear("The words quoted are not in the note.")
     arrives, kind, req = reading.get("arrives_min"), reading["kind"], need.get("request")
     name = need["name"].lower()
     if kind == "missing_part":
         if need["sourced_from"]:
-            return _unclear(f"{need['name']} is already on its way for {order['id']}.")
+            return unclear(f"{need['name']} is already on its way for {order['id']}.")
     else:  # about a part already ordered: late, or a source's reply (spec 114)
         if kind in ("confirmed", "received") and _DENIED.search(quote.lower()):
-            return _unclear("The note says the source has not answered, or the part has not come.")
+            return unclear("The note says the source has not answered, or the part has not come.")
         if req is None:
-            return _unclear(f"No {name} is on its way for {order['id']}" + (", so it cannot be late." if kind == "late_part" else "."))
+            return unclear(f"No {name} is on its way for {order['id']}" + (", so it cannot be late." if kind == "late_part" else "."))
         if req["state"] == "received":
-            return _unclear(f"The {name} for {order['id']} is already here.")
+            return unclear(f"The {name} for {order['id']} is already here.")
         source = reading.get("source_id")
         if source and source != req["source_id"]:
             row = conn.execute("SELECT name FROM stores WHERE id = ? UNION SELECT name FROM suppliers WHERE id = ?", (source, source)).fetchone()
-            return _unclear(f"The {name} for {order['id']} was ordered from {req['source_name']}, not {row['name'] if row else source}.")
+            return unclear(f"The {name} for {order['id']} was ordered from {req['source_name']}, not {row['name'] if row else source}.")
         if kind == "confirmed" and req["state"] == "confirmed":
-            return _unclear(f"{req['source_name']} already confirmed the {name} for {order['id']}.")
+            return unclear(f"{req['source_name']} already confirmed the {name} for {order['id']}.")
         if kind == "late_part" and (not isinstance(arrives, int) or arrives <= now or arrives > 900):
-            return _unclear("Could not read a new arrival time later than now.")
+            return unclear("Could not read a new arrival time later than now.")
     return {"kind": reading["kind"], "ro_id": order["id"], "part_id": need["part_id"],
             "arrives_min": arrives if reading["kind"] == "late_part" else None, "quote": quote, "why_unclear": None}
 
@@ -414,7 +414,7 @@ def _from_model(conn, answer, text, speaker=None):
     return checked, None
 
 
-def _describe(conn, reading):
+def describe(conn, reading):
     """Add the words a person needs to confirm the reading."""
     order = next((o for o in repo.day(conn)["orders"] if o["id"] == reading["ro_id"]), None)
     part = next((p for p in order["parts"] if p["part_id"] == reading["part_id"]), None) if order else None
@@ -448,6 +448,13 @@ def _model_in_use():
     return ask, None
 
 
+def job_meant(conn, text, speaker=None):
+    """The one open repair order a note can only mean: it names the number, or its writer has one job it fits. Otherwise
+    None (spec 140 rule 2)."""
+    cands, _why = _order_candidates(text.lower(), _open_orders(conn), speaker)
+    return cands[0]["id"] if len(cands) == 1 else None
+
+
 class UnknownSpeaker(ValueError):
     """The speaker sent with a note is not a technician of the day."""
 
@@ -461,9 +468,9 @@ def read(conn, text, speaker=None):
     if ask is not None:
         reading, fell_back_because = _from_model(conn, ask(SYSTEM, _question(conn, text, speaker), SCHEMA), text, speaker)
         if reading is not None:
-            return {**_describe(conn, reading), "read_by": f"model: {ask.name}", "fell_back_because": None}
+            return {**describe(conn, reading), "read_by": f"model: {ask.name}", "fell_back_because": None}
         fell_back_because = getattr(ask, "problem", None) or fell_back_because  # say what went wrong with the provider (spec 121 rule 7)
-    return {**_describe(conn, read_with_rules(conn, text, speaker)), "read_by": "rules", "fell_back_because": fell_back_because}
+    return {**describe(conn, read_with_rules(conn, text, speaker)), "read_by": "rules", "fell_back_because": fell_back_because}
 
 
 def same_reading(got, expected):
@@ -478,4 +485,5 @@ def same_reading(got, expected):
 def info():
     ask, off_because = _model_in_use()
     return {"reader": f"model: {ask.name}" if ask else "rules", "sends_notes_out": ask is not None, "eval": _published(),
+            "reads_photos": llm.viewer() is not None,  # a vision model is set up, so a photo's label can be read (spec 140)
             "provider": getattr(ask, "label", None) if ask else None, "model_off_because": off_because}

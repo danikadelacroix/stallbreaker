@@ -102,6 +102,20 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'note_sent') {
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> Note from {String(d.by)}{d.ro_id ? <>, about <strong>{String(d.ro_id)}</strong></> : ''}: “{String(d.text)}”</p>
+              </li>
+            )
+          }
+          if (e.kind === 'photo_added') {
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: photo added by {String(d.by)}.</p>
+              </li>
+            )
+          }
           if (e.kind !== 'morning_plan') return null
           return (
             <li key={e.id}>

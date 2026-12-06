@@ -43,6 +43,10 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
                 <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Told</button>
                 {i.written_by?.startsWith('model: ') && <span className="badge plain">AI draft</span>}
               </TodoCard>
+            ) : i.kind === 'note' ? (
+              <TodoCard key={`note-${i.notice_id}`} first={n === 0} tag="Note from a technician" tone="calm" title={i.title ?? i.technician ?? ''} text={`\u201c${i.text}\u201d`}>
+                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Seen</button>
+              </TodoCard>
             ) : (
               <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Decide'}
                 title={`${i.ro_id} · ${i.part_name}`} text={i.text} tone={i.kind === 'decide' ? 'warn' : 'bad'}>

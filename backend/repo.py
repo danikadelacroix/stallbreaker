@@ -128,6 +128,9 @@ def day(conn):
             "reported_missing": key in reported and (src is None or src["state"] != "received"),
             "shortfall": shortfalls.get(key)})
     assign = {r["ro_id"]: r for r in conn.execute("SELECT * FROM assignments")}
+    shots = {}  # the photos taken of each job, oldest first (spec 140); the pictures themselves are asked for one by one
+    for r in conn.execute("SELECT id, ro_id, at_min, by_name FROM photos ORDER BY rowid"):
+        shots.setdefault(r["ro_id"], []).append({"id": r["id"], "at_min": r["at_min"], "by": r["by_name"]})
     orders = []
     for r in conn.execute("SELECT * FROM repair_orders ORDER BY id"):
         a = assign.get(r["id"])
@@ -145,6 +148,7 @@ def day(conn):
             "late": bool(a and a["end_min"] > r["promise_min"]),
             "short_of_parts": any(p["shortfall"] or p["reported_missing"] for p in needs.get(r["id"], [])),
             "parts_blocked": r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], [])),
+            "photos": shots.get(r["id"], []),
         })
     marks.apply(orders, marks.of_day(conn), now)  # what people said about a job comes before what the clock assumes (spec 139)
     requests = claims.of_day(conn, now, orders)

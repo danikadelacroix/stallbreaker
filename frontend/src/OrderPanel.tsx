@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LateCheck, Order, PartNeed, Proposal, SupplierRef } from './types'
 import { checkLate, clock, replanLate, wayBackText } from './api'
+import { Photos } from './Photos'
 
 const STATUS_LABEL: Record<Order['status'], string> = {
   done: 'Done', in_progress: 'In progress', scheduled: 'Scheduled', waiting_for_part: 'Waiting for a part', unplanned: 'Not planned',
@@ -117,6 +118,12 @@ export function OrderPanel({ order, busy, canReport, now, deciding = null, forPa
         </div>
       </dl>
       {(order.short_of_parts || order.parts_blocked) && <p className="muted">Planned times are provisional until the missing parts arrive.</p>}
+      {order.photos.length > 0 && (
+        <>
+          <h3>Photos from the technician</h3>
+          <Photos photos={order.photos} roId={order.id} />
+        </>
+      )}
       <h3>Parts needed</h3>
       {order.parts.length === 0 ? <p className="muted">No parts for this job.</p> : (
         <ul className="parts">

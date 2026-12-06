@@ -208,7 +208,7 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
       {page === 'schedule' && <div className="mgr-main">
         {proposal && (
           <StallCard
-            key={proposal.id} proposal={proposal} previewKey={option!.key} busy={busy}
+            key={proposal.id} proposal={proposal} previewKey={option!.key} busy={busy} photos={day.orders.find((o) => o.id === proposal.ro_id)?.photos}
             onPreview={setPreviewKey}
             onForce={(src) => {
               if (proposal.kind === 'missing_part') void openStall(proposal.ro_id, proposal.part_id, src, proposal.forced_bay)

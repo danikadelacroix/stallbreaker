@@ -67,13 +67,19 @@ export function leaveSharedDay() {
   forgetSeen()
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** What every request carries: the day, the version of it seen so far, and who is asking. */
+function asking() {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) }
   if (dayIsShared()) headers['X-Day-Shared'] = '1'
   // Every request says who is asking; the server decides from that what they may see and do (spec 138 rule 1).
   const session = getSession()
   if (session) headers['X-Role'] = session.role
   if (session?.role === 'technician') headers['X-Person'] = session.technician ?? 'Pooja'
+  return { headers, session }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const { headers, session } = asking()
   const res = await fetch(path, { ...init, headers })
   const v = Number(res.headers.get('X-Day-Version'))
   if (v) seeVersion(v)
@@ -166,6 +172,25 @@ export function getWords(proposalId: string, option: string): Promise<PlanWords>
 /** Read a note. `speaker` is the technician whose screen it came from, so "mine" and "the one I'm on" can be read (spec 124). */
 export const readNote = (text: string, speaker?: string) => call<NoteReading>('/api/intake', post(speaker ? { text, speaker } : { text }))
 export const getIntakeInfo = () => call<IntakeInfo>('/api/intake/info')
+/** A technician's own words for the service manager, as written (spec 140). `ro_id` is the job it was filed with, if any. */
+export const sendNote = (text: string) => call<{ notice_id: number; ro_id: string | null }>('/api/notes', post({ text }))
+/** Keep a photo with a job. `image` is a JPEG as base64, already shrunk (spec 140 rule 5). */
+export const addPhoto = (ro_id: string, image: string) => call<{ day: Day }>('/api/photos', post({ ro_id, image })).then((r) => r.day)
+/** What the label in a photo says, as a reading to confirm. Sends the photo to the vision model; saves nothing. */
+export const readPhoto = (id: string) => call<NoteReading>(`/api/photos/${id}/read`, post())
+const pictures = new Map<string, Promise<string>>()
+/** An address this page can show a photo from. Each photo is fetched once, as the person signed in. */
+export function photoUrl(id: string): Promise<string> {
+  const key = `${dayId()}:${id}`
+  const kept = pictures.get(key)
+  if (kept) return kept
+  const asked = fetch(`/api/photos/${id}`, { headers: asking().headers })
+    .then((res) => { if (!res.ok) throw new Error(`Request failed (${res.status})`); return res.blob() })
+    .then((blob) => URL.createObjectURL(blob))
+  asked.catch(() => pictures.delete(key))
+  pictures.set(key, asked)
+  return asked
+}
 export const getPrecheck = () => call<Precheck>('/api/precheck')
 /** A technician has seen a changed plan, or the manager has told a customer (spec 125). */
 export const noticeDone = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/done`, post())

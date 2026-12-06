@@ -6,12 +6,12 @@ import os
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, intake, llm, marks, notices, precheck, repo, roles, seed, stalls, stock, technicians, today, who
+from . import customers, days, db, feed, intake, llm, marks, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -22,7 +22,9 @@ _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
 REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/late/confirm"}
-JOB_MARKS = "/api/jobs/"  # "started" and "done" stand on their own: they are kept whatever else changed meanwhile (spec 139)
+# "Started" and "done" (spec 139), a note and a photo (spec 140) stand on their own: they are kept whatever else changed meanwhile.
+STAND_ALONE = ("/api/jobs/", "/api/notes", "/api/photos")
+PHOTO_READ = "/read"  # reading a photo answers a question and changes nothing
 SHORTAGE_PATH = "/api/shortages"
 SHORTAGE_SAVE_ATTEMPTS = 3
 DAY_CONFLICT = "The demo day changed. Refresh and review your action before retrying."
@@ -90,13 +92,14 @@ async def _serve_day(request, call_next, day, known):
     path = request.url.path
     # With no model set up, a plan's words are worked out from the plan each time and nothing is saved (spec 103 rule 9).
     just_words = path.endswith("/words") and llm.reader() is None
-    changed = request.method == "POST" and path not in READ_ONLY_POSTS and not just_words
+    read_only = path in READ_ONLY_POSTS or (path.startswith("/api/photos/") and path.endswith(PHOTO_READ))
+    changed = request.method == "POST" and not read_only and not just_words
     try:
         # Storage is searched for newer versions only for a shared day, or a caller that keeps no version (spec 123 rule 1).
         look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
         version = await run_in_threadpool(days.catch_up, day, known, look)
         if (changed and known != version and request.headers.get("x-day-version") is not None
-                and path not in REQUEST_BOUND_POSTS and not path.startswith(JOB_MARKS)):
+                and path not in REQUEST_BOUND_POSTS and not path.startswith(STAND_ALONE)):
             raise days.StoreConflict(day)
         if changed:
             before = await run_in_threadpool(days.snapshot, day)
@@ -156,6 +159,15 @@ class Answer(SupplierEvent):
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=600, description="What the technician typed or said")
     speaker: str | None = Field(default=None, min_length=1, max_length=40, description="The technician whose screen the note came from, if any")
+
+
+class PlainNote(BaseModel):
+    text: str = Field(min_length=1, max_length=600, description="The technician's own words for the service manager")
+
+
+class NewPhoto(BaseModel):
+    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
+    image: str = Field(min_length=1, max_length=600_000, description="A JPEG of at most 300 KB, as base64")
 
 
 class WordsFor(BaseModel):
@@ -386,6 +398,73 @@ def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
         who.refuse("That notice is for someone else.")
     notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
     return {"ok": True}
+
+
+@app.post("/api/notes")
+@one_at_a_time
+def send_note(body: PlainNote, c: who.Caller = who.only("technician")):
+    """A technician's note for the service manager, as written (spec 140 rules 1 to 4)."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Write the note first.")
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        ro_id = intake.job_meant(day_conn, text, c.person)
+        return {"notice_id": notices.note(day_conn, db.get_meta(day_conn, "now_min", 0), c.person, by, text, ro_id), "ro_id": ro_id}
+
+
+@app.post("/api/photos")
+@one_at_a_time
+def add_photo(body: NewPhoto, c: who.Caller = who.only("technician")):
+    """The technician on a job adds a photo to it (spec 140 rules 5, 6)."""
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        day = repo.day(day_conn)
+        order = next((o for o in day["orders"] if o["id"] == body.ro_id), None)
+        if order is None:
+            raise HTTPException(status_code=404, detail=f"There is no repair order {body.ro_id}.")
+        if order["technician"] != c.person:
+            who.refuse("Only the technician on this job can add a photo to it.")
+        try:
+            photos.add(day_conn, order, body.image, day["now_min"], by)
+        except photos.PhotoError as e:
+            raise HTTPException(status_code=e.status, detail=e.message)
+        return {"day": who.day_for(c, repo.day(day_conn))}
+
+
+PHOTO_ID = Path(pattern=r"^[a-f0-9]{16}$")
+
+
+def _photo(photo_id, c):
+    """A photo and its job, for a person it may be sent to: the service manager, the parts counter and the technician on
+    that job (spec 140 rule 8)."""
+    who.name(conn(), c)
+    row = photos.get(conn(), photo_id)
+    order = next((o for o in repo.day(conn())["orders"] if o["id"] == row["ro_id"]), None) if row else None
+    if order is None:
+        raise HTTPException(status_code=404, detail="There is no such photo.")
+    if c.role == "technician" and order["technician"] != c.person:
+        who.refuse("That photo is for the people on its job.")
+    return row, order
+
+
+@app.get("/api/photos/{photo_id}")
+@one_at_a_time
+def get_photo(photo_id: str = PHOTO_ID, c: who.Caller = who.ANYONE):
+    """The picture itself."""
+    row, _order = _photo(photo_id, c)
+    return Response(content=bytes(row["image"]), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/api/photos/{photo_id}/read")
+@one_at_a_time
+def read_photo(photo_id: str = PHOTO_ID, c: who.Caller = who.ANYONE):
+    """What a photo's label says and which of the job's parts it shows, for a person to confirm. Saves nothing (spec 140 rules 11 to 14)."""
+    row, order = _photo(photo_id, c)
+    try:
+        return photos.read(conn(), row, order)
+    except photos.PhotoError as e:
+        raise HTTPException(status_code=e.status, detail=e.message)
 
 
 def _mark(say, ro_id, request, c):

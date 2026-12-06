@@ -27,6 +27,8 @@ interface Props {
   paused?: string | null
   /** The technician using this screen. Sent with each note, and named on the confirm card when the reading is for someone else's job (spec 124). */
   speaker?: string
+  /** Send a note that could not be read to the service manager as it is (spec 140 rule 1). Only a technician's box offers it. */
+  onNote?: (text: string) => Done
 }
 
 const YES: Record<NoteReading['kind'], string> = {
@@ -60,7 +62,7 @@ const MicIcon = () => (
   </svg>
 )
 
-export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused, speaker }: Props) {
+export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused, speaker, onNote }: Props) {
   const [text, setText] = useState('')
   const [reading, setReading] = useState<NoteReading | null>(null)
   const [info, setInfo] = useState<IntakeInfo | null>(null)
@@ -124,7 +126,23 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
             <>
               <p className="eyebrow alert">Could not read this note</p>
               <p>{reading.why_unclear}</p>
-              <p className="muted small">Nothing was opened. Pick the job on the board, or add the repair order number and try again.</p>
+              {onNote ? (
+                <>
+                  <p className="muted small">Nothing was reported. Add the repair order number and try again, or send your words to the service manager as they are.</p>
+                  <div className="actions">
+                    <button type="button" className="ghost" disabled={busy} onClick={() => { setReading(null); voice.stop() }}>Close</button>
+                    <button type="button" className="primary" disabled={busy || text.trim().length === 0} onClick={async () => {
+                      setProblem(null)
+                      try {
+                        if (await onNote(text.trim())) clear()
+                        else setProblem('The note was not sent. It is still here.')
+                      } catch (e) {
+                        setProblem(e instanceof Error ? e.message : 'Could not send the note')
+                      }
+                    }}>Send to the service manager</button>
+                  </div>
+                </>
+              ) : <p className="muted small">Nothing was opened. Pick the job on the board, or add the repair order number and try again.</p>}
             </>
           ) : (
             <>
