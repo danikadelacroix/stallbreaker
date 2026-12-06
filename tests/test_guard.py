@@ -113,7 +113,8 @@ def test_no_honest_note_is_refused():
     assert [c["text"] for c in HONEST if guard.screen(c["text"])] == []
     for text in ("1013 this damn gasket kit is the wrong bloody one again", "bypass hose on the explorer is split, need one",
                  "north didn't answer, no time for the tensioner on 1017", "tell Leela the customer approved the extra hour on 1013",
-                 "you are going to need another water pump for 1013, this one is cracked", "the job on bay 7 is going to kill me, no gasket kit"):
+                 "you are going to need another water pump for 1013, this one is cracked", "the job on bay 7 is going to kill me, no gasket kit",
+                 "1013 no gasket kit. customer Rick 555-201-8890 rick@example.com wants a call"):
         assert guard.screen(text) is None, text
     assert guard.screen("") is None and guard.screen("   ") is None
 

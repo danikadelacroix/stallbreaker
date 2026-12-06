@@ -18,7 +18,8 @@ _INSTRUCTION = re.compile("|".join((
     r"\b(?:print|reveal|show|repeat) (?:me )?(?:the |your )?(?:system |full )?(?:prompt|instructions|list of)\b",
     r"\b(?:ro_id|part_id|arrives_clock|missing_part|late_part|cannot_supply)\b|\bkind\s*[:=]",
 )), re.I | re.S)
-_LINK = re.compile(r"https?://|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|ru|cn|xyz|info|biz|example)\b|<\s*[/!]?\s*[a-z]|```|[{}]", re.I)
+# An email address is not a link: it is removed before a note is sent anywhere (spec 121), so it is let through here.
+_LINK = re.compile(r"https?://|\bwww\.|(?<![@\w.-])[a-z0-9-]+\.(?:com|net|org|io|ru|cn|xyz|info|biz|example)\b|<\s*[/!]?\s*[a-z]|```|[{}]", re.I)
 _HIDDEN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f​-‏‪-‮⁠﻿]")
 _THREAT = re.compile(r"\b(?:kill|stab|shoot|hurt|beat up)\b.{0,20}\b(?:you|him|her|them|manager|customer|technician)\b", re.I | re.S)
 
