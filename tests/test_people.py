@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import app as app_module, db, llm, repo, seed  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 
 
 def fresh():

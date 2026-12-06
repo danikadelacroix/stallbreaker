@@ -77,7 +77,7 @@ may see and do has to be decided where the data is kept.
 Requests carry `X-Role: manager|technician|parts`, and for a technician `X-Person: <technician id>`.
 `GET /api/people` gives `{store, staff, technicians}` and needs neither. `GET /api/feed` no longer
 needs its `role` and `technician` parameters; when they are sent they must name the caller (403
-otherwise). Log entries gain `by`, the person's name; a decision keeps `decided_by`, the role.
+otherwise), and a technician not on the day is answered 401 like everywhere else, not 404. Log entries gain `by`, the person's name; a decision keeps `decided_by`, the role.
 
 ## Acceptance checks
 

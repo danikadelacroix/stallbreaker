@@ -12,18 +12,19 @@ from supplier_events import supplier_event  # noqa: E402
 
 from backend import app as app_module  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 # On the fresh day the recommended plan for RO-1013 moves it from Bay 7 at 10:30 to Bay 4 at 11:30 (Pooja), moves
 # RO-1024 from Bay 4 to Bay 7 at 11:20 (Diya), and makes RO-1013's customer late: ready 14:30, promised 14:00.
 
 
-def post(path, body=None, status=200):
+def post(path, body=None, status=200, who=None):
+    """`who` is the technician asking; without one it is the service manager (spec 138)."""
     if path.startswith(("/api/late/", "/api/requests/")):  # a reply about an ordered part names which order (Anjali's request ids)
         r = supplier_event(client, path, body)
     else:
-        r = client.post(path, json=body)
+        r = client.post(path, json=body, headers={"X-Role": "technician", "X-Person": who} if who else None)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -73,10 +74,10 @@ def test_got_it_marks_a_notice_seen():
     approve(post("/api/stalls", GASKET))
     post("/api/clock", {"now_min": 165})
     notice = told(now(), "Pooja")[0]
-    post(f"/api/notices/{notice['notice_id']}/done")
+    post(f"/api/notices/{notice['notice_id']}/done", who="Pooja")
     r = now()
     assert told(r, "Pooja") == [] and len(told(r, "Diya")) == 1
-    post(f"/api/notices/{notice['notice_id']}/done")  # twice changes nothing
+    post(f"/api/notices/{notice['notice_id']}/done", who="Pooja")  # twice changes nothing
     seen = [n for n in decisions()[0]["notices"] if n["who"] == "Pooja"]
     assert len(seen) == 1 and seen[0]["done_min"] == 165, "seen at the time on the shop's clock"
     post("/api/notices/9999/done", status=404)
@@ -104,7 +105,7 @@ def test_the_manager_and_the_log_see_who_knows():
     assert all(i["kind"] != "plan_changed" for i in r["todo"]["manager"]), "a technician's notice is not the manager's work"
     known = sorted((n["kind"], n["who"] or "", n["done_min"]) for n in decisions()[0]["notices"])
     assert known == [("plan_changed", "Diya", None), ("plan_changed", "Pooja", None), ("tell_customer", "", None)]
-    post(f"/api/notices/{told(r, 'Pooja')[0]['notice_id']}/done")
+    post(f"/api/notices/{told(r, 'Pooja')[0]['notice_id']}/done", who="Pooja")
     assert {i["technician"] for i in now()["unseen"]} == {"Diya"}
 
 
@@ -112,7 +113,7 @@ def test_a_newer_plan_replaces_what_was_not_seen():
     post("/api/reset")
     approve(post("/api/stalls", GASKET))
     first = now()
-    post(f"/api/notices/{told(first, 'Diya')[0]['notice_id']}/done")  # Diya saw hers; Pooja and the customer did not
+    post(f"/api/notices/{told(first, 'Diya')[0]['notice_id']}/done", who="Diya")  # Diya saw hers; Pooja and the customer did not
     again = post("/api/late/replan", {**GASKET, "arrives_min": 300})   # the vendor now says 13:00
     chosen = approve(again)
     r = now()

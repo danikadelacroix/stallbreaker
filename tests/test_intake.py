@@ -19,7 +19,7 @@ from backend import app as app_module, intake, llm  # noqa: E402
 
 from supplier_events import supplier_event  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 
 
 def at_eleven(order_ahead=False):

@@ -13,7 +13,7 @@ from supplier_events import supplier_event  # noqa: E402
 
 from backend import app as app_module  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 
@@ -49,7 +49,11 @@ MANAGER, PARTS, POOJA, DIYA, MEERA = ("manager",), ("parts",), ("technician", "P
 
 
 def feed(role, technician=None):
-    return get("/api/feed", role=role, **({"technician": technician} if technician else {}))
+    """Each person asks for their own list (spec 138)."""
+    r = client.get("/api/feed", params={"role": role, **({"technician": technician} if technician else {})},
+                   headers={"X-Role": role, **({"X-Person": technician} if technician else {})})
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
 def items(who):
@@ -137,7 +141,8 @@ def test_a_reset_starts_the_list_again():
 
 def test_an_unknown_role_is_refused():
     assert client.get("/api/feed", params={"role": "owner"}).status_code == 422
-    assert client.get("/api/feed", params={"role": "technician", "technician": "Nobody"}).status_code == 404
+    nobody = {"X-Role": "technician", "X-Person": "Nobody"}  # not on the day: not let in at all (spec 138 rule 1)
+    assert client.get("/api/feed", params={"role": "technician", "technician": "Nobody"}, headers=nobody).status_code == 401
 
 
 def test_the_feed_changes_nothing():

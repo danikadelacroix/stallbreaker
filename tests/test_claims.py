@@ -14,7 +14,7 @@ from shopcore import validate  # noqa: E402
 
 from supplier_events import supplier_event  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}      # a car on the lift at 11:00 with no gasket kit
 TENSIONER = {"ro_id": "RO-1017", "part_id": "TMG-TNS"}   # ordered ahead from Sister store North
 PADS_A = {"ro_id": "RO-1035", "part_id": "BRK-PAD-F"}    # ordered ahead from Sister store East

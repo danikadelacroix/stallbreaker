@@ -14,7 +14,7 @@ from supplier_events import supplier_event  # noqa: E402
 
 from backend import app as app_module, llm  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 # On the fresh day the recommended plan for RO-1013 is the local vendor at 11:30 for $85: 1 promise missed by

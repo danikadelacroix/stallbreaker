@@ -15,7 +15,7 @@ from backend import app as app_module  # noqa: E402
 from backend import llm  # noqa: E402
 from backend.repo import clock  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 
 
@@ -99,8 +99,9 @@ def test_a_late_part_retimes_and_tells_who_it_moves():
     post("/api/reset")
     chosen = approve(post("/api/stalls", GASKET))
     for i in now()["todo"]["technician"] + now()["todo"]["manager"]:
-        if i.get("notice_id"):
-            post(f"/api/notices/{i['notice_id']}/done")
+        if i.get("notice_id"):  # each notice is marked by the person it is for (spec 138)
+            who = {"X-Role": "technician", "X-Person": i["technician"]} if i["kind"] == "plan_changed" else None
+            assert client.post(f"/api/notices/{i['notice_id']}/done", headers=who).status_code == 200
     before = order("RO-1013")
     late = chosen["arrives_min"] + 30
     post("/api/clock", {"now_min": late})

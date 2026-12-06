@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import app as app_module, days  # noqa: E402
 
-client = TestClient(app_module.app)
+client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 STALL = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
 OTHER_SHORTAGE = {"ro_id": "RO-1007", "part_id": "TMG-TNS"}
 
