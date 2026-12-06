@@ -1,0 +1,94 @@
+# 146 A new time said in plain words, and a part that comes early
+
+**Status:** In progress · **Owner:** danikadelacroix · **Depends on:** 114, 121, 125, 127, 141 · **Code:** `backend/intake.py`, `backend/stalls.py`, `backend/roles.py`, `backend/app.py`, `frontend/src/Inbox.tsx`
+
+## Why
+
+Three things went wrong on the demo day when the app was used the way a shop would use it.
+
+A source rarely gives a new clock time. It says "the kit will be an hour late". That note was
+read as "arrives 11:30", the time the kit was already due, so the plan looked safe when it was
+not.
+
+The parts counter's note box depends on the reader. With no model answering, "local vendor says
+the gasket kit comes at 12:30 now" came back as "Could not tell which repair order this is
+about", although one gasket kit was on order in the whole shop. "Gasket kit for 1013 delayed 45
+minutes" came back as "already on its way".
+
+And good news did nothing. The kit came in at 10:30, an hour before the plan expected it. The
+job stayed at 11:30, its technician stood idle for an hour, and the car was still ready after
+its promise. Nobody was told the job could go back to where it started.
+
+## Rules
+
+**A delay said as a length**
+
+1. A note about a part already ordered may give its delay as a length: "an hour late", "delayed
+   45 minutes", "running half an hour behind", "delayed by an hour and a half". The new time is
+   the time the part was due plus that length.
+2. "In an hour", "another 45 minutes" and "two hours away" count from now, not from the time it
+   was due.
+3. A length is only a delay when the words around it say so. "The job takes 2 hours" gives no
+   new time.
+4. When a note gives a length and no clock time, the new time is worked out in code from the
+   length, whoever read the note. A model's own guess at the clock time is not used.
+
+**A note that only gives a new time**
+
+5. A note that names a part already ordered and gives a later time for it is read as that part
+   running late, even when it names no repair order, as long as one ordered part in the shop
+   fits. If more than one fits, the note comes back unclear and asks for the repair order
+   number. A source the note names, and the technician who wrote it, narrow the choice first.
+6. This reading is only tried when the note would otherwise come back unclear. Every note that
+   read as something before reads the same now.
+
+**A part that comes early**
+
+7. When an ordered part is marked received before its job is due to start, and nothing else the
+   job needs is outstanding, the shop works out whether the job could finish sooner: first with
+   no other job moving, then with the jobs that the plan approved for that part had moved, free
+   to move again. No other job may end later than it does now. The earlier finish wins, and
+   when both are the same, the one that moves nothing else.
+8. The job keeps its technician and its bay where they are free. A car waiting in its bay stays
+   in that bay.
+9. If the job can finish sooner, the service manager gets one item, "Part came early", that
+   says what came and when, the job's new start, bay, technician and ready time beside its
+   promise, and every other job that would move. Nothing moves until the service manager
+   presses "Move it up". Nobody else can.
+10. The item is worked out again when the clock moves or another part is received, and goes
+    away when the job can no longer finish sooner, has started, or the plan has changed.
+11. "Move it up" works the move out again from the present moment and applies it. The
+    technicians it moves are told, in place of what they had not seen yet. A message for the
+    job's customer that has not been given yet is replaced by one with the new time, or closed
+    when the car is now ready by its promise. A customer who was already told a later time is
+    the service manager's to tell again, in fixed wording. The log keeps who moved it.
+12. If the job can no longer finish sooner when the button is pressed, nothing changes (409).
+
+## API
+
+`POST /api/jobs/{ro}/move-up`, service manager only, answers `{day, moved}`. `GET /api/roles`
+carries items of kind `move_up` in the service manager's list, with `start_min`, `end_min`,
+`was_end_min` and `moves`. The log gains `moved_up`. A new table `early_offers` holds the item
+between the receipt and the answer.
+
+## Acceptance checks
+
+| # | Check | Test |
+|---|---|---|
+| A1 | Rules 1, 4: "an hour late" and "delayed 45 minutes" read as the due time plus the length, by the rules and from a model that answers with the old time | `test_a_delay_given_as_a_length` |
+| A2 | Rule 2: "in an hour" counts from now | `test_in_an_hour_counts_from_now` |
+| A3 | Rule 3: a length with no word for late gives no new time | `test_a_length_alone_is_not_a_delay` |
+| A4 | Rule 5: a note with a new clock time and no repair order reads as the one ordered part it names | `test_a_new_time_with_no_repair_order` |
+| A5 | Rule 5: two ordered parts that fit come back unclear; a named source picks one | `test_two_parts_that_fit_ask_for_the_number` |
+| A6 | Rule 6: the 112 test notes read exactly as before | `tests/test_intake.py` (the published scores) |
+| A7 | Rules 7, 9: a part received before its job starts puts "Part came early" on the service manager's list and moves nothing | `test_an_early_part_is_offered_not_applied` |
+| A8 | Rules 7, 8, 11: "Move it up" puts the job where it can finish soonest, moves no other job later, tells the technicians and is kept in the log | `test_move_it_up` |
+| A9 | Rules 9, 12: a technician and the parts counter are refused; pressing it twice changes nothing | `test_who_may_move_it_up` |
+| A10 | Rule 10: the item goes away once the clock reaches the job's planned start | `test_the_offer_goes_when_it_is_no_use` |
+| A11 | Rule 11: an untold customer message is closed when the car is ready by its promise again | `test_the_customer_message_follows_the_move` |
+| M1 | Rules 5, 9, 11 on screen as the parts counter, the service manager and the technician | manual |
+| B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Being built on 7 Dec 2026.
