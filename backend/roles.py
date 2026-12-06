@@ -74,7 +74,7 @@ def now(conn, role="manager", me=None):
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
-    seen_first, to_tell, said = [], [], []
+    seen_first, to_tell, said, cancels = [], [], [], []
     for n in notices.waiting(conn):
         item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
                 "title": n["title"], "text": n["text"], "notice_id": n["id"]}
@@ -82,10 +82,19 @@ def now(conn, role="manager", me=None):
             seen_first.append(item)
         elif n["kind"] == notices.NOTE:  # a technician's own words, for the manager to see (spec 140)
             said.append({**item, "ro_id": n["ro_id"] or None})
+        elif n["kind"] == notices.CANCEL:  # the old request, for the parts counter to cancel (spec 141)
+            cancels.append(item)
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += to_tell + fresh + to_plan + said
+    manager += to_tell + fresh + to_plan
+    if check["over_limit"]:  # parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7)
+        n, cost, limit = check["over_limit"], check["over_limit_cost"], check["spend_limit"]
+        manager.append(_item("approve_spend", None, None, None,
+                             f"{n} {'part' if n == 1 else 'parts'} can arrive before {'its job starts' if n == 1 else 'their jobs start'}, "
+                             f"but {'costs' if n == 1 else 'each costs'} more than the ${limit} the parts counter may spend: ${cost:.0f} in all.",
+                             count=n, cost=cost))
+    manager += said
 
     chase, confirm = [], []
     for o in day["orders"]:
@@ -107,7 +116,7 @@ def now(conn, role="manager", me=None):
             elif r["state"] == "requested":
                 confirm.append(_item("confirm", o, p["part_id"], p["name"],
                                      f"Get {r['source_name']} to confirm the {name} for {o['id']}, due {clock(r['arrives_min'])}.", **extra))
-    parts = sorted(chase, key=lambda i: i["arrives_min"])
+    parts = cancels + sorted(chase, key=lambda i: i["arrives_min"])
     if check["fixable_without_replan"]:
         n, cost = check["fixable_without_replan"], check["fix_cost"]
         parts.append(_item("order_ahead", None, None, None,

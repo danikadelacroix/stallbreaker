@@ -31,7 +31,8 @@ stores, a vendor and an OEM depot) on a schedule board.
   confirm with one button. Anything else they want to say goes to the service manager as a
   note, and they can add a photo of the part to the job. The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
-  said and orders ahead within the spending limit. What one does shows up for the others within
+  said, marks a whole delivery in at once, corrects a shelf count that is wrong and orders
+  ahead within the spending limit. What one does shows up for the others within
   seconds. The server decides what each person is sent and may do: a technician's phone gets
   only their own jobs, and only the service manager can approve a plan, move the clock or reset
   the day. There are no accounts or passwords: who you are is picked at sign-in, not proven.
@@ -206,13 +207,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 226 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos |
+| `tests/` | 233 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 226 checks
+.venv/bin/python -m pytest -q                      # 233 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal, SupplierRef } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, orderPrecheck, replanLate, reportShortage, seen, wayBackText } from '../api'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, noticeDone, orderPrecheck, receiveDelivery, replanLate, reportShortage, seen, wayBackText } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
 import { usePoll } from '../usePoll'
 import '../manager.css'
+import '../pages.css'
 import { Shell, TodoCard } from './Shell'
 import { useRoles } from './roleInfo'
 
@@ -22,6 +23,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string[]>([])  // ordered parts ticked as part of one delivery
   const roles = useRoles()
 
   const load = async () => {
@@ -60,15 +62,33 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
     else await toManager(await replanLate(roId, partId, ref, { arrives_min: arrives }))
   })
   const otherSources = (roId: string, partId: string, cannotSupply: boolean, ref: SupplierRef) => run(async () => { await toManager(await replanLate(roId, partId, ref, { cannot_supply: cannotSupply })) })
+  /** A missing part goes to the service manager, from the note box as from the job drawer (spec 141 rule 10). */
+  const missing = (roId: string, partId: string) => run(async () => {
+    await reportShortage(roId, partId); await load()
+    setNotice(`Sent to the service manager: ${day.orders.find((o) => o.id === roId)?.parts.find((p) => p.part_id === partId)?.name ?? partId} for ${roId} is missing.`)
+  })
+  /** The request with the old source has been cancelled (spec 141 rule 6). */
+  const cancelled = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice('Recorded: the old request is cancelled.') })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
 
   const paused = pending ? `${pending.ro_id}’s ${pending.part_name.toLowerCase()} is with the service manager. A new time or another source for a different part can be sent once that is decided.` : null
   const rows = day.orders.filter((o) => o.status !== 'done').flatMap((o) => o.parts.filter((p) => p.request).map((p) => ({ o, p, r: p.request! })))
     .sort((a, b) => Number(!!b.r.chase) - Number(!!a.r.chase) || Number(a.r.state === 'received') - Number(b.r.state === 'received') || a.r.arrives_min - b.r.arrives_min)
   const selected = day.orders.find((o) => o.id === selectedId) ?? null
+  const keyOf = (roId: string, partId: string) => `${roId}|${partId}`
+  const onTheirWay = rows.filter(({ r }) => r.state !== 'received')
+  const delivery = onTheirWay.filter(({ o, p }) => picked.includes(keyOf(o.id, p.part_id)))
+  const tick = (key: string) => setPicked((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
+  /** A delivery: every ticked part is here, in one step (spec 141 rule 1). */
+  const receive = () => run(async () => {
+    setDay(await receiveDelivery(delivery.map(({ o, p, r }) => ({ ro_id: o.id, part_id: p.part_id, ref: r }))))
+    setNotice(`Recorded: ${delivery.length} ${delivery.length === 1 ? 'part is' : 'parts are'} here.`); setPicked([])
+  })
+  /** The car is apart when work on it has begun: it is in progress, or it stopped for the part part-way (spec 141 rule 5). */
+  const apart = (roId: string, status: string) => status === 'in_progress' || day.segments.some((s) => s.ro_id === roId)
 
   const todo = roles.now?.todo.parts ?? []
-  const TAG = { chase: 'Chase the source', confirm: 'Get it confirmed', order_ahead: 'Order ahead' } as const
+  const TAG = { chase: 'Chase the source', confirm: 'Get it confirmed', order_ahead: 'Order ahead', cancel_order: 'Cancel the old request' } as const
   const panel = (
     <>
       <p className="panel-h"><span>Waiting on you</span><b>{todo.length}</b></p>
@@ -78,6 +98,10 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
           {todo.map((i, n) => i.kind === 'order_ahead' ? (
             <TodoCard key="order-ahead" first={n === 0} tag={TAG.order_ahead} tone="ok" title={`${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs`} text={i.text}>
               <button type="button" className="primary" disabled={busy} onClick={() => void orderAhead()}>Order {i.count === 1 ? 'it' : `all ${i.count}`} (${Math.round(i.cost ?? 0)})</button>
+            </TodoCard>
+          ) : i.kind === 'cancel_order' ? (
+            <TodoCard key={`cancel-${i.notice_id}`} first={n === 0} tag={TAG.cancel_order} tone="warn" title={i.title ?? i.ro_id ?? ''} text={i.text}>
+              <button type="button" className="primary" disabled={busy} onClick={() => void cancelled(i.notice_id!)}>Cancelled</button>
             </TodoCard>
           ) : (
             <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Ordered part'}
@@ -104,21 +128,32 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
 
       {page === 'orders' && <>
       <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
-        accept={['confirmed', 'received', 'late_part', 'cannot_supply']} notYours="That is a technician’s report. It goes to the service manager from the technician’s screen."
-        yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan' }}
-        onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }} onLate={late}
-        onCannotSupply={(ro, part, ref) => otherSources(ro, part, true, ref)} onMissing={() => false} />
+        help="Nothing was recorded. Add the repair order number and try again."
+        yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan', missing_part: 'Yes, send to the service manager' }}
+        onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
+        onLate={(ro, part, at, ref) => { if (paused) { setError(paused); return false } return late(ro, part, at, ref) }}
+        onCannotSupply={(ro, part, ref) => { if (paused) { setError(paused); return false } return otherSources(ro, part, true, ref) }}
+        onMissing={missing} />
 
       <section className="orders-card" aria-label="Ordered parts">
-        <h2 className="role-h">Ordered parts</h2>
+        <div className="po-bar">
+          <h2 className="role-h">Ordered parts</h2>
+          {check && check.ordered_today > 0 && <span className="po-spend">{check.ordered_today} ordered today · ${Math.round(check.spent_today)}</span>}
+          {delivery.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => void receive()}>Mark {delivery.length === 1 ? 'it' : `${delivery.length}`} as here</button>}
+        </div>
         {rows.length === 0 ? <p className="muted">Nothing is on order yet. Parts ordered ahead or by an approved plan appear here.</p> : (
           <div className="table-scroll">
             <table className="orders-table">
-              <thead><tr><th scope="col">Job</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
+              <thead><tr><th scope="col"><span className="visually-hidden">In this delivery</span></th><th scope="col">Job</th><th scope="col">For</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
               <tbody>
                 {rows.map(({ o, p, r }) => (
                   <tr key={`${o.id}-${p.part_id}`} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
+                    <td>{r.state !== 'received' && (
+                      <input type="checkbox" className="po-pick" aria-label={`${p.name} for ${o.id} is in this delivery`} disabled={busy}
+                        checked={picked.includes(keyOf(o.id, p.part_id))} onChange={() => tick(keyOf(o.id, p.part_id))} />
+                    )}</td>
                     <th scope="row">{o.id}<small>{o.description}</small></th>
+                    <td className="po-for">{o.technician ?? 'Nobody yet'}<small>{o.bay ?? 'no bay'}{apart(o.id, o.status) && <span className="po-apart"> · car is apart</span>}</small></td>
                     <td>{p.name}</td>
                     <td>{r.source_name}</td>
                     <td className="mono">{clock(r.arrives_min)}</td>

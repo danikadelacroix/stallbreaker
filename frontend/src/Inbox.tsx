@@ -14,6 +14,8 @@ interface Props {
   onPlan: (roId: string, partId: string) => void
   /** The customer has been told (spec 125 rule 7). */
   onTold: (noticeId: number) => void
+  /** Order the parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7). */
+  onOrderAbove: () => void
   /** The note box, one step away. */
   children?: ReactNode
 }
@@ -22,7 +24,7 @@ const TAG = { decide: 'Decide', reported: 'Reported missing', redecide: 'Still n
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8; spec 125 rules 5 to 7). */
-export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold, children }: Props) {
+export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold, onOrderAbove, children }: Props) {
   const [copied, setCopied] = useState<number | null>(null)
   const items = now?.todo.manager ?? []
   const later = now?.later ?? []
@@ -42,6 +44,10 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
                 <button type="button" className="ghost" onClick={() => void copy(i.notice_id!, i.text)}>{copied === i.notice_id ? 'Copied' : 'Copy the message'}</button>
                 <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Told</button>
                 {i.written_by?.startsWith('model: ') && <span className="badge plain">AI draft</span>}
+              </TodoCard>
+            ) : i.kind === 'approve_spend' ? (
+              <TodoCard key="approve-spend" first={n === 0} tag="Above the spending limit" tone="warn" title={`${plural(i.count ?? 0, 'part')} for later jobs`} text={i.text}>
+                <button type="button" className="primary" disabled={busy} onClick={onOrderAbove}>Order {i.count === 1 ? 'it' : `all ${i.count}`} (${Math.round(i.cost ?? 0)})</button>
               </TodoCard>
             ) : i.kind === 'note' ? (
               <TodoCard key={`note-${i.notice_id}`} first={n === 0} tag="Note from a technician" tone="calm" title={i.title ?? i.technician ?? ''} text={`\u201c${i.text}\u201d`}>

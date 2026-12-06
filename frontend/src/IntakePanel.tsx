@@ -29,6 +29,8 @@ interface Props {
   speaker?: string
   /** Send a note that could not be read to the service manager as it is (spec 140 rule 1). Only a technician's box offers it. */
   onNote?: (text: string) => Done
+  /** What to do about a note that could not be read, in this role's words. */
+  help?: string
 }
 
 const YES: Record<NoteReading['kind'], string> = {
@@ -62,7 +64,7 @@ const MicIcon = () => (
   </svg>
 )
 
-export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused, speaker, onNote }: Props) {
+export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply, label, placeholder, accept, notYours, yes, paused, speaker, onNote, help }: Props) {
   const [text, setText] = useState('')
   const [reading, setReading] = useState<NoteReading | null>(null)
   const [info, setInfo] = useState<IntakeInfo | null>(null)
@@ -142,7 +144,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                     }}>Send to the service manager</button>
                   </div>
                 </>
-              ) : <p className="muted small">Nothing was opened. Pick the job on the board, or add the repair order number and try again.</p>}
+              ) : <p className="muted small">{help ?? 'Nothing was opened. Pick the job on the board, or add the repair order number and try again.'}</p>}
             </>
           ) : (
             <>

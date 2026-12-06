@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
-import { answerRequest, approveProposal, checkLate, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, replanLate, reportStall, resetDay, seen, setClock } from './api'
+import { answerRequest, approveProposal, checkLate, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
@@ -186,7 +186,8 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
     <Shell role="manager" day={day} now={roles.now} title={page === 'orders' ? 'Repair orders' : 'Schedule'} demo={clockControls} tracker={page === 'schedule'}
       panel={page !== 'schedule' ? undefined : (
         <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
-          onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}>
+          onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}
+          onOrderAbove={() => void run(async () => { setDay((await orderPrecheck(true)).day); await refreshSide(); setNotice('Ordered. The schedule did not change.') })}>
           <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={lateFromNote}
             onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
             onCannotSupply={(ro, part, ref) => otherSources(ro, part, ref, { cannot_supply: true })} />

@@ -7,7 +7,7 @@ the job needs a re-plan, which is the stall flow.
 """
 import json
 
-from . import claims, db, repo, sourcing
+from . import claims, db, policy, repo, sourcing
 
 
 def _best_in_time(conn, part_id, qty, now, start_min):
@@ -32,24 +32,31 @@ def run(conn):
         flagged.append({
             "ro_id": ro_id, "vehicle": o["vehicle"], "description": o["description"], "start_min": o["start_min"], "promise_min": o["promise_min"],
             "part_id": part_id, "part_name": names[part_id], "qty": qty[(ro_id, part_id)], "reason": reason, "already_started": started,
-            "fix": None if best is None else {"source_id": best["id"], "source_name": best["name"], "arrives_min": now + best["eta_min"], "cost": best["cost"]},
+            # A fix that costs more than the limit is the service manager's to order, not the parts counter's (spec 141 rule 7).
+            "fix": None if best is None else {"source_id": best["id"], "source_name": best["name"], "arrives_min": now + best["eta_min"], "cost": best["cost"],
+                                              "over_limit": best["cost"] > policy.SPEND_LIMIT},
         })
     flagged.sort(key=lambda f: (f["start_min"], f["ro_id"], f["part_id"]))
-    quiet = [f for f in flagged if f["fix"]]
+    quiet = [f for f in flagged if f["fix"] and not f["fix"]["over_limit"]]
+    over = [f for f in flagged if f["fix"] and f["fix"]["over_limit"]]
+    today = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(cost), 0) AS cost FROM sourced").fetchone()
     return {"checked_at_min": now, "jobs_checked": open_jobs, "flagged": flagged,
-            "fixable_without_replan": len(quiet), "need_a_decision": len(flagged) - len(quiet), "fix_cost": sum(f["fix"]["cost"] for f in quiet)}
+            "fixable_without_replan": len(quiet), "need_a_decision": len(flagged) - len(quiet) - len(over), "fix_cost": sum(f["fix"]["cost"] for f in quiet),
+            "over_limit": len(over), "over_limit_cost": sum(f["fix"]["cost"] for f in over), "spend_limit": policy.SPEND_LIMIT,
+            "ordered_today": today["n"], "spent_today": today["cost"]}
 
 
-def order_fixes(conn, by=None):
-    """Order every part that a safe source can deliver before its job starts. The schedule is not touched.
-    Each order is re-checked against live stock, because one order can use up what another relied on."""
+def order_fixes(conn, by=None, above_limit=False):
+    """Order every part that a safe source can deliver before its job starts and that costs no more than the spending
+    limit; with `above_limit`, the ones that cost more instead (the service manager's to order, spec 141 rule 7). The
+    schedule is not touched. Each order is re-checked against live stock, because one order can use up what another relied on."""
     now = db.get_meta(conn, "now_min", 0)
     placed = []
     for f in run(conn)["flagged"]:
-        if not f["fix"]:
+        if not f["fix"] or f["fix"]["over_limit"] != above_limit:
             continue
         best = _best_in_time(conn, f["part_id"], f["qty"], now, f["start_min"])
-        if best is None:
+        if best is None or (best["cost"] > policy.SPEND_LIMIT) != above_limit:
             continue
         claims.place(conn, f["ro_id"], f["part_id"], f["qty"], best["id"], best["name"], now + best["eta_min"], best["cost"], now)
         placed.append({"ro_id": f["ro_id"], "part": f["part_name"], "source": best["name"], "arrives_min": now + best["eta_min"],

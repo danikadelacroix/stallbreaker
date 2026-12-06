@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, 
   moved_from TEXT, PRIMARY KEY (ro_id, part_id));
 -- What an approved plan asks of a person (spec 125): kind 'plan_changed' for a technician (who) to see that a job moved,
 -- 'tell_customer' for the service manager. done_min: when it was seen or the customer told. closed_because: 'replaced' by a newer plan.
+-- Kind 'cancel_order' asks the parts counter to cancel the request with a source a plan moved away from (spec 141).
 -- Kind 'note' is a technician's own words for the service manager (spec 140): who is the sender, ro_id is '' when it names no job.
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_min INTEGER NOT NULL, log_id INTEGER NOT NULL, kind TEXT NOT NULL,
   ro_id TEXT NOT NULL, who TEXT, title TEXT NOT NULL, text TEXT NOT NULL, written_by TEXT, done_min INTEGER, closed_because TEXT);

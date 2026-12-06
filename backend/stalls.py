@@ -491,6 +491,16 @@ def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
     return True
 
 
+def receive_many(conn, items, by=None):
+    """Several ordered parts are here at once: a delivery (spec 141 rule 1). Every one is checked before any is recorded,
+    so one that cannot be recorded stops them all. Returns how many were new."""
+    for i in items:
+        src = _supplier_request(conn, i["ro_id"], i["part_id"], i["request_id"])
+        if not (src["state"] == "received" and i["revision"] <= src["revision"]):  # already here: marking it again changes nothing
+            _check_request_revision(src, i["revision"])
+    return sum(answer(conn, i["ro_id"], i["part_id"], "received", i["request_id"], i["revision"], by) for i in items)
+
+
 def confirm_late(conn, ro_id, part_id, arrives_min, request_id, revision, by=None):
     """Record a new arrival time that the plan can absorb."""
     src = _supplier_request(conn, ro_id, part_id, request_id)
@@ -612,6 +622,8 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
     kind = "stall_resolved" if not late else "part_late_replanned" if kept else "source_switched"
     logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
     notices.after_approval(conn, logged.lastrowid, now, p, opt, said)  # the technicians it moves, and the customers to tell (spec 125)
+    if late and not kept:  # the request with the old source is the parts counter's to cancel (spec 141 rule 6)
+        notices.cancel_old(conn, logged.lastrowid, now, ro_id, p["part_name"], p["old_source_name"], opt["source_name"])
     conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))
     conn.execute("UPDATE proposals SET status = 'approved' WHERE public_id = ?", (proposal_id,))
     db.set_meta(conn, "plan_version", p["plan_version"] + 1)

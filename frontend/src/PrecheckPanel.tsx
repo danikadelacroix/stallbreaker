@@ -37,7 +37,9 @@ export function PrecheckPanel({ check, busy, onOrder, onDecide, canDecide = true
                 <td>{clock(f.start_min)}</td>
                 <td>{f.part_name}<small>{WHY[f.reason]}</small></td>
                 <td>
-                  {f.fix ? (
+                  {f.fix?.over_limit ? (
+                    <><span className="badge warn">Above the ${check.spend_limit} limit</span> {f.fix.source_name} can deliver by {clock(f.fix.arrives_min)}, ${Math.round(f.fix.cost)}. The service manager orders it.</>
+                  ) : f.fix ? (
                     <><span className="badge ok">No re-plan needed</span> {f.fix.source_name} can deliver by {clock(f.fix.arrives_min)}, ${Math.round(f.fix.cost)}</>
                   ) : f.already_started ? (
                     <><span className="badge warn">Decide now</span> the car is already in the bay</>

@@ -119,7 +119,8 @@ def test_newest_first_with_a_page():
     post("/api/precheck/order")
     post("/api/requests/answer", {**GASKET, "answer": "received"})
     assert kinds(MANAGER) == ["part_received", "parts_ordered_ahead", "plan_approved", "shortage_reported", "morning_plan"]
-    assert kinds(PARTS) == ["parts_ordered_ahead", "order_placed", "shortage_reported", "morning_plan"]
+    # the service manager took the part in, so the parts counter is told (spec 141 rule 9)
+    assert kinds(PARTS) == ["part_received", "parts_ordered_ahead", "order_placed", "shortage_reported", "morning_plan"]
     assert kinds(POOJA) == ["part_received", "plan_changed", "morning_plan"]
     for who in (MANAGER, PARTS, POOJA, DIYA, MEERA):
         got = items(who)

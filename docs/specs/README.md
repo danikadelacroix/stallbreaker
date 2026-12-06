@@ -56,7 +56,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [138 Each person gets their own](138-each-person-gets-their-own.md) | Built | `tests/test_who.py` |
 | [139 A job is started and finished by a person](139-a-job-is-started-and-finished-by-a-person.md) | Built | `tests/test_marks.py` |
 | [140 A note or a photo for the service manager](140-a-note-or-a-photo-for-the-service-manager.md) | Built | `tests/test_notes_photos.py` |
-| [141 The parts counter's day](141-the-parts-counters-day.md) | Draft | `tests/test_parts_day.py` |
+| [141 The parts counter's day](141-the-parts-counters-day.md) | Built | `tests/test_parts_day.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

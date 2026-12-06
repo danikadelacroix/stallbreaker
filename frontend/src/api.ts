@@ -196,7 +196,14 @@ export const getPrecheck = () => call<Precheck>('/api/precheck')
 export const noticeDone = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/done`, post())
 /** What waits on each role, and whose turn it is (spec 122). */
 export const getRoles = () => call<RolesNow>('/api/roles')
-export const orderPrecheck = () => call<{ precheck: Precheck; day: Day }>('/api/precheck/order', post())
+/** Order the parts that can arrive in time and cost no more than the spending limit; with `aboveLimit`, the service manager orders the ones that cost more (spec 141). */
+export const orderPrecheck = (aboveLimit = false) => call<{ precheck: Precheck; day: Day }>('/api/precheck/order', post(aboveLimit ? { above_limit: true } : undefined))
+/** A delivery: several ordered parts are here, marked in one step (spec 141). */
+export const receiveDelivery = (items: { ro_id: string; part_id: string; ref: SupplierRef }[]) =>
+  call<{ day: Day }>('/api/requests/receive', post({ items: items.map((i) => ({ ro_id: i.ro_id, part_id: i.part_id, ...supplier(i.ref) })) })).then((r) => r.day)
+/** Correct how many of a part are on the shelf (spec 141). */
+export const countStock = (part_id: string, on_hand: number) =>
+  call<{ stock: Stock }>('/api/stock/count', post({ part_id, on_hand })).then((r) => { seen.stock = r.stock; return r.stock })
 const supplier = (ref: SupplierRef) => ({ request_id: ref.request_id, request_revision: ref.revision })
 export const checkLate = (ro_id: string, part_id: string, arrives_min: number, ref: SupplierRef) =>
   call<LateCheck>('/api/late/check', post({ ro_id, part_id, arrives_min, ...supplier(ref) }))

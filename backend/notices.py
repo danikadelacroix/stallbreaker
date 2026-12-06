@@ -11,6 +11,8 @@ import json
 
 TECHNICIAN, CUSTOMER = "plan_changed", "tell_customer"
 NOTE = "note"  # a technician's own words for the service manager (spec 140)
+CANCEL = "cancel_order"  # the request with a source a plan moved away from, for the parts counter to cancel (spec 141)
+FOR = {TECHNICIAN: "technician", CUSTOMER: "manager", NOTE: "manager", CANCEL: "parts"}  # whose each kind of notice is to mark
 
 
 def _lower(name):
@@ -97,6 +99,13 @@ def note(conn, now, sender, name, text, ro_id):
     made = conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (now, logged.lastrowid, NOTE, ro_id or "", sender, f"{name} · {ro_id}" if ro_id else name, text))
     return made.lastrowid
+
+
+def cancel_old(conn, log_id, now, ro_id, part_name, old_source, new_source):
+    """A plan moved a part to another source: cancelling the old request waits on the parts counter. Does not commit."""
+    conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, NULL, ?, ?)",
+                 (now, log_id, CANCEL, ro_id, f"{ro_id} · {part_name}",
+                  f"Cancel the request with {old_source}: the {_lower(part_name)} for {ro_id} now comes from {new_source}."))
 
 
 def waiting(conn):

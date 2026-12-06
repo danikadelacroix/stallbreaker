@@ -54,7 +54,7 @@ def _decision(role, kind, d):
     return "order_moved", ro, f"The {part} for {ro} now comes from {source}, not {d.get('old_source')}, due {due}.", "parts"
 
 
-def _line(role, technician, kind, d, owner, my_jobs):
+def _line(role, technician, kind, d, owner, my_jobs, me=None):
     """One log entry as this person is told it: (kind, repair order, words, page), or None when it is not theirs to hear."""
     if kind == "morning_plan":
         return _morning(role, d, my_jobs)
@@ -80,6 +80,8 @@ def _line(role, technician, kind, d, owner, my_jobs):
             return "part_confirmed", ro, f"{d['source']} confirmed the {part} for {ro}, due {clock(d['arrives_min'])}.", "today"
         if d["answer"] == "received" and (role == "manager" or (role == "technician" and owner.get(ro) == technician)):
             return "part_received", ro, f"The {part} for {ro} is here.", "schedule" if role == "manager" else "jobs"
+        if d["answer"] == "received" and role == "parts" and d.get("by") and d["by"] != me:  # somebody else took it in (spec 141 rule 9)
+            return "part_received", ro, f"The {part} for {ro} is here, said {d['by']}.", "parts"
     if kind == "part_late_plan_holds" and role == "manager":
         ro = d["ro_id"]
         return "part_late", ro, f"The {_lower(d['part'])} for {ro} is now due {clock(d['arrives_min'])}, not {clock(d['old_arrives_min'])}. The plan holds.", "today"
@@ -96,9 +98,11 @@ def read(conn, role, technician=None):
         for n in conn.execute("SELECT * FROM notices WHERE kind = ? AND who = ? ORDER BY id", (notices.TECHNICIAN, technician)):
             changes.setdefault(n["log_id"], []).append(n)
     my_jobs = sum(tech == technician for tech in owner.values())
+    lead = conn.execute("SELECT name FROM staff WHERE role = ?", (role,)).fetchone()
+    me = lead["name"] if lead else None  # the name the log keeps for this role's own actions
     items = []
     for row in conn.execute("SELECT * FROM audit_log ORDER BY id"):
-        line = _line(role, technician, row["kind"], json.loads(row["detail"]), owner, my_jobs)
+        line = _line(role, technician, row["kind"], json.loads(row["detail"]), owner, my_jobs, me)
         if line:
             kind, ro_id, text, page = line
             items.append({"id": f"log-{row['id']}", "at_min": row["at_min"], "kind": kind, "ro_id": ro_id, "text": text, "page": page})

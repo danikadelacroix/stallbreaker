@@ -3,7 +3,7 @@ import './roles/roles.css'
 import './manager.css'
 import './pages.css'
 import type { Day, Stock, StockPart } from './types'
-import { clock, getDay, getStock, seen } from './api'
+import { clock, countStock, getDay, getStock, seen } from './api'
 import { Icon } from './roles/Icon'
 import { Shell } from './roles/Shell'
 import { useRoles } from './roles/roleInfo'
@@ -34,11 +34,22 @@ export function StockPage() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [counting, setCounting] = useState<{ part: string; value: string } | null>(null)
+  const [saving, setSaving] = useState(false)
   const roles = useRoles()
+
+  /** A count that is wrong is put right; shortages follow from it at once (spec 141 rules 2, 3). */
+  const saveCount = async () => {
+    if (!counting) return
+    setSaving(true)
+    try { setStock(await countStock(counting.part, Number(counting.value))); setCounting(null); setError(null); void roles.refresh() }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not save the count') }
+    finally { setSaving(false) }
+  }
 
   const load = async () => { const [d, s] = await Promise.all([getDay(), getStock()]); setDay(d); setStock(s) }
   useEffect(() => { load().catch(() => setError('Could not load the day. Check the connection and try again.')) }, [])
-  usePoll(() => load().catch(() => { /* the next round will try again */ }))
+  usePoll(() => { if (!saving) return load().catch(() => { /* the next round will try again */ }) })
 
   if (!day || !stock) return <main className="center">{error ? <p className="error" role="alert">{error}</p> : <p>Loading the day…</p>}</main>
 
@@ -130,6 +141,21 @@ export function StockPage() {
                                   {p.stores.map((s) => <li key={s.id}><b>{s.name}</b> holds {s.on_hand}. {lending(s)}</li>)}
                                 </ul>
                                 <p className="stk-cost">${p.unit_cost.toFixed(2)} each</p>
+                                <h3>On this shelf</h3>
+                                {counting?.part === p.part_id ? (
+                                  <form className="stk-count" onSubmit={(e) => { e.preventDefault(); void saveCount() }}>
+                                    <label htmlFor={`count-${p.part_id}`}>How many are here?</label>
+                                    <input id={`count-${p.part_id}`} type="number" inputMode="numeric" min={0} max={999} step={1} required autoFocus
+                                      value={counting.value} onChange={(e) => setCounting({ part: p.part_id, value: e.target.value })} />
+                                    <button type="submit" className="primary" disabled={saving || counting.value === '' || !/^\d{1,3}$/.test(counting.value)}>{saving ? 'Saving…' : 'Save the count'}</button>
+                                    <button type="button" className="ghost" disabled={saving} onClick={() => setCounting(null)}>Cancel</button>
+                                  </form>
+                                ) : (
+                                  <p className="stk-counted">
+                                    <span>{p.on_hand} here, counted at {clock(p.counted_min)}.</span>
+                                    <button type="button" className="ghost" onClick={() => setCounting({ part: p.part_id, value: String(p.on_hand) })}>Correct the count</button>
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -142,7 +168,7 @@ export function StockPage() {
             </table>
           </div>
         )}
-        <p className="stk-foot">The shelf was counted at {clock(stock.counted_min)}.</p>
+        <p className="stk-foot">The shelf was counted at {clock(stock.counted_min)}. Open a part to correct its count.</p>
       </section>
     </Shell>
   )

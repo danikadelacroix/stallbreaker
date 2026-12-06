@@ -242,3 +242,17 @@
   .tk-kpis .td-kpi-label { font-size: 10px; }
   .tk-card { padding: 4px 14px 12px; }
 }
+
+/* Correcting a shelf count (spec 141). */
+.stk-counted { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.stk-count { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stk-count label { font-size: 14px; font-weight: 600; }
+.stk-count input { width: 84px; font: inherit; font-family: var(--font-mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
+/* A delivery on the Parts on order page (spec 141). */
+.po-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.po-bar .role-h { margin: 0; }
+.po-spend { font: 500 12.5px var(--font-mono); color: var(--slate); }
+.po-pick { width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 760px) { .po-bar .primary { min-height: 44px; } .po-pick { width: 24px; height: 24px; } }
+.po-for small { display: block; }
+.po-apart { color: var(--warn-ink); font-weight: 600; }

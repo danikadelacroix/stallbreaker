@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
-REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/late/confirm"}
+REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/requests/receive", "/api/late/confirm"}
 # "Started" and "done" (spec 139), a note and a photo (spec 140) stand on their own: they are kept whatever else changed meanwhile.
 STAND_ALONE = ("/api/jobs/", "/api/notes", "/api/photos")
 PHOTO_READ = "/read"  # reading a photo answers a question and changes nothing
@@ -159,6 +159,26 @@ class Answer(SupplierEvent):
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=600, description="What the technician typed or said")
     speaker: str | None = Field(default=None, min_length=1, max_length=40, description="The technician whose screen the note came from, if any")
+
+
+class Received(BaseModel):
+    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
+    part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    request_revision: int = Field(ge=1)
+
+
+class Delivery(BaseModel):
+    items: list[Received] = Field(min_length=1, max_length=20)
+
+
+class ShelfCount(BaseModel):
+    part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
+    on_hand: int = Field(ge=0, le=999)
+
+
+class OrderAhead(BaseModel):
+    above_limit: bool = False
 
 
 class PlainNote(BaseModel):
@@ -394,7 +414,8 @@ def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
     row = conn().execute("SELECT kind, who FROM notices WHERE id = ?", (notice_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="There is no such notice.")
-    if (c.role, c.person) != (("technician", row["who"]) if row["kind"] == notices.TECHNICIAN else ("manager", None)):
+    whose = notices.FOR.get(row["kind"], "manager")  # a moved job is its technician's, an old request the parts counter's (spec 141)
+    if (c.role, c.person) != (whose, row["who"] if whose == "technician" else None):
         who.refuse("That notice is for someone else.")
     notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
     return {"ok": True}
@@ -505,9 +526,13 @@ def finish_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
 
 @app.post("/api/precheck/order")
 @one_at_a_time
-def order_precheck(c: who.Caller = who.DESK):
-    """Order every part that can arrive before its job starts."""
-    placed = precheck.order_fixes(conn(), who.name(conn(), c))
+def order_precheck(body: OrderAhead | None = None, c: who.Caller = who.DESK):
+    """Order every part that can arrive before its job starts and costs no more than the spending limit. The service
+    manager can order the ones above it instead (spec 141 rule 7)."""
+    above = bool(body and body.above_limit)
+    if above and c.role != "manager":
+        who.refuse("Only the service manager orders a part above the spending limit.")
+    placed = precheck.order_fixes(conn(), who.name(conn(), c), above)
     return {"placed": placed, "precheck": precheck.run(conn()), "day": repo.day(conn())}
 
 
@@ -542,6 +567,29 @@ def answer_request(body: Answer, request: Request, c: who.Caller = who.ANYONE):
         changed = _guard(lambda: stalls.answer(day_conn, body.ro_id, body.part_id, body.answer, body.request_id, body.request_revision, by))
         request.state.unchanged = not changed
         return {"day": who.day_for(c, repo.day(day_conn))}
+
+
+@app.post("/api/requests/receive")
+@one_at_a_time
+def receive_delivery(body: Delivery, request: Request, c: who.Caller = who.DESK):
+    """Several ordered parts are here: a delivery, marked in one step (spec 141 rule 1)."""
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        items = [{"ro_id": i.ro_id, "part_id": i.part_id, "request_id": i.request_id, "revision": i.request_revision} for i in body.items]
+        request.state.unchanged = not _guard(lambda: stalls.receive_many(day_conn, items, by))
+        return {"day": repo.day(day_conn)}
+
+
+@app.post("/api/stock/count")
+@one_at_a_time
+def count_stock(body: ShelfCount, request: Request, c: who.Caller = who.DESK):
+    """Correct how many of a part are on the shelf (spec 141 rules 2 to 4)."""
+    with conn() as day_conn:
+        try:
+            request.state.unchanged = not stock.count(day_conn, body.part_id, body.on_hand, who.name(day_conn, c))
+        except LookupError:
+            raise HTTPException(status_code=404, detail=f"The shop does not keep a part {body.part_id}.")
+        return {"stock": stock.run(day_conn)}
 
 
 @app.post("/api/late/confirm")

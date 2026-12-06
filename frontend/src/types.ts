@@ -130,12 +130,16 @@ export interface PrecheckItem {
   ro_id: string; vehicle: string; description: string; start_min: number; promise_min: number
   part_id: string; part_name: string; qty: number; reason: 'out_of_stock' | 'claimed_by_earlier_jobs' | 'reported_missing'; already_started: boolean
   /** A safe source that can deliver before the job starts, if there is one. */
-  fix: { source_id: string; source_name: string; arrives_min: number; cost: number } | null
+  fix: { source_id: string; source_name: string; arrives_min: number; cost: number; over_limit: boolean } | null
 }
 
 export interface Precheck {
   checked_at_min: number; jobs_checked: number; flagged: PrecheckItem[]
   fixable_without_replan: number; need_a_decision: number; fix_cost: number
+  /** Fixes that cost more than the parts counter may spend on one part: the service manager orders those (spec 141). */
+  over_limit: number; over_limit_cost: number; spend_limit: number
+  /** Parts ordered today, by a plan or ahead, and what they cost. */
+  ordered_today: number; spent_today: number
 }
 
 /** What a note was read as: a technician's report, or a source's reply about an ordered part. Nothing happens until a person confirms it. */
@@ -177,7 +181,7 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 
 /** One thing waiting on a role (spec 122). */
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
@@ -203,7 +207,7 @@ export interface RolesNow {
 }
 
 /** What an approved plan asked of one person, and whether it happened (spec 125). */
-export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
+export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
 
 /** Why a plan, and a draft message for each customer it makes late (spec 103). Written by a model or as fixed wording. */
 export interface PlanWords {
@@ -292,6 +296,8 @@ export interface Technicians {
 /** One part on the shelf, with who needs it today and who could lend one (spec 133). */
 export interface StockPart {
   part_id: string; name: string; unit_cost: number; status: 'short' | 'on_order' | 'enough'
+  /** When this part was last counted: the morning count, unless someone corrected it since (spec 141). */
+  counted_min: number
   on_hand: number; needed: number; spare: number; short: number; on_order: number; next_arrival_min: number | null
   stores: { id: string; name: string; on_hand: number; can_lend: boolean; safe: boolean; risk: number | null; basis: string | null }[]
   jobs: { ro_id: string; qty: number; start_min: number | null; state: 'on_shelf' | 'short' | 'reported' | 'on_order' | 'received'; source_name: string | null; arrives_min: number | null }[]

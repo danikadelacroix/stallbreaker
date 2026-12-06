@@ -57,7 +57,8 @@ export function waitingOn(now: RolesNow | null, role: Role, me = chosenTechnicia
 export const TODO_TAGS: Record<TodoItem['kind'], string> = {
   report: 'Report it', decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead',
   chase: 'Chase the source', order_ahead: 'Order ahead', confirm: 'Get it confirmed', plan_changed: 'Your plan changed', tell_customer: 'Tell the customer', note: 'Note from a technician',
+  cancel_order: 'Cancel the old request', approve_spend: 'Above the spending limit',
 }
 /** What one waiting thing is about, in a few words. */
 export const todoHeading = (i: TodoItem): string =>
-  i.title ?? (i.kind === 'order_ahead' ? `${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs` : `${i.ro_id} · ${i.part_name}`)
+  i.title ?? (i.kind === 'order_ahead' || i.kind === 'approve_spend' ? `${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs` : `${i.ro_id} · ${i.part_name}`)

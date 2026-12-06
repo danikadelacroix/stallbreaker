@@ -91,9 +91,10 @@ def test_a_count_is_corrected_and_shortages_follow():
     was = part(stock, "TMG-TNS")
     assert was["short"] > 0 and was["counted_min"] == stock["counted_min"], "nobody has corrected it yet"
     found = was["on_hand"] + was["short"]
+    post("/api/clock", MANAGER, {"now_min": 160})  # ten minutes after the shelf was last counted
     after = post("/api/stock/count", PARTS, {"part_id": "TMG-TNS", "on_hand": found})["stock"]
     now = part(after, "TMG-TNS")
-    assert (now["on_hand"], now["short"], now["counted_min"]) == (found, 0, 150)
+    assert (now["on_hand"], now["short"], now["counted_min"]) == (found, 0, 160) and stock["counted_min"] != 160
     assert all(p["counted_min"] == stock["counted_min"] for p in after["parts"] if p["part_id"] != "TMG-TNS")
     assert all(f["part_id"] != "TMG-TNS" for f in get("/api/precheck", PARTS)["flagged"]), "the shortage is gone at once"
     top = get("/api/log")[0]

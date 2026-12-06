@@ -1,6 +1,6 @@
 # 141 The parts counter's day
 
-**Status:** Draft · **Owner:** danikadelacroix · **Depends on:** 113, 116, 125, 133, 138 · **Code:** `backend/stalls.py`, `backend/stock.py`, `backend/precheck.py`, `backend/notices.py`, `frontend/src/roles/PartsView.tsx`, `frontend/src/StockPage.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 113, 116, 125, 133, 138 · **Code:** `backend/stalls.py`, `backend/stock.py`, `backend/precheck.py`, `backend/notices.py`, `frontend/src/roles/PartsView.tsx`, `frontend/src/StockPage.tsx`
 
 ## Why
 
@@ -80,6 +80,25 @@ README said parts are ordered ahead "within the spending limit" when no limit wa
 | A7 | Rule 9: the parts counter hears a technician's "it is here", not its own | `test_the_parts_counter_hears_a_part_arrive` |
 | M1 | Rules 1, 4, 5, 10: as the parts counter at 1440 px mark two parts in, correct a count on Stock, and read who is waiting | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane at 1024 px as the parts counter. A1 to
+A7 pass. M1: after "Order all 3 ($45)" the page reads "3 ordered today · $45" and each row names
+its technician and bay (RO-1017 "Isha, Bay 6"). Ticking two rows shows "Mark 2 as here"; after
+the tap both read "Received" and the page says "Recorded: 2 parts are here." On Stock, the gasket
+kit read "0 here, counted at 10:30"; "Correct the count" with 2 turned its row from "Short" to
+"Enough" and the Activity page reads "Shelf count corrected: Water pump gasket kit from 0 to 2,
+by Jaya Bose." After a plan moved RO-1040's pads from Sister store East to the OEM depot, "Cancel
+the old request" waited on the parts counter and went with "Cancelled".
+
+The note box read "1013 gasket kit in the bin is the wrong one" as a missing part and "Yes, send
+to the service manager" reported it. At 375 px the page does not scroll sideways, the table
+scrolls inside its card, and "Mark it as here" is 44 px high.
+
+Not checked on screen: "car is apart" on a job that has started, a part above the limit in the
+service manager's inbox (no fix on the demo day costs more than $50; A5 covers it with a lower
+limit), the dark theme, and the live site.
 
 ## Out of scope
 
