@@ -65,7 +65,9 @@ thing waits on you" and lists "Reported missing" above "Plan ready"; after appro
 lists the approval without counting it. The parts counter's bell lists the new order, the report
 and the morning plan. Pooja's bell lists "Your plan changed". "Reset day" brings every bell back
 to one new line. At 375 px the parts counter's bell opens inside the screen, with what waits
-as its first line. The technician's bell was not opened at 375 px. B1: `npm run build` passes.
+as its first line. The technician's bell was not opened at 375 px. The same stall on the live
+site gave the service manager and the parts counter the same lines, and "Reset day" there brought
+the bell back to one new line. B1: `npm run build` passes.
 
 ## Out of scope
 

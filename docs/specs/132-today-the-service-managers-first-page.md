@@ -72,7 +72,7 @@ on a phone two. One stall was walked through: Pooja reports RO-1013's gasket kit
 Today shows one job waiting for a part ("RO-1013 in Bay 7"), Bay 7 as Waiting and one line under
 "Needs you"; after the plan is approved on Schedule it shows one promise late, four at risk, one
 part on the way and "$85 today", with RO-1013 first under "Promises to watch". `/demo/manager`
-opens Today. B1: `npm run build` passes.
+opens Today. The same stall on the live site gave the same numbers. B1: `npm run build` passes.
 
 ## Out of scope
 

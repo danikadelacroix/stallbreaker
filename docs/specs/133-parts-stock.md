@@ -60,8 +60,9 @@ Checked on 6 Dec 2026, locally in the app's browser pane, as Jaya Bose. A1 to A6
 M1: at 1440 px the table shows 15 parts with the three short ones first; the tabs read All 15,
 Short 3, On order 0 in the morning; searching "brk" leaves three rows; an opened row lists its
 jobs and both sister stores. At 375 px the page does not scroll sideways and each row carries its
-line ("2 here · 4 needed · 2 short"). The On order tab with parts in it was checked by the test,
-not by eye. B1: `npm run build` passes.
+line ("2 here · 4 needed · 2 short"); from 761 px up that line is hidden, because the columns
+say it. On the live site, after the plan for RO-1013 was approved, the tabs read Short 2 and On
+order 1, and the gasket kit's row says 1 due 11:30. B1: `npm run build` passes.
 
 ## Out of scope
 
