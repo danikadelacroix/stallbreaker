@@ -101,6 +101,12 @@ On the live site, 6 Dec 2026, after the push: Pooja added a 1600 px picture to R
 showed on her job; the service manager's decision card showed it under "From the technician".
 No "Read the label" button is offered there, as no vision model is set on the host.
 
+On the live site, 6 Dec 2026, after a vision model was set on the host: the page offers "Read
+the label", but reading a drawn label of the water pump gasket kit on RO-1013 came back "The
+photo could not be read just now." The AI service answered 404 because the model name set on
+the host ends in two stray characters. Nothing was reported. Reading a label on the live site
+is not working until that setting is corrected.
+
 ## Out of scope
 
 A reply from the service manager to a note. Notes from the parts counter. Photos added by anyone

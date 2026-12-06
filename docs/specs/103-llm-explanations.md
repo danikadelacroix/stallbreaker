@@ -105,6 +105,11 @@ The hosted copy has no key yet, so it shows fixed wording throughout. Once `LLM_
 reader, a message has no score to beat first, because it is checked against the plan and a person
 reads it before it goes anywhere.
 
+On the live site, 6 Dec 2026, with the key set: reporting the water pump gasket kit missing on
+RO-1013 and asking for the words of the recommended plan gave a customer message marked as
+written by the model in about one second. It named the vehicle, the order, the new ready time
+of 14:30 and the promised 14:00, all as the plan has them. The reason stayed fixed wording.
+
 ## Out of scope
 
 Sending a message. A chat with the model. Scoring a model's wording on a test set (the checks
