@@ -1,6 +1,6 @@
 # 137 What re-planning saved today
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 004, 113, 130, 132 · **Code:** `backend/impact.py`, `backend/stalls.py`, `frontend/src/Impact.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 004, 113, 130, 132 · **Code:** `backend/impact.py`, `backend/stalls.py`, `frontend/src/Impact.tsx`, `frontend/src/LogPanel.tsx`
 
 ## Why
 
@@ -56,6 +56,17 @@ say at the end of the day what the re-plans were worth, in promises, in lateness
 | A6 | Rule 9: asking for the figures changes nothing | `test_impact_changes_nothing` |
 | M1 | Rules 4, 5, 7: the band on Today and on Activity before and after a plan, at 1440 and 375 px, and the line in the log | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A6 pass. M1: in the morning
+neither Today nor Activity shows the band. After the plan for RO-1013 was approved (Local vendor
+at 11:30 for $85, against waiting for the OEM depot until 14:30) both show "Re-planning today,
+1 plan approved, against waiting for the part" with 1 promise kept, 345 late minutes avoided and
+$85 spent on parts, "$85 more than waiting". The plan's entry in the log reads "Against waiting
+for OEM depot (14:30): 1 promise kept, 345 late minutes avoided." At 1440 and 1280 px the band is
+one row under the four numbers; at 375 px its heading sits above the three figures. Seen in both
+themes. B1: `npm run build` passes.
 
 ## Out of scope
 

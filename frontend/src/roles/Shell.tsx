@@ -40,6 +40,10 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
   const [wide, setWide] = useState(() => { try { return localStorage.getItem(SIDE) !== 'narrow' } catch { return true } })
   const toggle = () => { const next = !wide; setWide(next); try { localStorage.setItem(SIDE, next ? 'wide' : 'narrow') } catch { /* this visit only */ } }
   const pages = PAGES[role]
+  // On a phone a person with more than five pages gets four in the bar and the rest under "More" (spec 135 rule 9).
+  const extra = pages.length > 5 ? pages.slice(4) : []
+  const [more, setMore] = useState(false)
+  useEffect(() => setMore(false), [path])
   const waiting = waitingOn(now, role, me)
   const who = personOf(day, session ?? { role })
   // A technician sees the tracker for their own stalled job only; another technician's stall is not their business.
@@ -59,16 +63,36 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
               const here = p.to === path
               const count = p.waits ? waiting.length : 0
               return (
-                <li key={p.to} className={here ? 'here' : ''}>
+                <li key={p.to} className={`${here ? 'here' : ''} ${extra.includes(p) ? 'extra' : ''}`}>
                   <Link to={p.to} aria-current={here ? 'page' : undefined} title={wide ? undefined : p.label}
                     aria-label={`${p.label}${count ? `, ${count} waiting` : ''}`}>
                     <span className="side-icon"><Icon name={p.icon} size={20} /></span>
-                    <span className="side-text">{p.label}</span>
+                    <span className="side-text">{p.short ? <><span className="lbl-wide">{p.label}</span><span className="lbl-phone">{p.short}</span></> : p.label}</span>
                     {count > 0 && <span className="side-count" aria-hidden="true">{count}</span>}
                   </Link>
                 </li>
               )
             })}
+            {extra.length > 0 && (
+              <li className={`side-more ${extra.some((p) => p.to === path) ? 'here' : ''}`}>
+                <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>
+                  <span className="side-icon"><Icon name="more" size={20} /></span>
+                  <span className="side-text">More</span>
+                </button>
+                {more && (
+                  <>
+                    <div className="side-shade" onClick={() => setMore(false)} />
+                    <ul className="side-sheet">
+                      {extra.map((p) => (
+                        <li key={p.to} className={p.to === path ? 'here' : ''}>
+                          <Link to={p.to} aria-current={p.to === path ? 'page' : undefined}><Icon name={p.icon} size={20} />{p.label}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </li>
+            )}
           </ul>
         </nav>
         <button type="button" className="side-toggle" onClick={toggle} aria-expanded={wide} title={wide ? 'Collapse the sidebar' : 'Expand the sidebar'}>

@@ -5,6 +5,7 @@ import './pages.css'
 import type { BayNow, Day, PromiseState, Today } from './types'
 import { clock, getDay, getToday, resetDay, seen, setClock } from './api'
 import { DemoClock } from './DemoClock'
+import { Impact } from './Impact'
 import { Link } from './router'
 import { Icon } from './roles/Icon'
 import { Shell } from './roles/Shell'
@@ -87,6 +88,8 @@ export function TodayPage() {
             <span className="td-kpi-sub">{next ? `Next at ${clock(next.arrives_min)}: ${next.part_name}` : 'Nothing on order'}</span>
           </li>
         </ul>
+
+        <Impact r={today.replanning} />
 
         <div className="td-cols">
           <div className="td-stack">

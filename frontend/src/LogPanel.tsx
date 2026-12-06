@@ -3,6 +3,9 @@ import { clock } from './api'
 
 const money = (n: unknown) => (typeof n === 'number' ? `$${Math.round(n)}` : '')
 
+/** A saving in words, or what it cost when the plan went the other way (spec 137 rule 7). */
+const saved = (n: number, one: string, many: string, worse: string) => (n >= 0 ? `${n} ${n === 1 ? one : many}` : `${-n} ${worse}`)
+
 const SWITCH_WHY: Record<string, string> = {
   new_time: 'the first source gave a later time', cannot_supply: 'the first source could not supply it', no_answer: 'the first source had not answered',
 }
@@ -53,6 +56,13 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                   {' '}Plan approved ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
                 </p>
                 {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason}</p>}
+                {d.if_nobody_replans && typeof d.late_minutes === 'number' && (
+                  <p className="log-why">
+                    <strong>Against waiting for {d.if_nobody_replans.source} ({clock(d.if_nobody_replans.arrives_min)}):</strong>{' '}
+                    {saved(d.if_nobody_replans.missed_promises - Number(d.missed_promises), 'promise kept', 'promises kept', 'more promises missed')},{' '}
+                    {saved(d.if_nobody_replans.late_minutes - d.late_minutes, 'late minute avoided', 'late minutes avoided', 'more late minutes')}.
+                  </p>
+                )}
                 {(e.notices ?? []).length > 0 && (
                   <p className="log-told">
                     <strong>Who knows:</strong>{' '}

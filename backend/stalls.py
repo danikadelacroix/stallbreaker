@@ -184,7 +184,7 @@ def _no_replan(shop, jobs, prev, now, stall, source, pinned, in_progress):
         waiting = [replace(j, release=max(j.release, now + source.eta)) if j.id == stall.job else j for j in jobs]
         base = right_shift(shop, waiting, prev, now, pinned=pinned)
     bm = metrics(jobs, base)
-    return {"source_id": source.id, "source_name": source.name, "arrives_min": now + source.eta,
+    return {"source_id": source.id, "source_name": source.name, "arrives_min": now + source.eta, "cost": source.cost,
             "missed_promises": bm["late"], "late_minutes": bm["tard"], "bay_blocked_min": base.hold}
 
 
@@ -588,12 +588,17 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None):
     said = (p.get("words") or {}).get(option_key) or words.fixed(p, opt)
     messages = [{"ro_id": m["ro_id"], "text": m["text"], "written_by": m["written_by"]} for m in said["messages"]]
     detail = {"ro_id": ro_id, "part": p["part_name"], "source": opt["source_name"], "arrives_min": opt["arrives_min"], "cost": 0 if kept else opt["cost"],
-              "option": opt["title"], "missed_promises": opt["missed_promises"], "jobs_moved": [c["ro_id"] for c in opt["changes"]],
+              "option": opt["title"], "missed_promises": opt["missed_promises"], "late_minutes": opt["late_minutes"],
+              "jobs_moved": [c["ro_id"] for c in opt["changes"]],
               "bay_blocked_min": opt["bay_blocked_min"], "bay_decision": opt.get("bay_decision"), "bay_note": opt.get("bay_note"),
               "proven_best": opt["proven_best"],
               "needed_a_person_because": opt.get("needs_you", []), "decided_by": "manager",
               "reason": said["reason"], "reason_by": said["reason_by"],
               "customer_messages": messages, "messages_written_by": words.written_by(messages)}
+    wait = p.get("no_replan")
+    if wait:  # what the card compared the plan with, kept so the day's plans can be added up (spec 137 rule 1)
+        detail["if_nobody_replans"] = {"source": wait["source_name"], "arrives_min": wait["arrives_min"], "cost": wait.get("cost"),
+                                       "missed_promises": wait["missed_promises"], "late_minutes": wait["late_minutes"]}
     if late:
         detail.update(old_arrives_min=p["old_arrives_min"], why=p["why"])
     if late and not kept:

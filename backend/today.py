@@ -3,7 +3,7 @@
 How many promises are safe, what is stuck, what is on its way and which bays are free, in one
 read of the day. Nothing here changes the day.
 """
-from . import repo
+from . import impact, repo
 
 DUE_NEXT = 6  # how many promises "Promised next" lists
 
@@ -37,7 +37,7 @@ def _why(order, state):
     return ""
 
 
-def _due(order):
+def part_due(order):
     """When a job waiting in its bay without a plan can go on: when its last ordered part is due, if any is ordered."""
     due = [p["request"]["arrives_min"] for p in order["parts"] if p["request"] and p["request"]["state"] != "received"]
     return max(due) if due else None
@@ -62,7 +62,7 @@ def _bays(day):
             state, technician, until = "working", leaving["technician"], leaving["end_min"]
         elif job:
             o, technician = job, job["technician"]
-            state, until = ("working", job["end_min"]) if job["status"] == "in_progress" else ("waiting_for_part", _due(job))
+            state, until = ("working", job["end_min"]) if job["status"] == "in_progress" else ("waiting_for_part", part_due(job))
         else:
             o, state, technician, until = None, "free", None, None
         ahead = [x for x in planned if x["bay"] == bay["id"] and x["start_min"] >= now and x["status"] != "done" and x is not o]
@@ -94,6 +94,7 @@ def run(conn):
         "bays": _bays(day),
         "parts_on_the_way": on_the_way,
         "parts_spend": round(conn.execute("SELECT COALESCE(SUM(cost), 0) FROM sourced").fetchone()[0], 2),
+        "replanning": impact.run(conn),  # what today's approved plans saved against waiting (spec 137)
         "watch": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
                    "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]], "why": _why(o, groups[o["id"]])} for o in to_watch],
         "due_next": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],

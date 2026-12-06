@@ -6,6 +6,8 @@ import { SignIn } from './SignIn.tsx'
 import { ActivityPage } from './ActivityPage.tsx'
 import { TodayPage } from './TodayPage.tsx'
 import { StockPage } from './StockPage.tsx'
+import { CustomersPage } from './CustomersPage.tsx'
+import { TechniciansPage } from './TechniciansPage.tsx'
 import { TechnicianView } from './roles/TechnicianView.tsx'
 import { PartsView } from './roles/PartsView.tsx'
 import { joinFromAddress } from './api.ts'
@@ -38,6 +40,8 @@ function Root() {
   if (session.role === 'technician') return <TechnicianView />
   if (session.role === 'parts') return path === '/app/stock' ? <StockPage /> : <PartsView page={path === '/app/parts-check' ? 'check' : 'orders'} />
   if (path === '/app/today') return <TodayPage />
+  if (path === '/app/customers') return <CustomersPage />
+  if (path === '/app/technicians') return <TechniciansPage />
   return path === '/app/activity' ? <ActivityPage /> : <App page={path === '/app/orders' ? 'orders' : 'schedule'} />
 }
 

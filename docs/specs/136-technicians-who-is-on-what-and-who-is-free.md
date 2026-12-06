@@ -1,6 +1,6 @@
 # 136 Technicians: who is on what, and who is free
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 002, 109, 129, 130 · **Code:** `backend/technicians.py`, `frontend/src/TechniciansPage.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 002, 109, 129, 130 · **Code:** `backend/technicians.py`, `frontend/src/TechniciansPage.tsx`
 
 ## Why
 
@@ -50,6 +50,18 @@ and `technicians`, one per technician in the day's order:
 | A6 | Rule 8: asking for the page changes nothing | `test_technicians_changes_nothing` |
 | M1 | Rules 1 to 6: the page at 1440, 1280 and 375 px in both themes, in the morning and through one stall | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A6 pass. M1: at 10:30 the three
+counts read Working 6 of 10, Waiting for a part 0 and Free 4, and each row has the name, the
+skills, what the person is on, the day as a bar with the time now marked, and the numbers. When
+RO-1013 was reported short Pooja Rao read "Waiting for a part", her job turned orange on the bar
+and the count read 1. After the plan was approved she was free again with "Next: RO-1013 at 11:30
+· Bay 4", the job underlined in red on the bar and "1 late" beside her numbers. Seen at 1440 and
+1280 px in both themes; below 1180 px the numbers move under the row, and at 375 px each
+technician is a card with the bar under the name and nothing scrolls sideways. B1: `npm run build`
+passes.
 
 ## Out of scope
 

@@ -6,12 +6,15 @@ import type { IconName } from './Icon'
 
 export type Role = RoleId
 
-/** The pages each person has, first page first (spec 130 rule 6, spec 132 rule 1, spec 133 rule 1). `waits` marks the page where their to-do list is. */
-export const PAGES: Record<Role, { to: string; label: string; icon: IconName; waits?: boolean }[]> = {
+/** The pages each person has, first page first (spec 130 rule 6, spec 132 rule 1, spec 133 rule 1, spec 135 rule 1, spec 136 rule 1).
+ * `waits` marks the page where their to-do list is; `short` is the page's name in the phone's bottom bar. */
+export const PAGES: Record<Role, { to: string; label: string; short?: string; icon: IconName; waits?: boolean }[]> = {
   manager: [
     { to: '/app/today', label: 'Today', icon: 'today' },
     { to: '/app/schedule', label: 'Schedule', icon: 'schedule', waits: true },
-    { to: '/app/orders', label: 'Repair orders', icon: 'orders' },
+    { to: '/app/orders', label: 'Repair orders', short: 'Orders', icon: 'orders' },
+    { to: '/app/customers', label: 'Customers', icon: 'customers' },
+    { to: '/app/technicians', label: 'Technicians', icon: 'team' },
     { to: '/app/activity', label: 'Activity', icon: 'activity' },
   ],
   technician: [{ to: '/app/jobs', label: 'My jobs', icon: 'technician', waits: true }],

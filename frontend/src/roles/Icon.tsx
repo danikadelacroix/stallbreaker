@@ -1,6 +1,6 @@
 import type { RoleId } from '../types'
 
-export type IconName = RoleId | 'check' | 'collapse' | 'schedule' | 'orders' | 'activity' | 'partscheck' | 'today' | 'stock' | 'bell' | 'chevron' | 'signout' | 'search' | 'arrow'
+export type IconName = RoleId | 'check' | 'collapse' | 'schedule' | 'orders' | 'activity' | 'partscheck' | 'today' | 'stock' | 'customers' | 'team' | 'more' | 'bell' | 'chevron' | 'signout' | 'search' | 'arrow'
 
 /** Line drawings: the three roles, the pages, and a few small marks. */
 export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
@@ -17,6 +17,9 @@ export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
       {name === 'partscheck' && <><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 3h6v3.5H9zM8.5 11h7M8.5 15h4.5" /></>}
       {name === 'today' && <><rect x="3.5" y="3.5" width="7" height="9" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="5" rx="1.5" /><rect x="13.5" y="11.5" width="7" height="9" rx="1.5" /><rect x="3.5" y="15.5" width="7" height="5" rx="1.5" /></>}
       {name === 'stock' && <><path d="M3.5 20.5v-16M20.5 20.5v-16M3.5 9.5h17M3.5 16.5h17" /><rect x="6.5" y="5.5" width="4" height="4" rx="0.8" /><rect x="13" y="12" width="4.5" height="4.5" rx="0.8" /></>}
+      {name === 'customers' && <><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c.6-4 3.6-6 7.5-6s6.9 2 7.5 6" /></>}
+      {name === 'team' && <><circle cx="9" cy="8.5" r="3.2" /><path d="M3 19.5c.5-3.4 2.8-5.2 6-5.2s5.5 1.8 6 5.2M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.6 14.7c1.9.7 3.1 2.3 3.4 4.8" /></>}
+      {name === 'more' && <><circle cx="5.5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18.5" cy="12" r="1.2" /></>}
       {name === 'bell' && <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />}
       {name === 'chevron' && <path d="M7 10l5 5 5-5" />}
       {name === 'signout' && <path d="M14 5H7a1.5 1.5 0 0 0-1.5 1.5v11A1.5 1.5 0 0 0 7 19h7M10.5 12h9.5M17 8.5l3.5 3.5-3.5 3.5" />}

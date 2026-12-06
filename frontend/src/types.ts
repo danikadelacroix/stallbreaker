@@ -107,7 +107,12 @@ export interface Proposal {
 
 export interface LogEntry {
   id: number; at_min: number; kind: string
-  detail: Record<string, unknown> & { customer_messages?: { ro_id: string; text: string; written_by?: string }[]; reason?: string; reason_by?: string }
+  detail: Record<string, unknown> & {
+    customer_messages?: { ro_id: string; text: string; written_by?: string }[]; reason?: string; reason_by?: string
+    /** What the approved plan was compared with on its card (spec 137 rule 1). */
+    late_minutes?: number
+    if_nobody_replans?: { source: string; arrives_min: number; cost: number | null; missed_promises: number; late_minutes: number }
+  }
   /** For an approved plan: who it had to reach, and whether it did (spec 125). */
   notices?: NoticeStatus[]
 }
@@ -220,6 +225,55 @@ export interface Today {
   /** The promises that are late or at risk, late first, each with why (spec 132 rule 9). */
   watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string }[]
   due_next: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState }[]
+  /** What today's approved plans saved against waiting for the part (spec 137). */
+  replanning: Replanning
+}
+
+/** Today's approved plans, added up against waiting for the part each time (spec 137). */
+export interface Replanning {
+  /** Plans approved today, and how many of them have their comparison in the log. */
+  plans: number; measured: number
+  promises_kept: number; late_minutes_avoided: number; parts_spend: number; extra_spend: number
+  each: { log_id: number; at_min: number; ro_id: string; part: string; source: string; cost: number; extra_cost: number
+    promises_kept: number; late_minutes_avoided: number; waited_for: string; waited_until_min: number }[]
+}
+
+/** One customer with a car in today (spec 135). */
+export interface CustomerRow {
+  ro_id: string; customer: string; vehicle: string; description: string
+  technician: string | null; bay: string | null; start_min: number | null
+  promise_min: number
+  /** When the plan has the car ready, and how many minutes after the promise that is (0 when on time). */
+  ready_min: number | null; late_min: number
+  car: 'ready' | 'in_bay' | 'waiting_for_part' | 'not_started' | 'not_planned'
+  tell: 'to_tell' | 'told' | null
+  message: { notice_id: number; text: string; written_by: string | null; drafted_min: number; told_min: number | null } | null
+}
+export interface Customers {
+  now_min: number
+  counts: { total: number; ready: number; waiting: number; late: number; to_tell: number; told: number }
+  customers: CustomerRow[]
+}
+
+/** One stretch of a technician's work (spec 136). */
+export interface TechBlock {
+  ro_id: string; description: string; bay: string | null; start_min: number; end_min: number
+  kind: 'done' | 'working' | 'waiting_for_part' | 'to_come'; late: boolean
+}
+/** One technician's day (spec 136). */
+export interface TechnicianRow {
+  id: string; name: string; skills: string[]
+  state: 'working' | 'waiting_for_part' | 'free'
+  /** Null `until_min`: the part they wait for has not been ordered yet. */
+  current: { ro_id: string; description: string; bay: string | null; until_min: number | null } | null
+  next: { ro_id: string; description: string; bay: string | null; start_min: number } | null
+  jobs_total: number; jobs_done: number; booked_min: number; free_min: number; late: number
+  blocks: TechBlock[]
+}
+export interface Technicians {
+  now_min: number; closes_min: number
+  counts: { working: number; waiting_for_part: number; free: number }
+  technicians: TechnicianRow[]
 }
 
 /** One part on the shelf, with who needs it today and who could lend one (spec 133). */

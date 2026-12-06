@@ -1,4 +1,4 @@
-import type { Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Today, WayBack } from './types'
+import type { Customers, Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
 
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
@@ -83,8 +83,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** The last answers seen, so a page that opens after another paints at once and then refreshes (spec 130 rule 7). */
-export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null; today: Today | null; stock: Stock | null; feed: { who: string; feed: Feed } | null } =
-  { day: null, roles: null, log: null, precheck: null, today: null, stock: null, feed: null }
+export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null; today: Today | null; stock: Stock | null; customers: Customers | null; technicians: Technicians | null; feed: { who: string; feed: Feed } | null } =
+  { day: null, roles: null, log: null, precheck: null, today: null, stock: null, customers: null, technicians: null, feed: null }
 const isDay = (x: unknown): x is Day => !!x && typeof x === 'object' && 'orders' in x && 'store' in x
 function remember(path: string, body: unknown) {
   const inner = body && typeof body === 'object' ? body as { day?: unknown; precheck?: unknown } : {}
@@ -94,11 +94,13 @@ function remember(path: string, body: unknown) {
   if (path === '/api/log') seen.log = body as LogEntry[]
   if (path === '/api/today') seen.today = body as Today
   if (path === '/api/stock') seen.stock = body as Stock
+  if (path === '/api/customers') seen.customers = body as Customers
+  if (path === '/api/technicians') seen.technicians = body as Technicians
   if (path === '/api/precheck') seen.precheck = body as Precheck
   else if (inner.precheck) seen.precheck = inner.precheck as Precheck
 }
 /** Forget what was seen: the day was left for another. */
-export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null; seen.today = null; seen.stock = null; seen.feed = null }
+export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null; seen.today = null; seen.stock = null; seen.customers = null; seen.technicians = null; seen.feed = null }
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getDay = () => call<Day>('/api/day')
@@ -109,6 +111,10 @@ export const getLog = () => call<LogEntry[]>('/api/log')
 export const getToday = () => call<Today>('/api/today')
 /** The parts shelf, and what the sister stores hold (spec 133). */
 export const getStock = () => call<Stock>('/api/stock')
+/** Every customer of the day, and who has been told (spec 135). */
+export const getCustomers = () => call<Customers>('/api/customers')
+/** Each technician's day, and who is free (spec 136). */
+export const getTechnicians = () => call<Technicians>('/api/technicians')
 /** What happened today for one person, newest first (spec 134). */
 export function getFeed(role: RoleId, technician?: string): Promise<Feed> {
   const who = role === 'technician' ? `technician&technician=${encodeURIComponent(technician ?? '')}` : role

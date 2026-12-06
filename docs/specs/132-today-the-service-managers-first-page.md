@@ -76,5 +76,5 @@ opens Today. The same stall on the live site gave the same numbers. B1: `npm run
 
 ## Out of scope
 
-Numbers over more than one day, money saved by re-planning (a later spec), and a page per
-technician.
+Numbers over more than one day. What re-planning saved is spec 137, whose band sits under the
+four numbers once a plan is approved, and the page per technician is spec 136.

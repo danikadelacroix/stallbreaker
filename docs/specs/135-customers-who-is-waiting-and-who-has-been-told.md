@@ -1,6 +1,6 @@
 # 135 Customers: who is waiting, and who has been told
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 103, 125, 129, 130 · **Code:** `backend/customers.py`, `frontend/src/CustomersPage.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 103, 125, 129, 130 · **Code:** `backend/customers.py`, `frontend/src/CustomersPage.tsx`, `frontend/src/roles/Shell.tsx`
 
 ## Why
 
@@ -59,6 +59,20 @@ Marking a customer told is `POST /api/notices/{id}/done`, as before.
 | M1 | Rules 1, 2, 6, 7: the page at 1440 and 375 px, the tabs, the search, an opened row, copying and "Told" | manual |
 | M2 | Rule 9: the bar and "More" on a phone | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane, as Leela Nair. A1 to A6 pass. M1: at
+1440 px the page lists 40 customers and in the morning the tabs read All 40, To tell 0, Waiting 27,
+Ready 13. After the plan for RO-1013 was approved Sofia Lopez is first, 30 min late and "To tell";
+her row opens to the drafted message, the job, Pooja Rao, Bay 4 and 11:30 to 14:30. "Copy the
+message" turns to "Copied", also in a browser that blocks the clipboard, where the page copies the
+older way. "Told" marks the row "Told 10:30", empties the To tell tab ("Nobody is waiting to be
+told.") and takes the count off Schedule. Searching "tucson" leaves eight rows and "ro-1013" one.
+At 375 px the table scrolls inside its card, each row carries its line ("Promised 14:00 · ready
+14:30 · to tell"), and an opened row stays the width of the screen. Seen in both themes. M2: on a
+phone the bar reads Today, Schedule, Orders, Customers, More; More opens Technicians and Activity,
+marks the one that is open and closes on a tap outside. B1: `npm run build` passes.
 
 ## Out of scope
 

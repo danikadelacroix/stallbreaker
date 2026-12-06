@@ -35,7 +35,8 @@ their name always in the same place.
 6. The pages. Service manager: Schedule (first), Repair orders, Activity. Technician: My jobs.
    Parts counter: Parts on order (first), Parts check. The sidebar marks the page that is open and
    shows a count on the page where something waits on the person. Later specs add pages: Today,
-   now the service manager's first page (132), and Stock for the parts counter (133).
+   now the service manager's first page (132), Stock for the parts counter (133), and Customers
+   (135) and Technicians (136) for the service manager, between Repair orders and Activity.
 7. Moving between pages does not reload the app, and the frame does not flicker.
 8. The bell shows how many things wait on the person and lists them. Picking one opens the page
    where it is done. Since 134 the bell counts what the person has not seen yet and lists what
@@ -45,7 +46,8 @@ their name always in the same place.
 10. The demo tag opens a small menu: that the shop and its data are simulated, "Use another
     device" (123) and, for the service manager, the clock and "Reset day".
 11. On a phone (under 760 px) the pages are a bar along the bottom, left out when the person has
-    one page. The top bar keeps the demo tag, the bell and the person; under 430 px the tag drops
+    one page. A person with more than five pages gets the first four and "More", which opens the
+    rest (135). The top bar keeps the demo tag, the bell and the person; under 430 px the tag drops
     the clock, which stays in its menu. Nothing scrolls sideways except the board and tables
     inside their own cards. On a laptop the board fits beside the sidebar and the panel without a
     sideways scroll from 1280 px up.
