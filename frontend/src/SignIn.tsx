@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import './roles/shell.css'
 import './signin.css'
-import type { People } from './types'
-import { getPeople, seen } from './api'
+import type { People, ShopInfo } from './types'
+import { getPeople, getShops, seen, setShop, shopId } from './api'
 import { Logo, Wordmark } from './Logo'
 import { ThemeToggle } from './theme'
 import { go } from './router'
@@ -77,10 +77,19 @@ function ProductShot() {
 export function SignIn({ joined = false }: { joined?: boolean }) {
   const [day, setDay] = useState<People | null>(seen.people)  // the shop's names only: the day is for people who are signed in
   const [problem, setProblem] = useState(false)
-  const load = () => { setProblem(false); getPeople().then(setDay).catch(() => setProblem(true)) }
+  const [shops, setShops] = useState<ShopInfo[] | null>(null)
+  const [shop, setShopHere] = useState(shopId)
+  const load = () => {
+    setProblem(false)
+    const asked = shopId()
+    getPeople().then((p) => { if (shopId() === asked) setDay(p) }).catch(() => setProblem(true))
+    getShops().then(setShops).catch(() => { /* the shop already chosen still signs in */ })
+  }
   useEffect(load, [])
+  /** Choose the shop first, then the person (spec 144 rule 8). */
+  const choose = (id: string) => { if (id === shop) return; setShop(id); setShopHere(id); setDay(null); load() }
 
-  const enter = (p: Person) => { signIn(p.role, p.technician); go(HOME[p.role]) }
+  const enter = (p: Person) => { signIn(p.role, p.technician, p.id); go(HOME[p.role]) }
   const row = (p: Person) => (
     <li key={`${p.role}-${p.technician ?? ''}`}>
       <button type="button" onClick={() => enter(p)}>
@@ -105,8 +114,17 @@ export function SignIn({ joined = false }: { joined?: boolean }) {
           <ThemeToggle />
         </div>
         <div className="signin-card">
-          <h1>Sign in to {day?.store.name ?? 'Main Street'}</h1>
-          <p className="signin-sub">Pick who you are. No account needed.</p>
+          <h1>Sign in to {shops?.find((x) => x.id === shop)?.name ?? day?.store.name ?? 'your shop'}</h1>
+          <p className="signin-sub">Pick your shop, then who you are. No account needed.</p>
+          {shops && shops.length > 1 && (
+            <div className="signin-shops" role="radiogroup" aria-label="Shop">
+              {shops.map((x) => (
+                <button type="button" role="radio" aria-checked={x.id === shop} key={x.id} className={x.id === shop ? 'on' : ''} onClick={() => choose(x.id)}>
+                  <b>{x.name}</b><small>{x.technicians} technicians · {x.bays} bays</small>
+                </button>
+              ))}
+            </div>
+          )}
           {joined && <p className="notice" role="status">You joined a shared day. What you do here shows on the other device within a few seconds.</p>}
           {problem && <p className="error" role="alert">Could not load the shop. <button type="button" className="link" onClick={load}>Try again</button></p>}
           {!day && !problem && <ul className="signin-people" aria-hidden="true"><li className="wait" /><li className="wait" /><li className="wait" /></ul>}

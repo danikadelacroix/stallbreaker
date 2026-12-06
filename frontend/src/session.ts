@@ -4,11 +4,11 @@ import { forgetPerson } from './api'
 
 /** Who this browser is signed in as (spec 130 rule 2). Every request carries it, and the server decides from it what
  * the person is sent and may do (spec 138). It is claimed, not proven: there are no passwords. */
-export interface Session { role: RoleId; technician?: string }
+export interface Session { role: RoleId; technician?: string; /** A staff member's id in their shop (spec 144 rule 7). */ id?: string }
 
 const KEY = 'sb-user'
 const TECHNICIAN = 'sb-technician'  // also read by roleInfo, for what waits on the technician
-const FIRST_TECHNICIAN = 'Pooja'
+const DEMO_TECHNICIAN = 'Pooja'  // Main Street's stalled job is hers
 let memory: string | null = null
 const listeners = new Set<() => void>()
 
@@ -24,13 +24,14 @@ function parse(text: string | null): Session | null {
 }
 export const getSession = (): Session | null => parse(raw())
 
-export function signIn(role: RoleId, technician: string = FIRST_TECHNICIAN) {
-  const next = JSON.stringify(role === 'technician' ? { role, technician } : { role })
+export function signIn(role: RoleId, technician?: string, id?: string) {
+  if (role === 'technician') technician = technician ?? DEMO_TECHNICIAN  // an address from before there was a sign-in (spec 130 rule 4)
+  const next = JSON.stringify(role === 'technician' ? { role, technician } : id ? { role, id } : { role })
   if (next !== raw()) forgetPerson()
   memory = next
   try {
     localStorage.setItem(KEY, memory)
-    if (role === 'technician') localStorage.setItem(TECHNICIAN, technician)
+    if (role === 'technician' && technician) localStorage.setItem(TECHNICIAN, technician)
   } catch { /* this visit only */ }
   listeners.forEach((l) => l())
 }
@@ -50,22 +51,26 @@ export const TITLES: Record<RoleId, string> = { manager: 'Service manager', tech
 /** Each person's first page. */
 export const HOME: Record<RoleId, string> = { manager: '/app/today', technician: '/app/jobs', parts: '/app/parts' }
 
-export interface Person { role: RoleId; technician?: string; name: string; title: string }
+export interface Person { role: RoleId; technician?: string; id?: string; name: string; title: string }
 
 /** The shop's people: the day has them, and so does the sign-in page's list. */
 type Shop = Pick<People, 'staff' | 'technicians'>
-/** The technician last signed in on this browser, offered first so a visitor can come back to them (spec 138 rule 13). */
+/** The technician offered first: the one last signed in on this browser if they are of this shop (spec 138 rule 13),
+ * otherwise the one whose job stalls in the demo day. */
 function lastTechnician(day: Shop): string {
   let id: string | null = null
   try { id = localStorage.getItem(TECHNICIAN) } catch { /* this visit only */ }
-  return id && day.technicians.some((t) => t.id === id) ? id : FIRST_TECHNICIAN
+  if (id && day.technicians.some((t) => t.id === id)) return id
+  return day.technicians.some((t) => t.id === DEMO_TECHNICIAN) ? DEMO_TECHNICIAN : day.technicians[0]?.id ?? ''
 }
 
 function person(day: Shop, role: RoleId, technician?: string): Person {
-  const name = role === 'technician'
-    ? day.technicians.find((t) => t.id === (technician ?? FIRST_TECHNICIAN))?.name ?? technician ?? FIRST_TECHNICIAN
-    : day.staff.find((s) => s.role === role)?.name ?? TITLES[role]
-  return { role, technician: role === 'technician' ? technician ?? FIRST_TECHNICIAN : undefined, name, title: TITLES[role] }
+  if (role === 'technician') {
+    const id = technician ?? lastTechnician(day)
+    return { role, technician: id, name: day.technicians.find((t) => t.id === id)?.name ?? id, title: TITLES[role] }
+  }
+  const staff = day.staff.find((s) => s.role === role)
+  return { role, id: staff?.id, name: staff?.name ?? TITLES[role], title: TITLES[role] }
 }
 /** The person a session stands for, with their name from the day (spec 129). */
 export const personOf = (day: Shop, s: Session): Person => person(day, s.role, s.technician)

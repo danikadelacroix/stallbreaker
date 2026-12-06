@@ -240,7 +240,7 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
 function PersonMenu({ day, who }: { day: Day; who: Person }) {
   const pop = usePop()
   const others = mainPeople(day).filter((p) => !(p.role === who.role && p.technician === who.technician))
-  const as = (p: Person) => { pop.setOpen(false); signIn(p.role, p.technician); go(HOME[p.role]) }
+  const as = (p: Person) => { pop.setOpen(false); signIn(p.role, p.technician, p.id); go(HOME[p.role]) }
   return (
     <div className="pop-wrap" ref={pop.ref}>
       <button type="button" className="person" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
@@ -257,6 +257,9 @@ function PersonMenu({ day, who }: { day: Day; who: Person }) {
               <span className="avatar small">{initials(p.name)}</span><span className="person-text"><b>{p.name}</b><small>{p.title}</small></span>
             </button>
           ))}
+          <button type="button" role="menuitem" className="pop-item out" onClick={() => { signOut(); go('/') }}>
+            <Icon name="arrow" size={18} /><span>Switch shop</span>
+          </button>
           <button type="button" role="menuitem" className="pop-item out" onClick={() => { signOut(); go('/') }}>
             <Icon name="signout" size={18} /><span>Sign out</span>
           </button>

@@ -34,7 +34,7 @@ export function roleOfPage(path: string): Role | null {
 const ME = 'sb-technician'
 /** The technician signed in on this browser (set by signing in), shared by every page. */
 export function chosenTechnician(): string {
-  try { return localStorage.getItem(ME) ?? 'Pooja' } catch { return 'Pooja' }
+  try { return localStorage.getItem(ME) ?? '' } catch { return '' }
 }
 
 /** What waits on each role, refreshed with the screen every 4 seconds (spec 122 rule 11). */

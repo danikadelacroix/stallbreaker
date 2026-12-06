@@ -123,7 +123,7 @@ def test_a_refusal_keeps_the_work_that_was_left():
 
 def test_refusal_preserves_the_mechanics_other_work(monkeypatch):
     conn = db.connect(":memory:")
-    monkeypatch.setattr(app_module, "_conn", conn)
+    monkeypatch.setitem(app_module._shared, "main", conn)
     try:
         conn.executescript("""
             INSERT INTO stores VALUES ('home', 'Home', 1, 0);

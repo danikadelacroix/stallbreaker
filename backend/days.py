@@ -13,7 +13,7 @@ import shutil
 import threading
 import time
 
-from . import db, seed
+from . import db, seed, shops
 
 ID = re.compile(r"^[a-f0-9]{16,64}$")
 DIR = os.environ.get("STALLBREAKER_DAYS", os.path.join(os.path.dirname(db.DB_PATH), "days"))
@@ -41,26 +41,38 @@ def _key(day, version):
     return f"days/{day}/v{version:06d}.db.gz"
 
 
-def _template():
+def slot(day, shop):
+    """The name a shop's part of a visitor's day is kept under: the day itself for Main Street, so days saved before
+    there were two shops are still found (spec 144 rule 9)."""
+    return day if shop == shops.MAIN else f"{day}-{shop}"
+
+
+def _shop(day):
+    """The shop a slot holds. A day id is hexadecimal, so a hyphen only ever comes before a shop."""
+    return day.rsplit("-", 1)[1] if "-" in day else shops.MAIN
+
+
+def _template(shop=shops.MAIN):
     """A freshly seeded day, built once per server copy and copied for each new visitor (seeding takes seconds)."""
-    path = os.path.join(DIR, "_template.db")
+    path = os.path.join(DIR, "_template.db" if shop == shops.MAIN else f"_template-{shop}.db")
     if not os.path.exists(path):
-        if os.path.exists(seed.SHIPPED):  # the seeded day that ships with the code (spec 118 rule 14)
-            shutil.copyfile(seed.SHIPPED, path + ".tmp")
+        if os.path.exists(seed.shipped(shop)):  # the seeded day that ships with the code (spec 118 rule 14)
+            shutil.copyfile(seed.shipped(shop), path + ".tmp")
         else:
             conn = db.connect(path + ".tmp")
-            seed.build(conn)
+            seed.build(conn, shop=shop)
             conn.close()
         os.replace(path + ".tmp", path)
     return path
 
 
 def _open(day):
+    shop = _shop(day)
     if not os.path.exists(_path(day)):
-        shutil.copyfile(_template(), _path(day))
+        shutil.copyfile(_template(shop), _path(day))
     conn = db.connect(_path(day))
     if conn.execute("SELECT COUNT(*) FROM repair_orders").fetchone()[0] == 0:
-        seed.build(conn)
+        seed.build(conn, shop=shop)
     return conn
 
 

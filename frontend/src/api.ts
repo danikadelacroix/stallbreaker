@@ -1,4 +1,4 @@
-import type { Customers, Day, Feed, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import type { Customers, Day, Feed, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, ShopInfo, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
 import { go } from './router'
 import { getSession, signOut } from './session'
 
@@ -7,9 +7,24 @@ import { getSession, signOut } from './session'
 const DAY_KEY = 'sb-day'
 const SHARED_KEY = 'sb-day-shared'
 const SHARED_FOR_MS = 12 * 60 * 60 * 1000  // a day stays marked as shared for 12 hours after the link was last shown or opened
+const SHOP_KEY = 'sb-shop'
+const MAIN_SHOP = 'main'
 let memoryDay: string | null = null
-let memoryVersion = 0
+const memoryVersion: Record<string, number> = {}  // by shop: each shop's part of the day is saved on its own (spec 144 rule 9)
 let memoryShared = 0
+let memoryShop: string | null = null
+/** The shop this browser is signed in to, or about to sign in to (spec 144 rule 8). */
+export function shopId(): string {
+  try { return localStorage.getItem(SHOP_KEY) ?? memoryShop ?? MAIN_SHOP } catch { return memoryShop ?? MAIN_SHOP }
+}
+/** Choose the shop. Nothing seen of the other shop is kept on screen. */
+export function setShop(id: string) {
+  if (id === shopId()) return
+  memoryShop = id
+  try { localStorage.setItem(SHOP_KEY, id) } catch { /* this visit only */ }
+  forgetSeen()
+}
+const versionKey = (shop = shopId()) => shop === MAIN_SHOP ? `${DAY_KEY}-v` : `${DAY_KEY}-v-${shop}`
 function dayId(): string {
   try {
     const saved = localStorage.getItem(DAY_KEY)
@@ -21,15 +36,22 @@ function dayId(): string {
   }
   return memoryDay
 }
-/** Which day this browser is on: what a person has seen is kept per day (spec 134 rule 2). */
-export const dayKey = (): string => dayId()
-function knownVersion(): number {
-  try { return Math.max(memoryVersion, Number(localStorage.getItem(`${DAY_KEY}-v`) ?? 0) || 0) } catch { return memoryVersion }
+/** Which day this browser is on, in which shop: what a person has seen is kept per day (spec 134 rule 2). */
+export const dayKey = (): string => shopId() === MAIN_SHOP ? dayId() : `${dayId()}-${shopId()}`
+function knownVersion(shop = shopId()): number {
+  const mine = memoryVersion[shop] ?? 0
+  try { return Math.max(mine, Number(localStorage.getItem(versionKey(shop)) ?? 0) || 0) } catch { return mine }
 }
-function seeVersion(v: number) {
-  if (!(v > knownVersion())) return
-  memoryVersion = v
-  try { localStorage.setItem(`${DAY_KEY}-v`, String(v)) } catch { /* this page only */ }
+function seeVersion(v: number, shop: string) {
+  if (!(v > knownVersion(shop))) return
+  memoryVersion[shop] = v
+  try { localStorage.setItem(versionKey(shop), String(v)) } catch { /* this page only */ }
+}
+function forgetVersions() {
+  for (const shop of Object.keys(memoryVersion)) delete memoryVersion[shop]
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(`${DAY_KEY}-v`)) localStorage.removeItem(key)
+  } catch { /* this page only */ }
 }
 
 /** True when this browser's day is also used from another device (spec 123 rule 6). The server then looks for the other device's changes. */
@@ -52,8 +74,8 @@ export function joinFromAddress(): boolean {
   const found = /^#join=([a-f0-9]{16,64})$/.exec(window.location.hash)
   if (!found) return false
   memoryDay = found[1]
-  memoryVersion = 0
-  try { localStorage.setItem(DAY_KEY, found[1]); localStorage.removeItem(`${DAY_KEY}-v`) } catch { /* this page only */ }
+  forgetVersions()
+  try { localStorage.setItem(DAY_KEY, found[1]) } catch { /* this page only */ }
   markShared()
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
   return true
@@ -61,28 +83,32 @@ export function joinFromAddress(): boolean {
 /** Leave a shared day: this browser gets a day of its own again on its next request. */
 export function leaveSharedDay() {
   memoryDay = null
-  memoryVersion = 0
+  forgetVersions()
   memoryShared = 0
-  try { localStorage.removeItem(DAY_KEY); localStorage.removeItem(`${DAY_KEY}-v`); localStorage.removeItem(SHARED_KEY) } catch { /* this page only */ }
+  try { localStorage.removeItem(DAY_KEY); localStorage.removeItem(SHARED_KEY) } catch { /* this page only */ }
   forgetSeen()
 }
 
 /** What every request carries: the day, the version of it seen so far, and who is asking. */
 function asking() {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) }
+  const shop = shopId()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Shop': shop, 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion(shop)) }
   if (dayIsShared()) headers['X-Day-Shared'] = '1'
-  // Every request says who is asking; the server decides from that what they may see and do (spec 138 rule 1).
+  // Every request says who is asking, for which shop; the server decides from that what they may see and do (spec 138 rule 1, spec 144 rule 6).
   const session = getSession()
-  if (session) headers['X-Role'] = session.role
-  if (session?.role === 'technician') headers['X-Person'] = session.technician ?? 'Pooja'
-  return { headers, session }
+  if (session) {
+    headers['X-Role'] = session.role
+    const person = session.role === 'technician' ? session.technician : session.id ?? session.role
+    if (person) headers['X-Person'] = person
+  }
+  return { headers, session, shop }
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const { headers, session } = asking()
+  const { headers, session, shop } = asking()
   const res = await fetch(path, { ...init, headers })
   const v = Number(res.headers.get('X-Day-Version'))
-  if (v) seeVersion(v)
+  if (v) seeVersion(v, shop)
   if (res.status === 401 && session) { signOut(); go('/', true) }  // the server no longer accepts this sign-in (spec 138 rule 15)
   if (!res.ok) {
     // The API explains refusals in a "detail" field; show that when it is there.
@@ -92,7 +118,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const body = await res.json() as T
   // An answer that comes back after the person changed was theirs: it is not kept for the next (spec 138 rule 14).
-  if (JSON.stringify(getSession()) === JSON.stringify(session)) remember(path, body)
+  if (JSON.stringify(getSession()) === JSON.stringify(session) && shopId() === shop) remember(path, body)
   return body
 }
 
@@ -127,6 +153,8 @@ export const startJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id
 export const finishJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/done`, post()).then((r) => r.day)
 /** The names on the sign-in page. Needs nobody to be signed in (spec 138 rule 2). */
 export const getPeople = () => call<People>('/api/people')
+/** The shops to sign in to (spec 144). */
+export const getShops = () => call<ShopInfo[]>('/api/shops')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))
 export const resetDay = () => call<{ day: Day }>('/api/reset', post()).then((r) => r.day)
 export const getLog = () => call<LogEntry[]>('/api/log')

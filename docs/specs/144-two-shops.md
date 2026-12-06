@@ -1,6 +1,6 @@
 # 144 Two shops
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 117, 123, 129, 130, 138 · **Code:** `backend/shops.py`, `backend/seed.py`, `backend/days.py`, `backend/who.py`, `backend/app.py`, `frontend/src/SignIn.tsx`, `frontend/src/api.ts`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 117, 123, 129, 130, 138 · **Code:** `backend/shops.py`, `backend/seed.py`, `backend/days.py`, `backend/who.py`, `backend/app.py`, `frontend/src/SignIn.tsx`, `frontend/src/api.ts`
 
 ## Why
 
@@ -33,7 +33,7 @@ and shelf, and nobody at one shop should see or change another shop's day.
 **Signing in**
 
 8. Sign-in asks for the shop first, then the person. The shop's name is on every screen. The
-   person menu has "Switch shop", which signs out.
+   person menu has "Switch shop", which goes back to sign-in.
 9. A browser keeps one demo day. Both shops live in it, each saved on its own, so a link that
    shares a day shares both shops, and the other device chooses its shop when it signs in.
 10. "Reset day" resets the shop it was pressed in. The other shop keeps its day.
@@ -60,6 +60,24 @@ request names. Staff send `X-Person` with their id (`manager`, `parts`, `lake-ma
 | A9 | Lakeside's whole stall story works: report, plans, approve, and nobody is booked twice | `test_a_stall_is_planned_in_lakeside` |
 | M1 | Rules 8, 9 on screen: sign in to each shop in turn in one browser; a part reported in one does not show in the other | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A9 pass. M1 at 800 px: the
+sign-in page shows "Main Street · 10 technicians · 10 bays" and "Lakeside · 6 technicians · 6
+bays"; choosing Lakeside lists Farah Khan, Asha Kapoor and Mitali Sen and the page reads "Sign
+in to Lakeside". As Asha the page says Lakeside and shows her four jobs (RO-2001, 2007, 2014,
+2018). As Farah the Today page reads "24 repair orders today". From the console, a request for
+Lakeside as Main Street's Pooja, and one for Main Street as Asha, both answer 403 "You are not
+signed in to this shop."
+
+How it is built: the day's slot in storage is the day's id for Main Street, as before, and the
+id followed by the shop for Lakeside, so days saved before this spec still open. Who belongs to
+which shop is the list in `backend/shops.py`; the check is made before anything is read.
+
+Not checked: the live site, a shared link opened on a second device, the dark theme, 375 px.
+An unnamed service manager or parts counter is still accepted in Main Street (rule 7), so that
+a browser signed in before this spec keeps working.
 
 ## Out of scope
 

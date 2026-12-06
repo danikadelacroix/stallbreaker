@@ -1,20 +1,12 @@
 """The people of the demo shop (spec 129): the staff, the technicians' full names and the customer
 on each repair order. Every name is invented, and nothing but a name is kept for anyone."""
 
-STAFF = [("manager", "Leela Nair", "manager"), ("parts", "Jaya Bose", "parts")]  # id, name, role
+from . import shops
 
-SURNAMES = {"Meera": "Iyer", "Kavya": "Reddy", "Riya": "Shah", "Ananya": "Das", "Diya": "Mehta",
-            "Isha": "Verma", "Tara": "Joshi", "Nisha": "Pillai", "Pooja": "Rao", "Sana": "Qureshi"}
-
-# One per repair order, in order of the order number. A longer day starts the list again.
-CUSTOMERS = [
-    "Daniel Bennett", "Priya Sharma", "Lucas Garcia", "Ngozi Okafor", "Hannah Nguyen", "Kabir Malhotra", "Elena Rossi",
-    "Marcus Turner", "Aiko Sato", "Rohan Dsouza", "Grace Walker", "Samir Bhatt", "Sofia Lopez", "Peter Novak",
-    "Chloe Coleman", "Imran Ahmed", "Nora Fernandes", "Omar Haddad", "Alice Kim", "Vikram Clark",
-    "Maya Castillo", "Ethan Brooks", "Zara Sheikh", "Julian Meyer", "Anika Pandey", "Tomas Silva", "Leah Goldberg",
-    "Farhan Siddiqui", "Ruth Mensah", "Arjun Kulkarni", "Clara Jensen", "Devika Menon", "Owen Murphy", "Lina Farouk",
-    "Naveen Chandra", "Isabel Moreno", "Caleb Foster", "Tanvi Desai", "Amara Diallo", "Henry Lindqvist",
-]
+_MAIN = shops.SHOPS[shops.MAIN]
+STAFF = list(_MAIN.staff)  # id, name, role: Main Street's, for a day saved before the staff had names
+SURNAMES = {first: last for shop in shops.SHOPS.values() for first, last in shop.technicians}
+CUSTOMERS = list(_MAIN.customers)
 
 
 def technician_name(tech_id):
@@ -22,10 +14,11 @@ def technician_name(tech_id):
     return f"{tech_id} {SURNAMES[tech_id]}" if tech_id in SURNAMES else tech_id
 
 
-def customer_of(ro_id):
-    """The customer of a repair order, the same for every visitor and on every reset."""
+def customer_of(ro_id, shop=None):
+    """The customer of a repair order, the same for every visitor and on every reset. Each shop has its own (spec 144)."""
+    shop = shop or _MAIN
     digits = "".join(c for c in ro_id if c.isdigit())
-    return CUSTOMERS[(int(digits or 0) - 1001) % len(CUSTOMERS)]
+    return shop.customers[(int(digits or 0) - shop.first_order) % len(shop.customers)]
 
 
 def fill(conn):

@@ -24,7 +24,7 @@ function partLine(p: PartNeed): { text: string; tone: 'ok' | 'warn' | 'plain' } 
 /** The technician's day: their own jobs, and a way to say what is missing (spec 116 rules 4 to 8). */
 export function TechnicianView() {
   const [day, setDay] = useState<Day | null>(lastSeen.day)
-  const me = useSession()?.technician ?? 'Pooja'  // who the technician is comes from signing in (spec 130 rule 15)
+  const me = useSession()?.technician ?? ''  // who the technician is comes from signing in (spec 130 rule 15)
   const roles = useRoles()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

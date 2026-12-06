@@ -61,6 +61,9 @@ export interface Day {
 }
 
 /** The names on the sign-in page: all that is sent before anyone is signed in (spec 138 rule 2). */
+/** A shop of the group, as the sign-in page lists it (spec 144). */
+export interface ShopInfo { id: string; name: string; technicians: number; bays: number; orders: number }
+
 export interface People { store: Day['store']; staff: Day['staff']; technicians: { id: string; name: string }[] }
 
 export interface Slot { start_min: number; end_min: number; technician: string; bay: string }

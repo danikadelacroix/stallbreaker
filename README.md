@@ -25,6 +25,11 @@ day, kept in private storage; a redeploy was shown to read a saved day back inta
 It shows one day at a dealership (40 repair orders, 10 technicians, 10 bays, two sister
 stores, a vendor and an OEM depot) on a schedule board.
 
+- **Two shops, kept apart.** Sign-in asks for the shop, then the person. Main Street and
+  Lakeside (24 repair orders, 6 technicians, 6 bays) each have their own people, customers,
+  repair orders, plan and shelf, in their own database. The server refuses a request for one
+  shop from a person of the other, whatever the role and whatever is asked (spec 144).
+
 - **A view for each person.** The technician sees their own jobs, taps Start and Done on each,
   and reports a missing part by voice or text, without seeing plans or costs. A spoken note
   ("ten thirteen, no gasket kit") is read when they stop talking and read back aloud, and they
@@ -220,13 +225,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 249 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader |
+| `tests/` | 258 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 249 checks
+.venv/bin/python -m pytest -q                      # 258 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -357,6 +362,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 
 - Signing in picks a person and nothing proves it. The server enforces what each role may
   see and do (spec 138), but anyone can sign in as anyone until a real sign-in is plugged in.
+- The two shops share nothing but the parts catalogue, the job types and the sources. There is
+  no view across both for the group, and no stock is moved between them. Which shop a person
+  belongs to is a list in the code, not something a shop's owner can edit.
 - A repair order is typed in by the service manager. There is no import from a file or a
   dealer system, and an order cannot be changed or cancelled once added. A new order is put in
   the earliest free gap; fitting it in by moving other jobs waits for the next plan.

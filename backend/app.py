@@ -11,14 +11,14 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, guard, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
+from . import customers, days, db, feed, guard, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, shops, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
 
 logger = logging.getLogger(__name__)
 
-_conn = None
+_shared = {}  # shop -> the one shared day's database, for a request that names no visitor's day
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
 REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/requests/receive", "/api/late/confirm"}
@@ -41,27 +41,42 @@ def one_at_a_time(handler):
 
 
 def conn():
-    """The database for this request: the visitor's own day (spec 117), or the one shared day."""
+    """The database for this request: the visitor's own day (spec 117), or the one shared day, of the shop it names (spec 144)."""
     day = days.current.get()
     if day is not None:
         return days.connection(day)
-    global _conn
-    if _conn is None:
-        fresh = not os.path.exists(db.DB_PATH)
-        _conn = db.connect()
-        if fresh or _conn.execute("SELECT COUNT(*) FROM repair_orders").fetchone()[0] == 0:
-            seed.build(_conn)
-    return _conn
+    shop = shops.current.get()
+    if shop not in _shared:
+        path = db.DB_PATH if shop == shops.MAIN else f"{db.DB_PATH}.{shop}"
+        fresh = not os.path.exists(path)
+        _shared[shop] = db.connect(path)
+        if fresh or _shared[shop].execute("SELECT COUNT(*) FROM repair_orders").fetchone()[0] == 0:
+            seed.build(_shared[shop], shop=shop)
+    return _shared[shop]
 
 
 @app.middleware("http")
 async def demo_day(request: Request, call_next):
     """Pick the visitor's day from the X-Demo-Day header, bring it up to date, and save it after a change."""
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    shop = request.headers.get("x-shop") or shops.MAIN
+    if shops.get(shop) is None:
+        return JSONResponse({"detail": "There is no such shop."}, status_code=400)
+    in_shop = shops.current.set(shop)
+    try:
+        return await _in_shop(request, call_next, shop)
+    finally:
+        shops.current.reset(in_shop)
+
+
+async def _in_shop(request, call_next, shop):
     day = request.headers.get("x-demo-day")
-    if day is None or not request.url.path.startswith("/api/"):
+    if day is None:
         return await call_next(request)
     if not days.ID.fullmatch(day):
         return JSONResponse({"detail": "That demo day id is not valid."}, status_code=400)
+    day = days.slot(day, shop)  # each shop's part of the visitor's day is kept on its own (spec 144 rule 9)
     try:
         known = max(0, int(request.headers.get("x-day-version", "0")))
     except ValueError:
@@ -222,6 +237,12 @@ def health():
     return {"ok": True, "solver": f"OR-Tools {ortools.__version__}"}
 
 
+@app.get("/api/shops")
+def get_shops():
+    """The shops to sign in to. Needs nobody to be signed in (spec 144 rule 8)."""
+    return shops.listing()
+
+
 @app.get("/api/people")
 @one_at_a_time
 def get_people():
@@ -249,11 +270,11 @@ def set_clock(body: Clock):
 
 @app.post("/api/reset", dependencies=[who.MANAGER])
 @one_at_a_time
-def reset(seed_value: int = seed.DEFAULT_SEED):
-    """Rebuild the demo day from scratch."""
-    if not 0 <= seed_value <= 10**6:
+def reset(seed_value: int | None = None):
+    """Rebuild the demo day of the shop it was asked in from scratch (spec 144 rule 10)."""
+    if seed_value is not None and not 0 <= seed_value <= 10**6:
         raise HTTPException(status_code=422, detail="seed_value must be between 0 and 1,000,000")
-    info = seed.build(conn(), seed=seed_value)
+    info = seed.build(conn(), seed=seed_value, shop=shops.current.get())
     return {"reset": info, "day": repo.day(conn())}
 
 

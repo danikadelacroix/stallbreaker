@@ -10,12 +10,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from shopcore import Bay, Job, Shop, Tech, dispatch_edd, initial_plan, metrics, validate  # noqa: E402
 
-from . import db, people  # noqa: E402
+from . import db, people, shops  # noqa: E402
 
 DEFAULT_SEED = 2026
 START_CLOCK = 150  # 10:30, minutes after 08:00
 
-TECH_NAMES = ["Meera", "Kavya", "Riya", "Ananya", "Diya", "Isha", "Tara", "Nisha", "Pooja", "Sana"]
+TECH_NAMES = [t[0] for t in shops.SHOPS[shops.MAIN].technicians]
 SKILLSETS = [
     ["engine", "brakes", "general"], ["brakes", "general", "electrical"], ["general", "electrical", "alignment"],
     ["engine", "general", "alignment"], ["brakes", "electrical", "general"],
@@ -94,14 +94,14 @@ def _stock_counts(rng, pid):
     return (("home", home), ("north", north), ("east", east))
 
 
-def _work_orders(rng, n_orders):
+def _work_orders(rng, n_orders, first=1001):
     weights = [jt[6] for jt in JOB_TYPES]
     for i in range(n_orders):
         job_type = rng.choices(JOB_TYPES, weights)[0]
         minutes = job_type[2]
         release = 0 if i < n_orders // 3 else rng.randrange(0, 331, 15)
         promise = release + minutes + rng.randrange(60, 241, 15)
-        rid = f"RO-{1001 + i}"
+        rid = f"RO-{first + i}"
         vehicle = f"{rng.randint(2016, 2024)} {rng.choice(VEHICLES)}"
         yield rid, vehicle, job_type, release, promise
 
@@ -120,23 +120,28 @@ def restore_legacy_readiness(conn, seed_value):
         """, (release, rid, vehicle, job_type[0], release))
 
 
-def build(conn, seed=DEFAULT_SEED, n_orders=40):
+def build(conn, seed=None, n_orders=None, shop=shops.MAIN):
+    """Seed one shop's day (spec 144). With nothing else said: Main Street, 40 orders, the default seed."""
+    profile = shops.SHOPS[shop]
+    seed = profile.seed if seed is None else seed
+    n_orders = profile.orders if n_orders is None else n_orders
     rng = random.Random(seed)
     plan_version = db.get_meta(conn, "plan_version", 0) + 1
     epoch = db.get_meta(conn, "epoch", 0) + 1  # which day this is: a reset starts each person's list of news again (spec 134 rule 2)
     db.wipe(conn)
     ex = conn.execute
-    ex("INSERT INTO stores VALUES ('home', 'Main Street', 1, 0)")
+    ex("INSERT INTO stores VALUES ('home', ?, 1, 0)", (profile.name,))
     ex("INSERT INTO stores VALUES ('north', 'Sister store North', 0, 40)")
     ex("INSERT INTO stores VALUES ('east', 'Sister store East', 0, 110)")
     ex("INSERT INTO suppliers VALUES ('vendor', 'Local vendor', 'vendor', 60, 85)")
     ex("INSERT INTO suppliers VALUES ('oem', 'OEM depot', 'oem', 240, 0)")
 
-    techs = [Tech(TECH_NAMES[i], frozenset(SKILLSETS[i % len(SKILLSETS)])) for i in range(10)]
-    bays = [Bay(f"Bay {i + 1}", "lift") for i in range(8)] + [Bay(f"Bay {i + 9}", "flat") for i in range(2)]
+    techs = [Tech(first, frozenset(SKILLSETS[i % len(SKILLSETS)])) for i, (first, _last) in enumerate(profile.technicians)]
+    bays = ([Bay(f"Bay {i + 1}", "lift") for i in range(profile.lifts)]
+            + [Bay(f"Bay {i + 1 + profile.lifts}", "flat") for i in range(profile.flats)])
     for t in techs:
         ex("INSERT INTO technicians VALUES (?, ?, ?)", (t.id, people.technician_name(t.id), json.dumps(sorted(t.skills))))
-    conn.executemany("INSERT INTO staff VALUES (?, ?, ?)", people.STAFF)
+    conn.executemany("INSERT INTO staff VALUES (?, ?, ?)", profile.staff)
     for b in bays:
         ex("INSERT INTO bays VALUES (?, ?, ?)", (b.id, b.id, b.kind))
 
@@ -152,11 +157,11 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
             ex("INSERT INTO job_type_parts VALUES (?, ?, ?)", (code, pid, qty))
 
     jobs = []
-    for rid, vehicle, jt, release, promise in _work_orders(rng, n_orders):
+    for rid, vehicle, jt, release, promise in _work_orders(rng, n_orders, profile.first_order):
         code, desc, minutes, skill, kinds, kit, _w = jt
         roll_out, set_up = MOVABLE.get(code, (None, 0))
         ex("INSERT INTO repair_orders VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-           (rid, vehicle, code, desc, minutes, skill, json.dumps(kinds), release, promise, roll_out, set_up, people.customer_of(rid)))
+           (rid, vehicle, code, desc, minutes, skill, json.dumps(kinds), release, promise, roll_out, set_up, people.customer_of(rid, profile)))
         for pid, qty in kit.items():
             ex("INSERT INTO ro_parts VALUES (?, ?, ?)", (rid, pid, qty))
         jobs.append(Job(rid, desc, minutes, skill, tuple(kinds), due=promise, release=release))
@@ -188,19 +193,25 @@ def build(conn, seed=DEFAULT_SEED, n_orders=40):
 SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo_day.sqlite")
 
 
-def ship():
+def shipped(shop=shops.MAIN):
+    """Where the seeded day of a shop ships with the code."""
+    return SHIPPED if shop == shops.MAIN else SHIPPED.replace(".sqlite", f"_{shop}.sqlite")
+
+
+def ship(shop=shops.MAIN):
     """Write the seeded demo day that ships with the code, so a cold server copy does not seed (spec 118 rule 14)."""
-    tmp = SHIPPED + ".tmp"
+    path = shipped(shop)
+    tmp = path + ".tmp"
     if os.path.exists(tmp):
         os.remove(tmp)
     conn = db.connect(tmp)
-    info = build(conn)
+    info = build(conn, shop=shop)
     conn.execute("VACUUM")
     conn.close()
-    os.replace(tmp, SHIPPED)
+    os.replace(tmp, path)
     return info
 
 
 if __name__ == "__main__":
     import sys
-    print(ship() if "--ship" in sys.argv else build(db.connect()))
+    print({shop: ship(shop) for shop in shops.SHOPS} if "--ship" in sys.argv else build(db.connect()))
