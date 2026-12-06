@@ -82,6 +82,10 @@ over" badge in the Repair orders table, the dark theme, a real phone, and the li
 A started job that then loses a part after its planned end is not handled: the report is refused
 as "already finished". It is the planner's view of time (see Out of scope).
 
+On the live site, 6 Dec 2026, after the push, in the dark theme at 1440 px: with the clock at
+11:30 Pooja's RO-1013 read "Ready to start"; "Start job" turned it to "In progress" and "Started
+11:30", and "Done" to "RO-1013 is marked done." with the job under "Done today".
+
 ## Out of scope
 
 Starting a job early. Taking a mark back. Re-planning from what actually happened: a job running

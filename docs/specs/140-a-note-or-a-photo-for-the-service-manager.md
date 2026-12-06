@@ -97,6 +97,10 @@ missing or wrong" and the label's words, and "Yes" reported the part. Not checke
 a real phone camera, a real part label, the parts counter's drawer, the dark theme, and the
 live site, where the vision model is not set yet.
 
+On the live site, 6 Dec 2026, after the push: Pooja added a 1600 px picture to RO-1013 and it
+showed on her job; the service manager's decision card showed it under "From the technician".
+No "Read the label" button is offered there, as no vision model is set on the host.
+
 ## Out of scope
 
 A reply from the service manager to a note. Notes from the parts counter. Photos added by anyone

@@ -115,6 +115,10 @@ reading the log, customers and stock from the console were each refused with "On
 manager can do that" (or "the service manager or the parts counter"). Not checked: the dark
 theme (no styles changed), a real phone, and the live site. B1: `npm run build` passes.
 
+On the live site, 6 Dec 2026, after the push: signed in as Pooja, `/api/day` held her two jobs
+and no other technician's, and reset, the clock, a new repair order, the log, Customers and the
+job types were each refused (403) when asked for from the browser's console as her.
+
 ## Out of scope
 
 Passwords, accounts and tokens (rule 3). Hiding one technician's name from another. Limits within

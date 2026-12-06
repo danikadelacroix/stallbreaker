@@ -93,6 +93,11 @@ On the demo day every technician is busy until 13:10, so that is the earliest st
 at 10:30. Not checked: the dark theme, a real phone, and the live site. The time field is the
 browser's own, so it shows 12-hour or 24-hour time as the device is set.
 
+On the live site, 6 Dec 2026, after the push, in the dark theme at 1440 px, on a day saved
+before this spec was built: a wheel alignment answered "Earliest ready 14:10", "Nisha Pillai ·
+Bay 9 · starts 13:10 · 1 h", and adding it read "RO-1041 added: Nisha Pillai, Bay 9, 13:10 to
+14:10." with 41 orders in the table.
+
 ## Out of scope
 
 Changing or cancelling an order. A car that arrives later in the day: the car is taken to be

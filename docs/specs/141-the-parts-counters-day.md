@@ -100,6 +100,11 @@ Not checked on screen: "car is apart" on a job that has started, a part above th
 service manager's inbox (no fix on the demo day costs more than $50; A5 covers it with a lower
 limit), the dark theme, and the live site.
 
+On the live site, 6 Dec 2026, after the push, in the dark theme: after the service manager
+approved the plan for RO-1013 the parts counter's page read "1 ordered today · $85" with "Pooja,
+Bay 4" on the row; ticking it and "Mark it as here" answered "Recorded: 1 part is here." and the
+row read "Received". On Stock, "Save the count" took the belt tensioner from 2 to 4.
+
 ## Out of scope
 
 Deliveries scanned from a packing slip. Counting a sister store's shelf. Returning a part.
