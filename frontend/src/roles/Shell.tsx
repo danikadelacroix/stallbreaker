@@ -165,7 +165,7 @@ function DemoMenu({ day, children }: { day: Day; children?: ReactNode }) {
 const FEED_PAGE: Record<FeedItem['page'], string> = { today: '/app/today', schedule: '/app/schedule', activity: '/app/activity', jobs: '/app/jobs', parts: '/app/parts' }
 const NEWS: Record<string, string> = {
   morning_plan: 'Plan ready', shortage_reported: 'Reported missing', parts_ordered_ahead: 'Ordered ahead', plan_approved: 'Plan approved',
-  order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time',
+  order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time', order_added: 'New repair order',
 }
 
 /** What a person did themself is in their list, and is not counted as news to them. */

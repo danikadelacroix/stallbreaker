@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, intake, llm, marks, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
+from . import customers, days, db, feed, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -179,6 +179,13 @@ class ShelfCount(BaseModel):
 
 class OrderAhead(BaseModel):
     above_limit: bool = False
+
+
+class NewOrder(BaseModel):
+    customer: str = Field(min_length=1, max_length=80)
+    vehicle: str = Field(min_length=1, max_length=80)
+    job_code: str = Field(pattern=r"^[A-Z]{2,8}$")
+    promise_min: int = Field(ge=0, le=600, description="Minutes after 08:00")
 
 
 class PlainNote(BaseModel):
@@ -590,6 +597,35 @@ def count_stock(body: ShelfCount, request: Request, c: who.Caller = who.DESK):
         except LookupError:
             raise HTTPException(status_code=404, detail=f"The shop does not keep a part {body.part_id}.")
         return {"stock": stock.run(day_conn)}
+
+
+@app.get("/api/job-types", dependencies=[who.MANAGER])
+@one_at_a_time
+def get_job_types():
+    """The jobs the shop does, for a new repair order (spec 142)."""
+    return new_order.job_types(conn())
+
+
+@app.get("/api/orders/quote", dependencies=[who.MANAGER])
+@one_at_a_time
+def quote_order(job_code: str = Query(pattern=r"^[A-Z]{2,8}$"), promise_min: int | None = Query(default=None, ge=0, le=600)):
+    """When a job of this type could be ready, and with whom. Changes nothing (spec 142 rules 1 to 4)."""
+    try:
+        return new_order.quote(conn(), job_code, promise_min)
+    except LookupError:
+        raise HTTPException(status_code=422, detail=f"The shop does not do a job {job_code}.")
+
+
+@app.post("/api/orders")
+@one_at_a_time
+def add_order(body: NewOrder, c: who.Caller = who.MANAGER):
+    """Add a repair order at the earliest free place (spec 142 rules 5 to 9)."""
+    with conn() as day_conn:
+        try:
+            added = new_order.add(day_conn, body.customer, body.vehicle, body.job_code, body.promise_min, who.name(day_conn, c))
+        except new_order.OrderError as e:
+            raise HTTPException(status_code=e.status, detail=e.message)
+        return {"order": added, "day": repo.day(day_conn)}
 
 
 @app.post("/api/late/confirm")

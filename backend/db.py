@@ -49,9 +49,11 @@ CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, create
 CREATE TABLE IF NOT EXISTS job_marks (ro_id TEXT PRIMARY KEY, started_min INTEGER NOT NULL, started_by TEXT, done_min INTEGER, done_by TEXT);
 -- A photo the job's technician took (spec 140): a JPEG of at most 300 KB, at most three for one job. by_name: who added it.
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, ro_id TEXT NOT NULL, at_min INTEGER NOT NULL, by_name TEXT, image BLOB NOT NULL);
+-- A repair order added during the day (spec 142), in the order they were added. The shelf's stock serves these last.
+CREATE TABLE IF NOT EXISTS added_orders (ro_id TEXT PRIMARY KEY, added_min INTEGER NOT NULL, by_name TEXT);
 """
 TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders"]
 
 
 def connect(path=None):

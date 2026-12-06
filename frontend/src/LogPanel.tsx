@@ -102,6 +102,17 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'order_added') {
+            // A repair order added during the day, and where it was placed (spec 142 rule 10).
+            const short = (d.short as { name: string }[] | undefined) ?? []
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong> added{d.by ? ` by ${String(d.by)}` : ''}: {String(d.description).toLowerCase()} for {String(d.customer)},
+                  {' '}{String(d.technician)} in {String(d.bay)}, {clock(Number(d.start_min))} to {clock(Number(d.end_min))}, promised {clock(Number(d.promise_min))}.
+                  {short.length > 0 && ` Not on the shelf for it: ${short.map((p) => p.name.toLowerCase()).join(', ')}.`}</p>
+              </li>
+            )
+          }
           if (e.kind === 'stock_counted') {
             return (
               <li key={e.id}>

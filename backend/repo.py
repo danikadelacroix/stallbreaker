@@ -80,13 +80,16 @@ def peg(conn, now, planned=None, covered=None, left=None):
         ordered.add(covered)
     reported = reported_shortages(conn)
     short = {}
-    rows = conn.execute("""SELECT p.ro_id, p.part_id, p.qty FROM ro_parts p JOIN assignments a ON a.ro_id = p.ro_id
-                           WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),))
+    rows = conn.execute("""SELECT p.ro_id, p.part_id, p.qty, a.start_min FROM ro_parts p JOIN assignments a ON a.ro_id = p.ro_id
+                           WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),)).fetchall()
+    # An order added during the day comes after every order that was planned before it, whenever it runs (spec 142 rule 3).
+    added = {r["ro_id"]: n for n, r in enumerate(conn.execute("SELECT ro_id FROM added_orders ORDER BY rowid"), 1)}
     said = marks.of_day(conn)  # a job is finished when somebody said so; unmarked, when its planned time has passed (spec 139)
     finished = {r["ro_id"] for r in conn.execute("SELECT ro_id FROM assignments WHERE end_min <= ?", (now,)) if r["ro_id"] not in said}
     finished |= {ro for ro, m in said.items() if m["done_min"] is not None}
-    if planned is not None:
-        rows = sorted(rows, key=lambda r: (planned[r["ro_id"]]["start_min"], r["ro_id"], r["part_id"]))
+    if planned is not None or added:
+        start = lambda r: planned[r["ro_id"]]["start_min"] if planned is not None else r["start_min"]
+        rows = sorted(rows, key=lambda r: (added.get(r["ro_id"], 0), start(r), r["ro_id"], r["part_id"]))
     for r in rows:
         key = (r["ro_id"], r["part_id"])
         if key in ordered:

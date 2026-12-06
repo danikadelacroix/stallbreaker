@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Order, OrderStatus } from './types'
 import { clock, span } from './api'
 import { Icon } from './roles/Icon'
@@ -10,7 +11,7 @@ const STATUS: Record<OrderStatus, { label: string; tone: string }> = {
 const ORDER: OrderStatus[] = ['in_progress', 'waiting_for_part', 'scheduled', 'done', 'unplanned']
 
 /** Every repair order of the day, by status, with a search (spec 130 rule 13). */
-export function OrdersTable({ orders, selectedId, onOpen }: { orders: Order[]; selectedId: string | null; onOpen: (id: string) => void }) {
+export function OrdersTable({ orders, selectedId, onOpen, action }: { orders: Order[]; selectedId: string | null; onOpen: (id: string) => void; action?: ReactNode }) {
   const [tab, setTab] = useState<'all' | OrderStatus>('all')
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
@@ -36,6 +37,7 @@ export function OrdersTable({ orders, selectedId, onOpen }: { orders: Order[]; s
           <Icon name="search" size={16} /><span className="visually-hidden">Search repair orders</span>
           <input type="search" value={query} placeholder="Search order, customer, vehicle or job" onChange={(e) => setQuery(e.target.value)} />
         </label>
+        {action}
       </div>
       {rows.length === 0 ? <p className="muted table-empty">No repair orders match.</p> : (
         <div className="table-scroll">

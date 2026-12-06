@@ -304,6 +304,15 @@ export interface StockPart {
 }
 export interface Stock { counted_min: number; now_min: number; parts: StockPart[] }
 
+/** A job the shop does, for a new repair order (spec 142). */
+export interface JobType { code: string; description: string; minutes: number; parts: { part_id: string; name: string; qty: number }[] }
+/** When a job of one type could be ready, and with whom. The four places are null when there is none today. */
+export interface OrderQuote {
+  job_code: string; description: string; minutes: number
+  start_min: number | null; ready_min: number | null; technician: string | null; technician_name: string | null; bay: string | null
+  short: { part_id: string; name: string }[]; promise_min: number | null; late_min: number | null
+}
+
 /** One thing that happened today, as the person signed in is told it (spec 134). */
 export interface FeedItem { id: string; at_min: number; kind: string; ro_id: string | null; text: string; page: 'today' | 'schedule' | 'activity' | 'jobs' | 'parts' }
 /** `epoch` changes when the day is reset, so what was seen starts again. */

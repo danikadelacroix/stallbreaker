@@ -1,6 +1,6 @@
 # 142 A new repair order, and when it can be ready
 
-**Status:** Draft · **Owner:** danikadelacroix · **Depends on:** 116, 138, 139, 141 · **Code:** `backend/new_order.py`, `backend/repo.py`, `backend/feed.py`, `frontend/src/NewOrder.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 138, 139, 141 · **Code:** `backend/new_order.py`, `backend/repo.py`, `backend/feed.py`, `frontend/src/NewOrder.tsx`, `frontend/src/App.tsx`
 
 ## Why
 
@@ -40,8 +40,8 @@ asks: when can it be ready?
 
 **Who is told**
 
-10. The log keeps the new order with who added it. Its technician hears "New job for you". The
-    parts counter hears of it when it needs a part that is not on the shelf.
+10. The log keeps the new order with who added it. The technician it was given to hears "New job
+    for you". The parts counter hears of it when it needs a part that is not on the shelf.
 11. Only the service manager asks for the answer or adds an order (403 otherwise).
 
 ## API
@@ -71,6 +71,27 @@ where `order` is the quote it was placed with plus `ro_id`. The log gains `order
 | A8 | Rule 9: the solver's next plan includes the new order | `test_the_next_plan_includes_the_new_order` |
 | M1 | Rules 1 to 6 on screen as the service manager at 1440 px and 375 px | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane as the service manager. A1 to A8 pass.
+M1 at 1440 px on the demo day at 10:30: Repair orders has "New repair order". Choosing "Oil
+service · 45 min" answers "Earliest ready 13:55", "Diya Mehta · Bay 4 · starts 13:10 · 45 min"
+and "Not on the shelf for this job: oil filter", and suggests a promise of 14:30. A promise of
+13:30 reads "would be 25 min late". After "Add repair order" the page says "RO-1041 added: Diya
+Mehta, Bay 4, 13:10 to 13:55.", the table counts 41 orders, the board shows 1041 in Bay 4, and
+Activity lists it with who added it. Diya's bell reads "New job for you: RO-1041, oil service
+on the 2021 Toyota Camry. Bay 4 at 13:10." and the job is on her page; the parts counter's bell
+names the oil filter. With the clock at 17:30 a water pump replacement answers "No place today"
+and the button stays off. At 375 px the form is one column and does not scroll sideways.
+
+Also checked through the API on a day with four added orders: every page's data loads for each
+role, the new order's missing part is listed on Parts check and can be ordered ahead, and a
+stall on the new order is planned and approved with nobody booked twice.
+
+On the demo day every technician is busy until 13:10, so that is the earliest start for any job
+at 10:30. Not checked: the dark theme, a real phone, and the live site. The time field is the
+browser's own, so it shows 12-hour or 24-hour time as the device is set.
 
 ## Out of scope
 

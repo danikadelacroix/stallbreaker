@@ -249,6 +249,30 @@
 .stk-count label { font-size: 14px; font-weight: 600; }
 .stk-count input { width: 84px; font: inherit; font-family: var(--font-mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
 /* A delivery on the Parts on order page (spec 141). */
+/* New repair order (spec 142) */
+.no-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
+.no-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.no-head h2 { margin: 0; font-size: 18px; }
+.no-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
+.no-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; align-content: start; }
+.no-fields label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; color: var(--slate); }
+.no-fields label:first-child { grid-column: 1 / -1; }
+.no-fields input, .no-fields select { font: inherit; font-size: 15px; font-weight: 400; min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; width: 100%; }
+.no-fields input:focus-visible, .no-fields select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.no-answer { background: var(--tint); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; justify-content: center; min-height: 150px; }
+.no-answer.none { background: var(--warn-bg); }
+.no-ready { font-size: 40px; font-weight: 600; line-height: 1.05; margin: 2px 0 6px; }
+.no-with { font-size: 14px; }
+.no-flag { margin-top: 8px; font-size: 13.5px; color: var(--warn-ink); }
+.no-flag.bad { color: var(--bad-ink); font-weight: 600; }
+.no-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.no-foot p { margin: 0; }
+@media (max-width: 760px) {
+  .no-grid, .no-fields { grid-template-columns: minmax(0, 1fr); }
+  .no-foot .primary { width: 100%; min-height: 44px; }
+  .table-tools > .primary { min-height: 44px; }
+}
+
 .po-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .po-bar .role-h { margin: 0; }
 .po-spend { font: 500 12.5px var(--font-mono); color: var(--slate); }

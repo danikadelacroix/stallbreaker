@@ -36,6 +36,10 @@ stores, a vendor and an OEM depot) on a schedule board.
   seconds. The server decides what each person is sent and may do: a technician's phone gets
   only their own jobs, and only the service manager can approve a plan, move the clock or reset
   the day. There are no accounts or passwords: who you are is picked at sign-in, not proven.
+- **A new repair order.** A car that comes in during the day gets an answer first: pick the job
+  and the app names the earliest time it can be ready, with which technician and in which bay,
+  and any part the job would be short of. Adding the order moves no other job and takes no
+  part an earlier order was counting on; the next plan takes it into account.
 - **Today.** The service manager's first page: promises on time, at risk and late, jobs
   waiting for a part, parts on the way, every bay as it is right now, and each promise to watch
   with the reason in one line.
@@ -207,13 +211,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 233 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day |
+| `tests/` | 241 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 233 checks
+.venv/bin/python -m pytest -q                      # 241 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -344,6 +348,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 
 - Signing in picks a person and nothing proves it. The server enforces what each role may
   see and do (spec 138), but anyone can sign in as anyone until a real sign-in is plugged in.
+- A repair order is typed in by the service manager. There is no import from a file or a
+  dealer system, and an order cannot be changed or cancelled once added. A new order is put in
+  the earliest free gap; fitting it in by moving other jobs waits for the next plan.
 - The shop is simulated. No public dataset of dealer repair orders, bays or multi-store
   stock exists, so the numbers compare methods; they do not predict dealer savings.
 - The measured gain is modest: on the benchmark a fast source does most of the work, and

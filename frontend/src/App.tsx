@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
-import { answerRequest, approveProposal, checkLate, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
+import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
 import { OrderPanel } from './OrderPanel'
 import { StallCard } from './StallCard'
 import { OrdersTable } from './OrdersTable'
+import { NewOrder } from './NewOrder'
 import { DemoClock } from './DemoClock'
 import { go } from './router'
 import { IntakePanel } from './IntakePanel'
@@ -69,7 +70,8 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
   }
 
   // A message belongs to the page it was shown on.
-  useEffect(() => { setNotice(null); setPanelOpen(false) }, [page])
+  const [adding, setAdding] = useState(false)
+  useEffect(() => { setNotice(null); setPanelOpen(false); setAdding(false) }, [page])
 
   // Escape closes the job details.
   useEffect(() => {
@@ -198,7 +200,14 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
       {page === 'orders' && (
         <>
           {proposal && <p className="notice" role="status">{proposal.ro_id} is waiting for your decision. <button type="button" className="link" onClick={toDecision}>Go to the decision</button></p>}
-          <OrdersTable orders={day.orders} selectedId={panelOpen ? selectedId : null} onOpen={openJob} />
+          {adding && <NewOrder now={day.now_min} busy={busy} onClose={() => setAdding(false)}
+            onAdd={(order) => run(async () => {
+              const { order: placed, day: next } = await addOrder(order)
+              setDay(next); await refreshSide()
+              setNotice(`${placed.ro_id} added: ${placed.technician_name}, ${placed.bay}, ${clock(placed.start_min!)} to ${clock(placed.ready_min!)}.`)
+            })} />}
+          <OrdersTable orders={day.orders} selectedId={panelOpen ? selectedId : null} onOpen={openJob}
+            action={!adding && <button type="button" className="primary" onClick={() => { setAdding(true); setNotice(null) }}>New repair order</button>} />
         </>
       )}
       {page === 'schedule' && <p className="day-line" aria-label="Today at a glance">

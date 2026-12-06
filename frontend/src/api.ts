@@ -1,4 +1,4 @@
-import type { Customers, Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import type { Customers, Day, Feed, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
 import { go } from './router'
 import { getSession, signOut } from './session'
 
@@ -191,6 +191,12 @@ export function photoUrl(id: string): Promise<string> {
   pictures.set(key, asked)
   return asked
 }
+export const getJobTypes = () => call<JobType[]>('/api/job-types')
+/** When a job of this type could be ready. Asking changes nothing (spec 142). */
+export const quoteOrder = (job_code: string) => call<OrderQuote>(`/api/orders/quote?job_code=${encodeURIComponent(job_code)}`)
+export const addOrder = (order: { customer: string; vehicle: string; job_code: string; promise_min: number }) =>
+  call<{ order: OrderQuote & { ro_id: string }; day: Day }>('/api/orders', post(order))
+
 export const getPrecheck = () => call<Precheck>('/api/precheck')
 /** A technician has seen a changed plan, or the manager has told a customer (spec 125). */
 export const noticeDone = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/done`, post())

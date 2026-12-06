@@ -66,6 +66,14 @@ def _line(role, technician, kind, d, owner, my_jobs, me=None):
         return "note", d.get("ro_id"), f"Note from {d['by']}{about}: {d['text']}", "schedule"
     if kind == "photo_added" and role == "manager":
         return "photo", d["ro_id"], f"{d['by']} added a photo to {d['ro_id']}.", "schedule"
+    if kind == "order_added":  # a repair order added during the day (spec 142 rule 10)
+        ro = d["ro_id"]
+        if role == "technician" and d["technician"] == technician:  # whoever it was given to; a later plan tells its own changes
+            return kind, ro, f"New job for you: {ro}, {_lower(d['description'])} on the {d['vehicle']}. {d['bay']} at {clock(d['start_min'])}.", "jobs"
+        if role == "parts" and d.get("short"):
+            names = _listed([_lower(p["name"]) for p in d["short"]])
+            return kind, ro, f"{ro} was added and needs the {names}, which the shelf does not have for it.", "parts"
+        return None
     if kind == "parts_ordered_ahead" and role != "technician":
         orders = d.get("orders") or []
         ros = sorted({o["ro_id"] for o in orders})
