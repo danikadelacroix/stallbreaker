@@ -53,6 +53,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [135 Customers: who is waiting, and who has been told](135-customers-who-is-waiting-and-who-has-been-told.md) | Built | `tests/test_customers.py` |
 | [136 Technicians: who is on what, and who is free](136-technicians-who-is-on-what-and-who-is-free.md) | Built | `tests/test_technicians.py` |
 | [137 What re-planning saved today](137-what-re-planning-saved-today.md) | Built | `tests/test_impact.py` |
+| [138 Each person gets their own](138-each-person-gets-their-own.md) | Proposed | `tests/test_who.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).
