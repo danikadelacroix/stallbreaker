@@ -1,6 +1,6 @@
 # 139 A job is started and finished by a person
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 116, 132, 136, 138 · **Code:** `backend/marks.py`, `backend/repo.py`, `backend/today.py`, `backend/technicians.py`, `frontend/src/roles/TechnicianView.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 132, 136, 138 · **Code:** `backend/marks.py`, `backend/repo.py`, `backend/today.py`, `backend/technicians.py`, `frontend/src/roles/TechnicianView.tsx`
 
 ## Why
 
@@ -65,6 +65,22 @@ the job or the service manager only (403 otherwise). Each order in the day gains
 | A7 | Rule 4: a customer whose job was finished early is ready from that minute | `test_a_finished_job_makes_the_car_ready` |
 | M1 | Rules 9, 10: Start and Done as Pooja at 375 px, and "running over" as the service manager at 1440 px | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A7 pass. M1, at 375 px as Sana:
+RO-1026 shows "Ready to start" and a full-width "Start job"; after the tap it shows "Done" and
+"Started 10:30". With the clock at 11:05 her card reads "Running over" and "Started 10:30 · 20
+min past the planned finish". At 1440 px as the service manager, Today lists RO-1026 under
+"Promises to watch" as at risk with "Running 20 min over its planned finish of 10:45", Bay 1
+reads "Sana · running over", and Technicians shows Sana as "Running over". After "Done" the
+Activity page reads "RO-1026: done, said Sana Qureshi, 20 min past the planned finish" above
+"started, said Sana Qureshi", and her next job is in progress again. Not checked: the "Running
+over" badge in the Repair orders table, the dark theme, a real phone, and the live site. B1:
+`npm run build` passes.
+
+A started job that then loses a part after its planned end is not handled: the report is refused
+as "already finished". It is the planner's view of time (see Out of scope).
 
 ## Out of scope
 

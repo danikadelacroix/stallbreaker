@@ -115,6 +115,10 @@ export function forgetSeen() { forgetPerson(); seen.people = null }
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getDay = () => call<Day>('/api/day')
+/** The job has been started, said by its technician or the service manager (spec 139). */
+export const startJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/start`, post()).then((r) => r.day)
+/** The job is done. */
+export const finishJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/done`, post()).then((r) => r.day)
 /** The names on the sign-in page. Needs nobody to be signed in (spec 138 rule 2). */
 export const getPeople = () => call<People>('/api/people')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))

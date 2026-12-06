@@ -41,6 +41,14 @@
 .part-state.ok { color: var(--ok-ink); font-weight: 600; }
 .part-state.warn { color: var(--warn-text); font-weight: 600; }
 .job-parts .link { white-space: nowrap; font-size: 14px; }
+/* What the technician says about the job: buttons a thumb can hit (spec 139 rule 9). */
+.job-go { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.job-big { min-height: 48px; min-width: 150px; padding: 10px 22px; font-size: 16px; font-weight: 700; border-radius: 8px; }
+.job-go-note { font-size: 13.5px; color: var(--slate); }
+.job-go-note.over { color: var(--bad-ink); font-weight: 600; }
+.job-acts { display: flex; gap: 8px; flex: none; }
+.job-acts:empty { display: none; }
+.job-act { min-height: 44px; padding: 8px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .done-line { margin-top: 16px; font-size: 13.5px; }
 
 /* parts counter */
@@ -57,6 +65,7 @@
 
 @media (max-width: 700px) {
   .job-head { flex-direction: column; }
+  .job-big { flex: 1 1 100%; }
 }
 
 /* read-back switch (spec 120) */

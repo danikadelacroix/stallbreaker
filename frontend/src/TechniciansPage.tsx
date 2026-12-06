@@ -16,6 +16,7 @@ const KIND: Record<TechBlock['kind'], string> = { done: 'done', working: 'under 
 /** What a technician is on this minute, in one line (spec 136 rule 3). */
 function nowLine(t: TechnicianRow): string {
   const c = t.current
+  if (t.state === 'working' && c && c.over_min > 0) return `${c.description} · ${c.bay} · ${span(c.over_min)} past its planned finish`
   if (t.state === 'working' && c) return `${c.description} · ${c.bay}${c.until_min !== null ? ` · until ${clock(c.until_min)}` : ''}`
   if (t.state === 'waiting_for_part' && c) return `${c.description} · ${c.bay} · ${c.until_min !== null ? `part due ${clock(c.until_min)}` : 'no part ordered yet'}`
   return t.next ? `Next: ${t.next.ro_id} at ${clock(t.next.start_min)} · ${t.next.bay}` : 'Nothing more today'
@@ -71,7 +72,7 @@ export function TechniciansPage() {
                   <span className="tk-name"><b>{t.name}</b><small>{t.skills.join(' · ')}</small></span>
                 </div>
                 <div className="tk-now">
-                  <span className={`tk-state ${t.state}`}>{STATE[t.state]}</span>
+                  {t.current && t.current.over_min > 0 ? <span className="tk-state over">Running over</span> : <span className={`tk-state ${t.state}`}>{STATE[t.state]}</span>}
                   {t.current && <b className="mono">{t.current.ro_id}</b>}
                   <small>{nowLine(t)}</small>
                 </div>

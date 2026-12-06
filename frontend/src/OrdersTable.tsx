@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Order, OrderStatus } from './types'
-import { clock } from './api'
+import { clock, span } from './api'
 import { Icon } from './roles/Icon'
 
 const STATUS: Record<OrderStatus, { label: string; tone: string }> = {
@@ -54,7 +54,8 @@ export function OrdersTable({ orders, selectedId, onOpen }: { orders: Order[]; s
                   <td>{o.bay ?? '-'}</td>
                   <td className="mono">{o.start_min !== null ? `${clock(o.start_min)} to ${clock(o.end_min!)}` : '-'}</td>
                   <td className="mono">{clock(o.promise_min)}{o.late && <span className="badge bad">Late</span>}</td>
-                  <td><span className={`badge ${STATUS[o.status].tone}`}>{STATUS[o.status].label}</span></td>
+                  <td>{o.over_min > 0 ? <span className="badge warn">Running over {span(o.over_min)}</span>
+                    : <span className={`badge ${STATUS[o.status].tone}`}>{STATUS[o.status].label}</span>}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Order, PartNeed, SupplierRef } from '../types'
-import { answerRequest, clock, getDay, noticeDone, reportShortage, seen as lastSeen } from '../api'
+import { answerRequest, clock, finishJob, getDay, noticeDone, reportShortage, seen as lastSeen, span, startJob } from '../api'
 import { useSession } from '../session'
 import { IntakePanel } from '../IntakePanel'
 import { usePoll } from '../usePoll'
@@ -53,6 +53,9 @@ export function TechnicianView() {
     setDay(await answerRequest(roId, partId, 'received', ref))
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
+  /** The technician says the job has started, and later that it is done (spec 139 rule 9). */
+  const start = (roId: string) => run(async () => { setDay(await startJob(roId)); setNotice(null) })
+  const finish = (roId: string) => run(async () => { setDay(await finishJob(roId)); setNotice(`${roId} is marked done.`) })
   /** The technician has seen that a plan moved their job (spec 125 rule 4). */
   const seen = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice(null) })
 
@@ -64,6 +67,11 @@ export function TechnicianView() {
   /** One job and its parts, with what the technician can do about each part. */
   const jobCard = (o: Order) => {
     const waiting = blocked(o)
+    const stopped = waiting || o.status === 'waiting_for_part'
+    // A job can be started from its planned time, once every part is here (spec 139 rule 2).
+    const canStart = o.started_min === null && o.status !== 'done' && o.start_min !== null && day.now_min >= o.start_min && !o.short_of_parts && !o.parts_blocked
+    const under = o.started_min !== null && o.done_min === null
+    const badge = waiting ? 'Waiting for a decision' : under && o.over_min > 0 ? 'Running over' : canStart ? 'Ready to start' : STATUS[o.status]
     return (
       <li key={o.id} className={`job ${o.status}`}>
         <div className="job-head">
@@ -72,8 +80,16 @@ export function TechnicianView() {
             <h3>{o.description}</h3>
             <p className="muted">{o.vehicle} · {o.customer} · promised {clock(o.promise_min)}</p>
           </div>
-          <span className={`badge ${waiting || o.status === 'waiting_for_part' ? 'warn' : 'ok'}`}>{waiting ? 'Waiting for a decision' : STATUS[o.status]}</span>
+          <span className={`badge ${stopped || (under && o.over_min > 0) ? 'warn' : 'ok'}`}>{badge}</span>
         </div>
+        {(canStart || under) && (
+          <div className="job-go">
+            {canStart
+              ? <button type="button" className="primary job-big" disabled={busy} onClick={() => void start(o.id)}>Start job</button>
+              : <button type="button" className="primary job-big" disabled={busy || stopped} onClick={() => void finish(o.id)}>Done</button>}
+            {under && <span className={`job-go-note ${o.over_min > 0 ? 'over' : ''}`}>Started {clock(o.started_min!)}{o.over_min > 0 ? ` · ${span(o.over_min)} past the planned finish` : ''}</span>}
+          </div>
+        )}
         {(o.short_of_parts || o.parts_blocked) && <p className="job-late">Planned times are provisional while parts are missing.</p>}
         {o.late && !o.short_of_parts && !o.parts_blocked && <p className="job-late">This job will finish after its promise time.</p>}
         {o.parts.length > 0 && (
@@ -83,8 +99,11 @@ export function TechnicianView() {
               return (
                 <li key={p.part_id}>
                   <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
-                  {o.status !== 'done' && p.request?.state !== 'received' && !p.reported_missing && <button type="button" className="link" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
-                  {p.request && p.request.state !== 'received' && <button type="button" className="link" disabled={busy} onClick={() => void here(o.id, p.part_id, p.request!)}>It is here</button>}
+                  <span className="job-acts">
+                    {/* A part that is on order offers only "It is here" (spec 139 rule 9). */}
+                    {o.status !== 'done' && !p.request && !p.reported_missing && <button type="button" className="ghost job-act" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
+                    {p.request && p.request.state !== 'received' && <button type="button" className="ghost job-act" disabled={busy} onClick={() => void here(o.id, p.part_id, p.request!)}>It is here</button>}
+                  </span>
                 </li>
               )
             })}

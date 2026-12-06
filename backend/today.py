@@ -13,7 +13,7 @@ def group(order):
     if order["late"]:
         return "late"
     waiting = any(p["shortfall"] or p["reported_missing"] or (p["request"] or {}).get("chase") for p in order["parts"])
-    return "at_risk" if waiting and order["status"] != "done" else "on_time"
+    return "at_risk" if (waiting or order["over_min"]) and order["status"] != "done" else "on_time"  # running over: spec 139 rule 7
 
 
 def _lower(name):
@@ -22,6 +22,11 @@ def _lower(name):
 
 def _why(order, state):
     """One line on why a promise is late or at risk (rule 9)."""
+    if order["over_min"]:  # somebody started it and it is past its planned end (spec 139 rule 10)
+        promised = f", promised {repo.clock(order['promise_min'])}" if state == "late" else ""
+        return f"Running {order['over_min']} min over its planned finish of {repo.clock(order['end_min'])}{promised}."
+    if state == "late" and order["done_min"] is not None:
+        return f"Finished {repo.clock(order['done_min'])}, promised {repo.clock(order['promise_min'])}."
     if state == "late":
         return f"Planned finish {repo.clock(order['end_min'])}, promised {repo.clock(order['promise_min'])}."
     for p in order["parts"]:
@@ -52,8 +57,10 @@ def _bays(day):
         here = [s for s in day["segments"] if s["bay"] == bay["id"] and s["start_min"] <= now < s["end_min"]]
         held = next((s for s in here if s["kind"] == "hold"), None)  # taken apart, and waiting in the bay for its part
         leaving = next((s for s in here if s["kind"] == "done"), None)  # still being made ready to roll out
-        job = next((o for o in planned if o["bay"] == bay["id"] and o["start_min"] <= now < o["end_min"]
-                    and o["status"] in ("in_progress", "waiting_for_part")), None)
+        # A started job running past its planned end is still in its bay (spec 139 rule 5).
+        job = next((o for o in planned if o["bay"] == bay["id"] and o["over_min"] > 0), None) or \
+            next((o for o in planned if o["bay"] == bay["id"] and o["start_min"] <= now < o["end_min"]
+                  and o["status"] in ("in_progress", "waiting_for_part")), None)
         if held:
             o = orders[held["ro_id"]]
             state, technician, until = "waiting_for_part", o["technician"], held["end_min"]
@@ -62,7 +69,7 @@ def _bays(day):
             state, technician, until = "working", leaving["technician"], leaving["end_min"]
         elif job:
             o, technician = job, job["technician"]
-            state, until = ("working", job["end_min"]) if job["status"] == "in_progress" else ("waiting_for_part", part_due(job))
+            state, until = ("working", None if job["over_min"] else job["end_min"]) if job["status"] == "in_progress" else ("waiting_for_part", part_due(job))
         else:
             o, state, technician, until = None, "free", None, None
         ahead = [x for x in planned if x["bay"] == bay["id"] and x["start_min"] >= now and x["status"] != "done" and x is not o]
@@ -96,7 +103,8 @@ def run(conn):
         "parts_spend": round(conn.execute("SELECT COALESCE(SUM(cost), 0) FROM sourced").fetchone()[0], 2),
         "replanning": impact.run(conn),  # what today's approved plans saved against waiting (spec 137)
         "watch": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
-                   "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]], "why": _why(o, groups[o["id"]])} for o in to_watch],
+                   "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]], "why": _why(o, groups[o["id"]]),
+                   "over_min": o["over_min"]} for o in to_watch],
         "due_next": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
                       "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]]} for o in still_open[:DUE_NEXT]],
     }

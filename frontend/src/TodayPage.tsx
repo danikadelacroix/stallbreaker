@@ -114,7 +114,7 @@ export function TodayPage() {
                     ) : (
                       <>
                         <span className="td-bay-ro"><span className="mono">{b.ro_id}</span> {b.description}</span>
-                        <span className="td-bay-who">{b.technician} · {b.until_min !== null ? `until ${clock(b.until_min)}` : 'no part ordered yet'}</span>
+                        <span className="td-bay-who">{b.technician} · {b.until_min !== null ? `until ${clock(b.until_min)}` : b.state === 'working' ? 'running over' : 'no part ordered yet'}</span>
                       </>
                     )}
                   </li>

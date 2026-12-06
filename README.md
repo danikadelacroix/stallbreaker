@@ -25,9 +25,10 @@ day, kept in private storage; a redeploy was shown to read a saved day back inta
 It shows one day at a dealership (40 repair orders, 10 technicians, 10 bays, two sister
 stores, a vendor and an OEM depot) on a schedule board.
 
-- **A view for each person.** The technician sees their own jobs and reports a missing part by
-  voice or text, without seeing plans or costs. A spoken note ("ten thirteen, no gasket kit")
-  is read when they stop talking and read back aloud, and they confirm with one button. The service manager sees what needs a decision
+- **A view for each person.** The technician sees their own jobs, taps Start and Done on each,
+  and reports a missing part by voice or text, without seeing plans or costs. A spoken note
+  ("ten thirteen, no gasket kit") is read when they stop talking and read back aloud, and they
+  confirm with one button. The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said and orders ahead within the spending limit. What one does shows up for the others within
   seconds. The server decides what each person is sent and may do: a technician's phone gets
@@ -198,13 +199,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 210 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what |
+| `tests/` | 217 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 210 checks
+.venv/bin/python -m pytest -q                      # 217 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -343,6 +344,9 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 - Prices, travel times and stock levels are invented. Only part demand history is real.
 - Source arrival times are single values, not ranges, and delivery times are fixed per
   source. Real shuttle and vendor runs leave at set times.
+- A job nobody marks is taken to follow the plan. A job running past its planned end is shown
+  to the service manager; the plan does not change by itself, and the planner still takes it as
+  finished at its planned end.
 - The app does not know a part has arrived until someone says so. Until then, a job that
   needs it stays waiting, even after its planned start time passes.
 - The demo day is not very busy, so most stalls move only one or two jobs, and rolling a

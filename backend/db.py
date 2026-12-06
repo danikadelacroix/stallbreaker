@@ -43,9 +43,11 @@ CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, 
 -- 'tell_customer' for the service manager. done_min: when it was seen or the customer told. closed_because: 'replaced' by a newer plan.
 CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, created_min INTEGER NOT NULL, log_id INTEGER NOT NULL, kind TEXT NOT NULL,
   ro_id TEXT NOT NULL, who TEXT, title TEXT NOT NULL, text TEXT NOT NULL, written_by TEXT, done_min INTEGER, closed_because TEXT);
+-- A job is started and finished by a person (spec 139): when on the shop's clock, and who said it.
+CREATE TABLE IF NOT EXISTS job_marks (ro_id TEXT PRIMARY KEY, started_min INTEGER NOT NULL, started_by TEXT, done_min INTEGER, done_by TEXT);
 """
 TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks"]
 
 
 def connect(path=None):

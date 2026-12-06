@@ -1,5 +1,5 @@
 import type { LogEntry } from './types'
-import { clock } from './api'
+import { clock, span } from './api'
 
 const money = (n: unknown) => (typeof n === 'number' ? `$${Math.round(n)}` : '')
 
@@ -89,6 +89,16 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
             return (
               <li key={e.id}>
                 <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {String(d.part)} reported missing{d.by ? ` by ${String(d.by)}` : ''}{d.technician && !String(d.by ?? '').startsWith(`${String(d.technician)} `) ? ` (${String(d.technician)}\u2019s job)` : ''}.</p>
+              </li>
+            )
+          }
+          if (e.kind === 'job_started' || e.kind === 'job_done') {
+            // Who said the job started, and that it was done (spec 139 rule 11).
+            const ahead = Number(d.planned_end_min) - e.at_min
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {e.kind === 'job_started' ? 'started' : 'done'}{d.by ? `, said ${String(d.by)}` : ''}
+                  {e.kind === 'job_done' && ahead > 0 ? `, ${span(ahead)} ahead of the plan` : e.kind === 'job_done' && ahead < 0 ? `, ${span(-ahead)} past the planned finish` : ''}.</p>
               </li>
             )
           }

@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from shopcore import Assign, Bay, Job, Plan, Shop, Tech  # noqa: E402
 
-from . import claims, db  # noqa: E402
+from . import claims, db, marks  # noqa: E402
 
 
 def clock(minutes):
@@ -37,6 +37,8 @@ def load_engine(conn, replacing=None):
             for r in conn.execute("SELECT * FROM repair_orders ORDER BY id")]
     assign = {r["ro_id"]: Assign(r["start_min"], r["end_min"], r["tech_id"], r["bay_id"]) for r in conn.execute("SELECT * FROM assignments")}
     pinned = frozenset(r["ro_id"] for r in conn.execute("SELECT DISTINCT ro_id FROM segments WHERE kind = 'hold'"))
+    # A job somebody has started stays where it is (spec 139 rule 8), unless it has stopped for a part: that one is re-planned.
+    pinned |= marks.started_and_open(conn) - {ro for ro, _ in parts_blocked(conn)}
     blocks = tuple((r["bay_id"], r["start_min"], r["end_min"]) for r in conn.execute("SELECT * FROM segments WHERE kind = 'hold'"))
     for r in conn.execute("SELECT * FROM segments WHERE kind = 'done'"):
         blocks += ((r["bay_id"], r["start_min"], r["end_min"]), (r["tech_id"], r["start_min"], r["end_min"]))
@@ -80,7 +82,9 @@ def peg(conn, now, planned=None, covered=None, left=None):
     short = {}
     rows = conn.execute("""SELECT p.ro_id, p.part_id, p.qty FROM ro_parts p JOIN assignments a ON a.ro_id = p.ro_id
                            WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),))
-    finished = {r["ro_id"] for r in conn.execute("SELECT ro_id FROM assignments WHERE end_min <= ?", (now,))}
+    said = marks.of_day(conn)  # a job is finished when somebody said so; unmarked, when its planned time has passed (spec 139)
+    finished = {r["ro_id"] for r in conn.execute("SELECT ro_id FROM assignments WHERE end_min <= ?", (now,)) if r["ro_id"] not in said}
+    finished |= {ro for ro, m in said.items() if m["done_min"] is not None}
     if planned is not None:
         rows = sorted(rows, key=lambda r: (planned[r["ro_id"]]["start_min"], r["ro_id"], r["part_id"]))
     for r in rows:
@@ -142,6 +146,7 @@ def day(conn):
             "short_of_parts": any(p["shortfall"] or p["reported_missing"] for p in needs.get(r["id"], [])),
             "parts_blocked": r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], [])),
         })
+    marks.apply(orders, marks.of_day(conn), now)  # what people said about a job comes before what the clock assumes (spec 139)
     requests = claims.of_day(conn, now, orders)
     for o in orders:
         for p in o["parts"]:

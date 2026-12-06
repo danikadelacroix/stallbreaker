@@ -24,11 +24,13 @@ def run(conn):
     rows = []
     for o in day["orders"]:
         m = said.get(o["id"])
+        # Ready when somebody said the job was done (spec 139 rule 4); a job running over is not ready before now.
+        ready = o["done_min"] if o["done_min"] is not None else max(o["end_min"], day["now_min"]) if o["over_min"] else o["end_min"]
         rows.append({
             "ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
             "technician": o["technician"], "bay": o["bay"], "start_min": o["start_min"],
-            "promise_min": o["promise_min"], "ready_min": o["end_min"],
-            "late_min": max(0, o["end_min"] - o["promise_min"]) if o["end_min"] is not None else 0,
+            "promise_min": o["promise_min"], "ready_min": ready,
+            "late_min": max(0, ready - o["promise_min"]) if ready is not None else 0,
             "car": CAR[o["status"]],
             "tell": None if m is None else "told" if m["told_min"] is not None else "to_tell", "message": m})
     # To tell first, then the other late cars, then by promised time (rule 7).

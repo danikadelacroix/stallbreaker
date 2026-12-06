@@ -34,6 +34,8 @@ export interface Order {
   /** Technician minutes to make the car movable part-way through the job. Null: it cannot be moved while apart. */
   roll_out_min: number | null; set_up_min: number
   status: OrderStatus; late: boolean; short_of_parts: boolean; parts_blocked: boolean
+  /** When a person said the job started and was done (spec 139); null while nobody has. `over_min`: minutes a started job is past its planned end. */
+  started_min: number | null; done_min: number | null; over_min: number
 }
 
 /** Extra pieces of a stalled job: work done before the stall, and the time its bay is blocked. */
@@ -226,7 +228,7 @@ export interface Today {
   parts_on_the_way: { ro_id: string; part_id: string; part_name: string; source_name: string; arrives_min: number; state: 'requested' | 'confirmed'; chase: 'no_answer' | 'not_here' | null }[]
   parts_spend: number
   /** The promises that are late or at risk, late first, each with why (spec 132 rule 9). */
-  watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string }[]
+  watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string; over_min: number }[]
   due_next: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState }[]
   /** What today's approved plans saved against waiting for the part (spec 137). */
   replanning: Replanning
@@ -262,13 +264,15 @@ export interface Customers {
 export interface TechBlock {
   ro_id: string; description: string; bay: string | null; start_min: number; end_min: number
   kind: 'done' | 'working' | 'waiting_for_part' | 'to_come'; late: boolean
+  /** A started job past its planned end: the stretch runs to now (spec 139). */
+  over: boolean
 }
 /** One technician's day (spec 136). */
 export interface TechnicianRow {
   id: string; name: string; skills: string[]
   state: 'working' | 'waiting_for_part' | 'free'
   /** Null `until_min`: the part they wait for has not been ordered yet. */
-  current: { ro_id: string; description: string; bay: string | null; until_min: number | null } | null
+  current: { ro_id: string; description: string; bay: string | null; until_min: number | null; over_min: number } | null
   next: { ro_id: string; description: string; bay: string | null; start_min: number } | null
   jobs_total: number; jobs_done: number; booked_min: number; free_min: number; late: number
   blocks: TechBlock[]

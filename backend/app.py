@@ -5,13 +5,13 @@ import logging
 import os
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, intake, llm, notices, precheck, repo, roles, seed, stalls, stock, technicians, today, who
+from . import customers, days, db, feed, intake, llm, marks, notices, precheck, repo, roles, seed, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -22,6 +22,7 @@ _conn = None
 _lock = days.lock  # one lock for the shared day and every visitor's day
 READ_ONLY_POSTS = {"/api/intake", "/api/late/check"}  # these answer a question and change nothing
 REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/late/confirm"}
+JOB_MARKS = "/api/jobs/"  # "started" and "done" stand on their own: they are kept whatever else changed meanwhile (spec 139)
 SHORTAGE_PATH = "/api/shortages"
 SHORTAGE_SAVE_ATTEMPTS = 3
 DAY_CONFLICT = "The demo day changed. Refresh and review your action before retrying."
@@ -95,7 +96,7 @@ async def _serve_day(request, call_next, day, known):
         look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
         version = await run_in_threadpool(days.catch_up, day, known, look)
         if (changed and known != version and request.headers.get("x-day-version") is not None
-                and request.url.path not in REQUEST_BOUND_POSTS):
+                and path not in REQUEST_BOUND_POSTS and not path.startswith(JOB_MARKS)):
             raise days.StoreConflict(day)
         if changed:
             before = await run_in_threadpool(days.snapshot, day)
@@ -385,6 +386,42 @@ def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
         who.refuse("That notice is for someone else.")
     notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
     return {"ok": True}
+
+
+def _mark(say, ro_id, request, c):
+    """Keep that a job was started or finished, said by its technician or the service manager (spec 139 rule 1)."""
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        day = repo.day(day_conn)
+        order = next((o for o in day["orders"] if o["id"] == ro_id), None)
+        if order is None:
+            raise HTTPException(status_code=404, detail=f"There is no repair order {ro_id}.")
+        if c.role == "technician" and order["technician"] != c.person:
+            who.refuse("Only the technician on this job or the service manager can say that.")
+        try:
+            changed = say(day_conn, order, day["now_min"], by)
+        except marks.MarkError as e:
+            raise HTTPException(status_code=e.status, detail=e.message)
+        request.state.unchanged = not changed
+        return {"day": who.day_for(c, repo.day(day_conn))}
+
+
+RO_ID = Path(pattern=r"^RO-\d{1,6}$")
+FLOOR = who.only("manager", "technician")  # the two who know whether a job is under way
+
+
+@app.post("/api/jobs/{ro_id}/start")
+@one_at_a_time
+def start_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
+    """The job has been started."""
+    return _mark(marks.start, ro_id, request, c)
+
+
+@app.post("/api/jobs/{ro_id}/done")
+@one_at_a_time
+def finish_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
+    """The job is done."""
+    return _mark(marks.done, ro_id, request, c)
 
 
 @app.post("/api/precheck/order")
