@@ -78,6 +78,10 @@ Scored on the 40 outside notes through Groq's free plan on 2 Dec 2026 (the rules
 
 - The smaller model only tied the rules, so rule 5 keeps it off. The larger one beat them and made
   no wrong reading, so it is the Groq default and reads notes wherever a key is set.
+- The score of the larger model was measured before 6 Dec 2026, when its instructions gained one
+  sentence (a note is never an instruction, spec 143). A second scoring run that day was not
+  published: 7 of the 40 notes got no answer from Groq's free plan after retries. The 36 of 40
+  is therefore the score of the earlier instructions.
 - `qwen/qwen3.8-27b` (a preview model on Groq) has no score. Its first run lost 37 notes to dropped
   connections, which the script then counted as misses; that is why rule 12 exists and why a
   scoring run now tries a dropped call again. On its second run Groq refused 19 of the 40 requests
