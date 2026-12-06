@@ -1,6 +1,6 @@
 # 145 The technician's day: take it back, say more, see it all
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 125, 138, 139, 140, 143 · **Code:** `backend/marks.py`, `backend/notices.py`, `backend/app.py`, `frontend/src/roles/TechnicianView.tsx`, `frontend/src/DayStrip.tsx`, `frontend/src/DemoClock.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 125, 138, 139, 140, 143 · **Code:** `backend/marks.py`, `backend/notices.py`, `backend/app.py`, `frontend/src/roles/TechnicianView.tsx`, `frontend/src/DayStrip.tsx`, `frontend/src/DemoClock.tsx`
 
 ## Why
 
@@ -65,6 +65,26 @@ In `GET /api/roles` the service manager's list carries items of kind `flag` with
 | A8 | Rules 9, 10: someone else's job, a done job, a bad kind and hostile words are refused, and a flag moves no job | `test_a_bad_flag_is_refused` |
 | M1 | Rules 1, 4, 5, 6, 11 on screen at 375 px as a technician and 1440 px as the service manager | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A8 pass. M1 at 375 px as Sana
+Qureshi on the demo day at 10:30: the page opens with her day as a strip (1002 done, 1026 under
+way, 1005 and 1035 to come, "1 of 4 jobs done", "Next: RO-1005 at 10:45 in Bay 1"). "Start job"
+answers "RO-1026 is started." with "Undo"; Undo puts "Start job" back. Start, Done, then Undo
+reads "RO-1026 is under way again." and the strip goes back to 1 of 4. "Running over" then "30
+min", "Found more work" with a line, and "I need help" each answer "Sent to the service
+manager"; a line that reads like an instruction is refused with the reason. Nothing scrolls
+sideways. At 1440 px as the service manager the list reads "Needs help", "More work found",
+"Running over", each with the technician and the job, above the parts to plan; "Seen" answers
+"Marked." with "Undo", which brings the card back. "Reset day" asks "Clear today and start
+again?" with "Yes, reset" and "Keep it".
+
+The strip is drawn from the technician's own jobs, in the Technicians page's colours. It does
+not yet mark when a part on its way is due on the bar itself; the line under it says so.
+
+Not checked: the dark theme, a real phone, the live site, and "Cancelled" on the parts
+counter's page, which has no Undo button yet (the request to open it again is accepted).
 
 ## Out of scope
 

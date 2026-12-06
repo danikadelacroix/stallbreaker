@@ -74,7 +74,7 @@ def now(conn, role="manager", me=None):
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
-    seen_first, to_tell, said, cancels = [], [], [], []
+    seen_first, to_tell, said, cancels, flagged = [], [], [], [], []
     for n in notices.waiting(conn):
         item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
                 "title": n["title"], "text": n["text"], "notice_id": n["id"]}
@@ -82,6 +82,8 @@ def now(conn, role="manager", me=None):
             seen_first.append(item)
         elif n["kind"] == notices.NOTE:  # a technician's own words, for the manager to see (spec 140)
             said.append({**item, "ro_id": n["ro_id"] or None})
+        elif n["kind"] == notices.FLAG:  # one of four things said about a job with one tap (spec 145)
+            flagged.append({**item, "what": n["written_by"]})
         elif n["kind"] == notices.CANCEL:  # the old request, for the parts counter to cancel (spec 141)
             cancels.append(item)
         else:
@@ -94,7 +96,8 @@ def now(conn, role="manager", me=None):
                              f"{n} {'part' if n == 1 else 'parts'} can arrive before {'its job starts' if n == 1 else 'their jobs start'}, "
                              f"but {'costs' if n == 1 else 'each costs'} more than the ${limit} the parts counter may spend: ${cost:.0f} in all.",
                              count=n, cost=cost))
-    manager += said
+    flagged.sort(key=lambda i: notices.FLAGS.index(i["what"]) if i["what"] in notices.FLAGS else len(notices.FLAGS))
+    manager += flagged + said  # "I need help" first, and all four before plain notes (spec 145 rule 7)
 
     chase, confirm = [], []
     for o in day["orders"]:

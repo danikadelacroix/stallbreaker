@@ -185,14 +185,19 @@ export type LateCheck =
 export type RoleId = 'technician' | 'manager' | 'parts'
 
 /** One thing waiting on a role (spec 122). */
+/** The four things a technician can say about a job with one tap (spec 145). */
+export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
+
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
   proposal_id?: number; count?: number; cost?: number; start_min?: number
   /** For what an approved plan asks of a person (spec 125): the notice, a short title, and who wrote a customer message. */
   notice_id?: number; title?: string; written_by?: string
+  /** Which of the four one-tap items a flag is (spec 145). */
+  what?: FlagKind
   source_name?: string; arrives_min?: number; chase?: 'no_answer' | 'not_here' | null
   /** Which order a parts item is about, so an answer cannot land on a newer order for the same part. */
   request?: SupplierRef
@@ -212,7 +217,7 @@ export interface RolesNow {
 }
 
 /** What an approved plan asked of one person, and whether it happened (spec 125). */
-export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
+export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'flag'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
 
 /** Why a plan, and a draft message for each customer it makes late (spec 103). Written by a model or as fixed wording. */
 export interface PlanWords {

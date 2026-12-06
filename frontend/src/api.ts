@@ -1,4 +1,4 @@
-import type { Customers, Day, Feed, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, ShopInfo, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import type { Customers, Day, Feed, FlagKind, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, ShopInfo, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
 import { go } from './router'
 import { getSession, signOut } from './session'
 
@@ -228,6 +228,14 @@ export const addOrder = (order: { customer: string; vehicle: string; job_code: s
 export const getPrecheck = () => call<Precheck>('/api/precheck')
 /** A technician has seen a changed plan, or the manager has told a customer (spec 125). */
 export const noticeDone = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/done`, post())
+/** Open again a notice that was marked by mistake, within 5 minutes (spec 145 rule 4). */
+export const noticeUndo = (id: number) => call<{ ok: boolean }>(`/api/notices/${id}/undo`, post())
+/** Take back a start or a done said by mistake, within 5 minutes (spec 145 rule 1). */
+export const undoStart = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/start/undo`, post()).then((r) => r.day)
+export const undoFinish = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/done/undo`, post()).then((r) => r.day)
+/** One of four things a technician says about their job with one tap (spec 145 rule 6). */
+export const sendFlag = (ro_id: string, what: FlagKind, more: { minutes?: number; text?: string } = {}) =>
+  call<{ notice_id: number }>('/api/notes/flag', post({ ro_id, what, ...more }))
 /** What waits on each role, and whose turn it is (spec 122). */
 export const getRoles = () => call<RolesNow>('/api/roles')
 /** Order the parts that can arrive in time and cost no more than the spending limit; with `aboveLimit`, the service manager orders the ones that cost more (spec 141). */

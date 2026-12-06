@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
-import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
+import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, noticeUndo, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
@@ -58,6 +58,8 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
   const [panelOpen, setPanelOpen] = useState(false)  // the job details at the side (spec 119 rule 10)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  /** The notice last marked, which can be opened again for a few minutes (spec 145 rule 4). */
+  const [undoId, setUndoId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const roles = useRoles()
 
@@ -188,7 +190,7 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
     <Shell role="manager" day={day} now={roles.now} title={page === 'orders' ? 'Repair orders' : 'Schedule'} demo={clockControls} tracker={page === 'schedule'}
       panel={page !== 'schedule' ? undefined : (
         <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
-          onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide() })}
+          onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide(); setNotice('Marked.'); setUndoId(id) })}
           onOrderAbove={() => void run(async () => { setDay((await orderPrecheck(true)).day); await refreshSide(); setNotice('Ordered. The schedule did not change.') })}>
           <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={lateFromNote}
             onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
@@ -196,7 +198,14 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
         </Inbox>
       )}>
       {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      {notice && (
+        <p className="notice undo-line" role="status">
+          <span>{notice}</span>
+          {undoId !== null && notice === 'Marked.' && (
+            <button type="button" className="ghost" disabled={busy} onClick={() => void run(async () => { await noticeUndo(undoId); setUndoId(null); setNotice(null); await refreshSide() })}>Undo</button>
+          )}
+        </p>
+      )}
       {page === 'orders' && (
         <>
           {proposal && <p className="notice" role="status">{proposal.ro_id} is waiting for your decision. <button type="button" className="link" onClick={toDecision}>Go to the decision</button></p>}

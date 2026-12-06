@@ -280,3 +280,26 @@
 @media (max-width: 760px) { .po-bar .primary { min-height: 44px; } .po-pick { width: 24px; height: 24px; } }
 .po-for small { display: block; }
 .po-apart { color: var(--warn-ink); font-weight: 600; }
+
+/* a technician's whole day as one strip (spec 145) */
+.ds { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 10px; margin-bottom: 16px; }
+.ds-axis { position: relative; height: 16px; font-family: var(--font-mono); font-size: 11px; color: var(--slate); }
+.ds-axis i { position: absolute; transform: translateX(-50%); font-style: normal; }
+.ds-axis i:first-child { transform: none; }
+.ds-axis i:last-child { transform: translateX(-100%); }
+.ds-bar { position: relative; height: 34px; background: var(--tint); border-radius: 6px; overflow: hidden; }
+.ds-block { display: flex; align-items: center; overflow: hidden; padding-left: 5px; }
+.ds-block b { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
+.ds-block.k-done b { color: var(--slate); }
+.ds-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 13.5px; color: var(--slate); }
+.ds-line b { color: var(--ink); }
+
+/* one tap to say more about a job (spec 145) */
+.jf { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.jf > button, .jf-pick button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+.jf-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jf-pick > span { font-size: 14px; color: var(--slate); }
+.jf-pick input { flex: 1 1 180px; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; }
+.undo-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.undo-line button { flex: none; }
+@media (max-width: 640px) { .jf > button { flex: 1 1 calc(50% - 8px); min-height: 44px; } .jf-pick button { min-height: 44px; } }

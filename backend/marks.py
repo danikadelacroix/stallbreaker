@@ -82,6 +82,35 @@ def done(conn, order, now, by=None):
     return True
 
 
+UNDO_MIN = 5  # how long a mark can be taken back, by the shop's clock (spec 145 rule 1)
+
+
+def unstart(conn, order, now, by=None):
+    """Take back that the job was started (spec 145 rules 1 to 3). Returns True. Does not commit."""
+    ro = order["id"]
+    if order["started_min"] is None:
+        raise MarkError(409, f"{ro} has not been started. There is nothing to take back.")
+    if order["done_min"] is not None:
+        raise MarkError(409, f"{ro} is marked done. Take the done back first.")
+    if now - order["started_min"] > UNDO_MIN:
+        raise MarkError(409, f"{ro} was started at {clock(order['started_min'])}. A mark can be taken back for {UNDO_MIN} minutes.")
+    conn.execute("DELETE FROM job_marks WHERE ro_id = ?", (ro,))
+    _log(conn, now, "job_start_undone", order, by, started_min=order["started_min"])
+    return True
+
+
+def undone(conn, order, now, by=None):
+    """Take back that the job is done: it is under way again. Returns True. Does not commit."""
+    ro = order["id"]
+    if order["done_min"] is None:
+        raise MarkError(409, f"{ro} is not marked done. There is nothing to take back.")
+    if now - order["done_min"] > UNDO_MIN:
+        raise MarkError(409, f"{ro} was marked done at {clock(order['done_min'])}. A mark can be taken back for {UNDO_MIN} minutes.")
+    conn.execute("UPDATE job_marks SET done_min = NULL, done_by = NULL WHERE ro_id = ?", (ro,))
+    _log(conn, now, "job_done_undone", order, by, done_min=order["done_min"])
+    return True
+
+
 def started_and_open(conn):
     """Jobs somebody started and nobody finished: the planner leaves them where they are (rule 8)."""
     return {r["ro_id"] for r in conn.execute("SELECT ro_id FROM job_marks WHERE done_min IS NULL")}

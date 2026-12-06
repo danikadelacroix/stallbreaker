@@ -30,7 +30,9 @@ stores, a vendor and an OEM depot) on a schedule board.
   repair orders, plan and shelf, in their own database. The server refuses a request for one
   shop from a person of the other, whatever the role and whatever is asked (spec 144).
 
-- **A view for each person.** The technician sees their own jobs, taps Start and Done on each,
+- **A view for each person.** The technician sees their whole day as one strip, taps Start and
+  Done on each job (with Undo for five minutes), says "I need help", "Running over", "Found
+  more work" or "Need the customer's OK" with one tap,
   and reports a missing part by voice or text, without seeing plans or costs. A spoken note
   ("ten thirteen, no gasket kit") is read when they stop talking and read back aloud, and they
   confirm with one button. Anything else they want to say goes to the service manager as a
@@ -225,13 +227,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 258 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops |
+| `tests/` | 266 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 258 checks
+.venv/bin/python -m pytest -q                      # 266 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

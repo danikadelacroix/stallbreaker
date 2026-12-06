@@ -12,7 +12,11 @@ import json
 TECHNICIAN, CUSTOMER = "plan_changed", "tell_customer"
 NOTE = "note"  # a technician's own words for the service manager (spec 140)
 CANCEL = "cancel_order"  # the request with a source a plan moved away from, for the parts counter to cancel (spec 141)
-FOR = {TECHNICIAN: "technician", CUSTOMER: "manager", NOTE: "manager", CANCEL: "parts"}  # whose each kind of notice is to mark
+FLAG = "flag"  # one of four things a technician says about a job with one tap (spec 145)
+FOR = {TECHNICIAN: "technician", CUSTOMER: "manager", NOTE: "manager", CANCEL: "parts", FLAG: "manager"}  # whose each kind of notice is to mark
+FLAGS = ("help", "customer_ok", "more_work", "over")  # in the order the service manager is shown them
+OVER_MINUTES = (15, 30, 60)
+UNDO_MIN = 5  # how long a notice marked by mistake can be opened again (spec 145 rule 4)
 
 
 def _lower(name):
@@ -99,6 +103,40 @@ def note(conn, now, sender, name, text, ro_id):
     made = conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (now, logged.lastrowid, NOTE, ro_id or "", sender, f"{name} · {ro_id}" if ro_id else name, text))
     return made.lastrowid
+
+
+def _span(minutes):
+    return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "") if minutes >= 60 else f"{minutes} min"
+
+
+def flag(conn, now, sender, name, order, what, minutes=None, text=""):
+    """One of the four things a technician says about their job with one tap (spec 145 rules 6 to 8). The same thing
+    said again for the same job takes the place of the one not yet seen. Returns the notice's id. Does not commit."""
+    ro, job = order["id"], _lower(order["description"])
+    said = {"help": f"{name} needs help on {ro}, {job}, in {order['bay']}.",
+            "over": f"{ro} {job} is running about {_span(minutes or 0)} over, says {name}.",
+            "more_work": f"{name} found more work on {ro}, {job}" + (f": {text}" if text else "."),
+            "customer_ok": f"{ro} {job} needs the customer's OK before {name} goes on" + (f": {text}" if text else ".")}[what]
+    conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind = ? AND ro_id = ? AND who = ? AND written_by = ? "
+                 "AND done_min IS NULL AND closed_because IS NULL", (FLAG, ro, sender, what))
+    logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'flag_sent', ?)",
+                          (now, json.dumps({"ro_id": ro, "technician": sender, "by": name, "what": what, "minutes": minutes, "text": said})))
+    made = conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text, written_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (now, logged.lastrowid, FLAG, ro, sender, f"{name} · {ro}", said, what))  # written_by holds which of the four
+    return made.lastrowid
+
+
+def undo(conn, notice_id, now):
+    """Open again a notice that was marked by mistake (spec 145 rule 4). Raises LookupError for one that does not exist and
+    ValueError, with the reason, for one that cannot be opened again. Does not commit."""
+    row = conn.execute("SELECT * FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
+        raise LookupError(notice_id)
+    if row["done_min"] is None or row["closed_because"] is not None:
+        raise ValueError("That is not marked. There is nothing to take back.")
+    if now - row["done_min"] > UNDO_MIN:
+        raise ValueError(f"That was marked at {clock(row['done_min'])}. It can be taken back for {UNDO_MIN} minutes.")
+    conn.execute("UPDATE notices SET done_min = NULL WHERE id = ?", (notice_id,))
 
 
 def cancel_old(conn, log_id, now, ro_id, part_name, old_source, new_source):

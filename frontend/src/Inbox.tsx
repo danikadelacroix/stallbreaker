@@ -21,6 +21,7 @@ interface Props {
 }
 
 const TAG = { decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', tell_customer: 'Tell the customer' } as const
+const FLAG = { help: 'Needs help', over: 'Running over', more_work: 'More work found', customer_ok: 'Customer’s OK needed' } as const
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8; spec 125 rules 5 to 7). */
@@ -48,6 +49,10 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
             ) : i.kind === 'approve_spend' ? (
               <TodoCard key="approve-spend" first={n === 0} tag="Above the spending limit" tone="warn" title={`${plural(i.count ?? 0, 'part')} for later jobs`} text={i.text}>
                 <button type="button" className="primary" disabled={busy} onClick={onOrderAbove}>Order {i.count === 1 ? 'it' : `all ${i.count}`} (${Math.round(i.cost ?? 0)})</button>
+              </TodoCard>
+            ) : i.kind === 'flag' ? (
+              <TodoCard key={`flag-${i.notice_id}`} first={n === 0} tag={FLAG[i.what ?? 'help']} tone={i.what === 'help' ? 'warn' : 'calm'} title={i.title ?? i.ro_id ?? ''} text={i.text}>
+                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Seen</button>
               </TodoCard>
             ) : i.kind === 'note' ? (
               <TodoCard key={`note-${i.notice_id}`} first={n === 0} tag="Note from a technician" tone="calm" title={i.title ?? i.technician ?? ''} text={`\u201c${i.text}\u201d`}>

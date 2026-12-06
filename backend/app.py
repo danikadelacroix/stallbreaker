@@ -449,6 +449,57 @@ def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
     return {"ok": True}
 
 
+@app.post("/api/notices/{notice_id}/undo")
+@one_at_a_time
+def notice_undo(notice_id: int, c: who.Caller = who.ANYONE):
+    """Open again a notice that was marked by mistake, by the person it is for (spec 145 rule 4)."""
+    with conn() as day_conn:
+        who.name(day_conn, c)
+        row = day_conn.execute("SELECT kind, who FROM notices WHERE id = ?", (notice_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="There is no such notice.")
+        whose = notices.FOR.get(row["kind"], "manager")
+        if (c.role, c.person) != (whose, row["who"] if whose == "technician" else None):
+            who.refuse("That notice is for someone else.")
+        try:
+            notices.undo(day_conn, notice_id, db.get_meta(day_conn, "now_min", 0))
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        return {"ok": True}
+
+
+class Flag(BaseModel):
+    ro_id: str = Field(pattern=r"^RO-\d{1,6}$")
+    what: Literal["help", "over", "more_work", "customer_ok"]
+    minutes: int | None = None
+    text: str = Field(default="", max_length=140)
+
+
+@app.post("/api/notes/flag")
+@one_at_a_time
+def send_flag(body: Flag, c: who.Caller = who.only("technician")):
+    """One of four things a technician says about their own job with one tap (spec 145 rules 6 to 10)."""
+    text = " ".join(body.text.split())
+    if body.what == "over" and body.minutes not in notices.OVER_MINUTES:
+        raise HTTPException(status_code=422, detail="Say how long: 15, 30 or 60 minutes.")
+    refused = guard.why(text)
+    if refused:
+        raise HTTPException(status_code=422, detail=refused)
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        day = repo.day(day_conn)
+        order = next((o for o in day["orders"] if o["id"] == body.ro_id), None)
+        if order is None:
+            raise HTTPException(status_code=404, detail=f"There is no repair order {body.ro_id}.")
+        if order["technician"] != c.person:
+            who.refuse("Only the technician on this job can say that.")
+        if order["status"] == "done":
+            raise HTTPException(status_code=409, detail=f"{order['id']} is done.")
+        made = notices.flag(day_conn, day["now_min"], c.person, by, order, body.what, body.minutes if body.what == "over" else None,
+                            text if body.what in ("more_work", "customer_ok") else "")
+        return {"notice_id": made}
+
+
 @app.post("/api/notes")
 @one_at_a_time
 def send_note(body: PlainNote, c: who.Caller = who.only("technician")):
@@ -553,6 +604,20 @@ def start_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
 def finish_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
     """The job is done."""
     return _mark(marks.done, ro_id, request, c)
+
+
+@app.post("/api/jobs/{ro_id}/start/undo")
+@one_at_a_time
+def unstart_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
+    """Take back that the job was started (spec 145 rule 1)."""
+    return _mark(marks.unstart, ro_id, request, c)
+
+
+@app.post("/api/jobs/{ro_id}/done/undo")
+@one_at_a_time
+def unfinish_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
+    """Take back that the job is done."""
+    return _mark(marks.undone, ro_id, request, c)
 
 
 @app.post("/api/precheck/order")

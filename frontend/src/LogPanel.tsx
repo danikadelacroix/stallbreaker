@@ -120,6 +120,20 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'job_start_undone' || e.kind === 'job_done_undone') {
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {e.kind === 'job_start_undone' ? 'the start' : 'the done'} was taken back{d.by ? ` by ${String(d.by)}` : ''}.</p>
+              </li>
+            )
+          }
+          if (e.kind === 'flag_sent') {
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> {String(d.text)}</p>
+              </li>
+            )
+          }
           if (e.kind === 'note_sent') {
             return (
               <li key={e.id}>

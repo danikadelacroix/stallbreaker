@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
-import type { Day, Order, PartNeed, SupplierRef } from '../types'
-import { addPhoto, answerRequest, clock, finishJob, getDay, getIntakeInfo, noticeDone, reportShortage, seen as lastSeen, sendNote, span, startJob } from '../api'
+import type { Day, FlagKind, Order, PartNeed, SupplierRef } from '../types'
+import { addPhoto, answerRequest, clock, finishJob, getDay, getIntakeInfo, noticeDone, noticeUndo, reportShortage, seen as lastSeen, sendFlag, sendNote, span, startJob, undoFinish, undoStart } from '../api'
 import { useSession } from '../session'
 import { IntakePanel } from '../IntakePanel'
 import { JobPhotos } from '../Photos'
+import { DayStrip } from '../DayStrip'
 import { usePoll } from '../usePoll'
 import { Shell, TodoCard } from './Shell'
 import { useRoles, waitingOn } from './roleInfo'
@@ -21,6 +22,37 @@ function partLine(p: PartNeed): { text: string; tone: 'ok' | 'warn' | 'plain' } 
   return { text: 'On the shelf', tone: 'plain' }
 }
 
+const SAID: Record<FlagKind, string> = { help: 'I need help', over: 'Running over', more_work: 'Found more work', customer_ok: 'Need the customer’s OK' }
+
+/** Four things to tell the service manager about a job with one tap (spec 145 rule 6). */
+function JobFlags({ order, busy, onFlag }: { order: Order; busy: boolean; onFlag: (roId: string, what: FlagKind, more?: { minutes?: number; text?: string }) => Promise<boolean> }) {
+  const [open, setOpen] = useState<FlagKind | null>(null)
+  const [words, setWords] = useState('')
+  const send = async (what: FlagKind, more?: { minutes?: number; text?: string }) => { if (await onFlag(order.id, what, more)) { setOpen(null); setWords('') } }
+  const pick = (what: FlagKind) => { setWords(''); setOpen(open === what ? null : what) }
+  return (
+    <div className="jf" role="group" aria-label={`Tell the service manager about ${order.id}`}>
+      <button type="button" className="ghost" disabled={busy} onClick={() => void send('help')}>{SAID.help}</button>
+      {(['over', 'more_work', 'customer_ok'] as FlagKind[]).map((what) => (
+        <button key={what} type="button" className="ghost" aria-expanded={open === what} disabled={busy} onClick={() => pick(what)}>{SAID[what]}</button>
+      ))}
+      {open === 'over' && (
+        <div className="jf-pick">
+          <span>By about</span>
+          {[15, 30, 60].map((m) => <button key={m} type="button" className="primary" disabled={busy} onClick={() => void send('over', { minutes: m })}>{span(m)}</button>)}
+        </div>
+      )}
+      {(open === 'more_work' || open === 'customer_ok') && (
+        <form className="jf-pick" onSubmit={(e) => { e.preventDefault(); void send(open, { text: words.trim() }) }}>
+          <input type="text" value={words} maxLength={140} autoFocus aria-label="What is it? One line, or leave it empty"
+            placeholder={open === 'more_work' ? 'What did you find? (optional)' : 'What does the customer need to agree to? (optional)'} onChange={(e) => setWords(e.target.value)} />
+          <button type="submit" className="primary" disabled={busy}>Send</button>
+        </form>
+      )}
+    </div>
+  )
+}
+
 /** The technician's day: their own jobs, and a way to say what is missing (spec 116 rules 4 to 8). */
 export function TechnicianView() {
   const [day, setDay] = useState<Day | null>(lastSeen.day)
@@ -28,7 +60,10 @@ export function TechnicianView() {
   const roles = useRoles()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNoticeText] = useState<string | null>(null)
+  /** How to take back the last thing said, while it can be (spec 145 rules 1, 4). */
+  const [undo, setUndo] = useState<(() => Promise<void>) | null>(null)
+  const setNotice = (text: string | null, back?: () => Promise<void>) => { setNoticeText(text); setUndo(back ? () => back : null) }
 
   const [readsPhotos, setReadsPhotos] = useState(false)
 
@@ -58,8 +93,19 @@ export function TechnicianView() {
     setNotice(`Recorded: the part for ${roId} is here.`)
   })
   /** The technician says the job has started, and later that it is done (spec 139 rule 9). */
-  const start = (roId: string) => run(async () => { setDay(await startJob(roId)); setNotice(null) })
-  const finish = (roId: string) => run(async () => { setDay(await finishJob(roId)); setNotice(`${roId} is marked done.`) })
+  const start = (roId: string) => run(async () => {
+    setDay(await startJob(roId))
+    setNotice(`${roId} is started.`, async () => { setDay(await undoStart(roId)); setNotice(`${roId} is not started.`) })
+  })
+  const finish = (roId: string) => run(async () => {
+    setDay(await finishJob(roId))
+    setNotice(`${roId} is marked done.`, async () => { setDay(await undoFinish(roId)); setNotice(`${roId} is under way again.`) })
+  })
+  /** One of the four things said with one tap (spec 145 rule 6). */
+  const flag = (roId: string, what: FlagKind, more?: { minutes?: number; text?: string }) => run(async () => {
+    await sendFlag(roId, what, more)
+    setNotice(`Sent to the service manager: ${what === 'help' ? SAID.help : SAID[what].toLowerCase()}${what === 'over' && more?.minutes ? ` by about ${span(more.minutes)}` : ''}, ${roId}.`)
+  })
   /** A photo goes with the job, for the service manager and the parts counter to see (spec 140 rule 5). */
   const photo = (roId: string, image: string) => run(async () => { setDay(await addPhoto(roId, image)); setNotice(`Photo added to ${roId}. The service manager can see it.`) })
   /** Words that are not a part report go to the service manager as they are (spec 140 rule 1). */
@@ -68,7 +114,10 @@ export function TechnicianView() {
     setNotice(`Sent to the service manager${sent.ro_id ? `, with ${sent.ro_id}` : ''}.`)
   })
   /** The technician has seen that a plan moved their job (spec 125 rule 4). */
-  const seen = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice(null) })
+  const seen = (noticeId: number) => run(async () => {
+    await noticeDone(noticeId)
+    setNotice('Marked as seen.', async () => { await noticeUndo(noticeId); setNotice(null) })
+  })
 
   const mine = day.orders.filter((o) => o.technician === me).sort((a, b) => (a.start_min ?? 0) - (b.start_min ?? 0))
   const blocked = (o: Order) => o.parts.some((p) => p.reported_missing)
@@ -112,7 +161,7 @@ export function TechnicianView() {
                   <div><span>{p.name}</span><span className={`part-state ${line.tone}`}>{line.text}</span></div>
                   <span className="job-acts">
                     {/* A part that is on order offers only "It is here" (spec 139 rule 9). */}
-                    {o.status !== 'done' && !p.request && !p.reported_missing && <button type="button" className="ghost job-act" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Report missing</button>}
+                    {o.status !== 'done' && !p.request && !p.reported_missing && <button type="button" className="ghost job-act" disabled={busy} onClick={() => void report(o.id, p.part_id)}>Missing or wrong</button>}
                     {p.request && p.request.state !== 'received' && <button type="button" className="ghost job-act" disabled={busy} onClick={() => void here(o.id, p.part_id, p.request!)}>It is here</button>}
                   </span>
                 </li>
@@ -121,6 +170,7 @@ export function TechnicianView() {
           </ul>
         )}
         <JobPhotos order={o} busy={busy} reads={readsPhotos} onAdd={photo} onReport={report} />
+        {o.status !== 'done' && <JobFlags order={o} busy={busy} onFlag={flag} />}
       </li>
     )
   }
@@ -160,7 +210,14 @@ export function TechnicianView() {
     <Shell role="technician" day={day} now={roles.now} me={me} title="My jobs" panel={panel} tracker>
       <div className="tech">
         {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="notice" role="status">{notice}</p>}
+        {notice && (
+          <p className="notice undo-line" role="status">
+            <span>{notice}</span>
+            {undo && <button type="button" className="ghost" disabled={busy} onClick={() => void run(undo)}>Undo</button>}
+          </p>
+        )}
+
+        <DayStrip orders={mine} now={day.now_min} />
 
         <div className="tech-next">
           <h2 className="role-h">{open.length ? 'Next job' : 'Jobs'}</h2>
