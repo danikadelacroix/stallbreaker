@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import './roles/shell.css'
 import './signin.css'
-import type { Day } from './types'
-import { getDay, seen } from './api'
+import type { People } from './types'
+import { getPeople, seen } from './api'
 import { Logo, Wordmark } from './Logo'
 import { ThemeToggle } from './theme'
 import { go } from './router'
@@ -75,9 +75,9 @@ function ProductShot() {
 
 /** The front door: pick who you are, and the app opens on your first page (spec 130 rules 1, 2). */
 export function SignIn({ joined = false }: { joined?: boolean }) {
-  const [day, setDay] = useState<Day | null>(seen.day)
+  const [day, setDay] = useState<People | null>(seen.people)  // the shop's names only: the day is for people who are signed in
   const [problem, setProblem] = useState(false)
-  const load = () => { setProblem(false); getDay().then(setDay).catch(() => setProblem(true)) }
+  const load = () => { setProblem(false); getPeople().then(setDay).catch(() => setProblem(true)) }
   useEffect(load, [])
 
   const enter = (p: Person) => { signIn(p.role, p.technician); go(HOME[p.role]) }

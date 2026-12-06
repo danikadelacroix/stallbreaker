@@ -46,9 +46,9 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
   useEffect(() => setMore(false), [path])
   const waiting = waitingOn(now, role, me)
   const who = personOf(day, session ?? { role })
-  // A technician sees the tracker for their own stalled job only; another technician's stall is not their business.
-  const others = role === 'technician' && !!me && !!now?.journey.technician && now.journey.technician !== me
-  const showTracker = tracker && !!now && now.journey.step !== null && !others
+  // A technician is sent the stall of their own job only (spec 138 rule 7). While it still waits for their report,
+  // the "Report it" card says so and the tracker stays away (rule 12).
+  const showTracker = tracker && !!now && now.journey.step !== null && !(role === 'technician' && now.journey.step === 1)
 
   return (
     <div className={`frame ${wide ? '' : 'narrow'} ${pages.length === 1 ? 'one-page' : ''}`}>

@@ -53,7 +53,7 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                     : e.kind === 'part_late_replanned'
                     ? `${String(d.part)} now arriving ${clock(Number(d.arrives_min))}, not ${clock(Number(d.old_arrives_min))}.`
                     : `${String(d.part)} sourced from ${String(d.source)} (${money(d.cost)}), arriving ${clock(Number(d.arrives_min))}.`}
-                  {' '}Plan approved ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
+                  {' '}Plan approved{d.by ? ` by ${String(d.by)}` : ''} ({String(d.option).toLowerCase()}): {Number(d.missed_promises) === 1 ? '1 promise missed' : `${String(d.missed_promises)} promises missed`}, {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.
                 </p>
                 {d.reason && <p className="log-why"><strong>Why:</strong> {d.reason}</p>}
                 {d.if_nobody_replans && typeof d.late_minutes === 'number' && (
@@ -88,7 +88,7 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
           if (e.kind === 'shortage_reported') {
             return (
               <li key={e.id}>
-                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {String(d.part)} reported missing{d.technician ? ` (${String(d.technician)}\u2019s job)` : ''}.</p>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {String(d.part)} reported missing{d.by ? ` by ${String(d.by)}` : ''}{d.technician && !String(d.by ?? '').startsWith(`${String(d.technician)} `) ? ` (${String(d.technician)}\u2019s job)` : ''}.</p>
               </li>
             )
           }

@@ -39,7 +39,8 @@ changes when the day is reset. Each item is `{id, at_min, kind, ro_id, text, pag
 of `today`, `schedule`, `activity`, `jobs`, `parts`. `kind` is one of `morning_plan`,
 `shortage_reported`, `parts_ordered_ahead`, `plan_approved`, `order_placed`, `order_moved`,
 `part_confirmed`, `part_received`, `part_late`, `plan_changed`. A technician's list needs
-`technician`; without it the answer is 422, and for a name not on the day 404. `GET /api/log`
+`technician`; without it the answer is 422, and for a name not on the day 404. Since 138 the list
+is the caller's own: the parameters are optional and must name the caller. `GET /api/log`
 gains entries of kind `shortage_reported` with `{ro_id, part, technician}`.
 
 ## Acceptance checks

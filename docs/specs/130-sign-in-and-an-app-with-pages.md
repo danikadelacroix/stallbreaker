@@ -20,7 +20,8 @@ their name always in the same place.
 2. Picking a person signs this browser in as them and opens their first page. The choice is
    remembered on this browser. There is no password box, because there are no accounts; the page
    carries the demo tag. Signing in chooses whose screens are shown. It is not access control on
-   the API (as 116 rule 2 said of roles).
+   the API (as 116 rule 2 said of roles). Since 138 every request carries it and the server
+   decides from it what a person is sent and may do; it is still picked, not proven.
 3. Signed in, `/` opens the person's first page. Signed out, any app address opens the sign-in
    page. An address for a page the person does not have opens their first page.
 4. Old addresses keep working: `/demo` opens sign-in, and `/demo/manager`, `/demo/technician` and

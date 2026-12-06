@@ -26,6 +26,11 @@ class StallError(Exception):
         self.status, self.message = status, message
 
 
+def _by(name):
+    """Who did it, for the log (spec 138 rule 10). Nothing is added when nobody is named."""
+    return {"by": name} if name else {}
+
+
 def _as_dict(a):
     return {"start_min": a.start, "end_min": a.end, "technician": a.tech, "bay": a.bay}
 
@@ -222,8 +227,8 @@ def _store(conn, now, payload):
     return get(conn, proposal_id)
 
 
-def record_shortage(conn, ro_id, part_id):
-    """Save an observed shortage independently of any draft. Return whether it was new."""
+def record_shortage(conn, ro_id, part_id, by=None):
+    """Save an observed shortage independently of any draft. Return whether it was new. `by` is the name of the person reporting it."""
     pair = (ro_id, part_id)
     if conn.execute("SELECT 1 FROM reported_shortages WHERE ro_id = ? AND part_id = ?", pair).fetchone():
         return False
@@ -250,7 +255,7 @@ def record_shortage(conn, ro_id, part_id):
             told = conn.execute("""SELECT a.tech_id, COALESCE(p.name, ?) AS part FROM assignments a
                                    LEFT JOIN parts p ON p.id = ? WHERE a.ro_id = ?""", (part_id, part_id, ro_id)).fetchone()
             conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'shortage_reported', ?)",
-                         (db.get_meta(conn, "now_min", 0), json.dumps({"ro_id": ro_id, "part": told["part"], "technician": told["tech_id"]})))
+                         (db.get_meta(conn, "now_min", 0), json.dumps({"ro_id": ro_id, "part": told["part"], "technician": told["tech_id"], **_by(by)})))
     return inserted.rowcount == 1
 
 
@@ -464,7 +469,7 @@ def _tell_after_receipt(conn, log_id, now, ro_id, part, moved):
     notices.after_receipt(conn, log_id, now, changes, stalled, messages)
 
 
-def answer(conn, ro_id, part_id, what, request_id, revision):
+def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
     """Record what the source said about a part on its way: it confirmed it, or the part has been received."""
     src = _supplier_request(conn, ro_id, part_id, request_id)
     if src["state"] == what and revision <= src["revision"]:
@@ -479,14 +484,14 @@ def answer(conn, ro_id, part_id, what, request_id, revision):
         moved = _schedule_after_receipt(conn, ro_id, now)
     conn.execute("UPDATE proposals SET status = 'replaced' WHERE status = 'open' AND ro_id = ? AND part_id = ?", (ro_id, part_id))
     logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'request_answered', ?)",
-                          (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"]})))
+                          (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"], **_by(by)})))
     if moved:
         _tell_after_receipt(conn, logged.lastrowid, now, ro_id, part, moved)
     db.bump_plan_version(conn)
     return True
 
 
-def confirm_late(conn, ro_id, part_id, arrives_min, request_id, revision):
+def confirm_late(conn, ro_id, part_id, arrives_min, request_id, revision, by=None):
     """Record a new arrival time that the plan can absorb."""
     src = _supplier_request(conn, ro_id, part_id, request_id)
     if src["state"] == "confirmed" and src["arrives_min"] == arrives_min and revision <= src["revision"]:
@@ -500,7 +505,7 @@ def confirm_late(conn, ro_id, part_id, arrives_min, request_id, revision):
                  (arrives_min, request_id))
     part = conn.execute("SELECT name FROM parts WHERE id = ?", (part_id,)).fetchone()["name"]
     conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'part_late_plan_holds', ?)",
-                 (now, json.dumps({"ro_id": ro_id, "part": part, "old_arrives_min": src["arrives_min"], "arrives_min": arrives_min, "starts_min": result["starts_min"], "spare_min": result["spare_min"]})))
+                 (now, json.dumps({"ro_id": ro_id, "part": part, "old_arrives_min": src["arrives_min"], "arrives_min": arrives_min, "starts_min": result["starts_min"], "spare_min": result["spare_min"], **_by(by)})))
     db.bump_plan_version(conn)
     return result, True
 
@@ -536,8 +541,8 @@ def words_for(conn, proposal_id, option_key):
     return written
 
 
-def approve(conn, proposal_id, option_key, expected_version, expected_ro=None):
-    """Make one option the live plan, and record what was decided."""
+def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, by=None):
+    """Make one option the live plan, and record what was decided, and by whom."""
     try:
         p = get(conn, proposal_id)
     except StallError as error:
@@ -592,7 +597,7 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None):
               "jobs_moved": [c["ro_id"] for c in opt["changes"]],
               "bay_blocked_min": opt["bay_blocked_min"], "bay_decision": opt.get("bay_decision"), "bay_note": opt.get("bay_note"),
               "proven_best": opt["proven_best"],
-              "needed_a_person_because": opt.get("needs_you", []), "decided_by": "manager",
+              "needed_a_person_because": opt.get("needs_you", []), "decided_by": "manager", **_by(by),
               "reason": said["reason"], "reason_by": said["reason_by"],
               "customer_messages": messages, "messages_written_by": words.written_by(messages)}
     wait = p.get("no_replan")

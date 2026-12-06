@@ -40,7 +40,7 @@ def run(conn):
             "fixable_without_replan": len(quiet), "need_a_decision": len(flagged) - len(quiet), "fix_cost": sum(f["fix"]["cost"] for f in quiet)}
 
 
-def order_fixes(conn):
+def order_fixes(conn, by=None):
     """Order every part that a safe source can deliver before its job starts. The schedule is not touched.
     Each order is re-checked against live stock, because one order can use up what another relied on."""
     now = db.get_meta(conn, "now_min", 0)
@@ -56,7 +56,7 @@ def order_fixes(conn):
                        "job_starts_min": f["start_min"], "cost": best["cost"]})
     if placed:
         conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'parts_ordered_ahead', ?)",
-                     (now, json.dumps({"orders": placed, "total_cost": sum(p["cost"] for p in placed)})))
+                     (now, json.dumps({"orders": placed, "total_cost": sum(p["cost"] for p in placed), **({"by": by} if by else {})})))
     if placed:
         db.bump_plan_version(conn)  # stock and release times changed: older proposals are stale
     return placed

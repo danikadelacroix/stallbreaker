@@ -54,6 +54,9 @@ export interface Day {
   summary: { orders: number; done: number; in_progress: number; waiting_for_part: number; scheduled: number; promises_at_risk: number; requests_to_chase: number; last_finish_min: number }
 }
 
+/** The names on the sign-in page: all that is sent before anyone is signed in (spec 138 rule 2). */
+export interface People { store: Day['store']; staff: Day['staff']; technicians: { id: string; name: string }[] }
+
 export interface Slot { start_min: number; end_min: number; technician: string; bay: string }
 
 export interface SourceOption {

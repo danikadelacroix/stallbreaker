@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, intake, llm, notices, precheck, repo, roles, seed, stalls, stock, technicians, today
+from . import customers, days, db, feed, intake, llm, notices, precheck, repo, roles, seed, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -182,13 +182,22 @@ def health():
     return {"ok": True, "solver": f"OR-Tools {ortools.__version__}"}
 
 
+@app.get("/api/people")
+@one_at_a_time
+def get_people():
+    """The names on the sign-in page. Needs nobody to be signed in (spec 138 rule 2)."""
+    return who.people(conn())
+
+
 @app.get("/api/day")
 @one_at_a_time
-def get_day():
-    return repo.day(conn())
+def get_day(c: who.Caller = who.ANYONE):
+    """The day, as the person asking is sent it: a technician gets their own jobs only (spec 138 rule 6)."""
+    who.name(conn(), c)
+    return who.day_for(c, repo.day(conn()))
 
 
-@app.post("/api/clock")
+@app.post("/api/clock", dependencies=[who.MANAGER])
 @one_at_a_time
 def set_clock(body: Clock):
     """Move the demo clock. The plan does not change; only what counts as done, running or still to come."""
@@ -198,7 +207,7 @@ def set_clock(body: Clock):
     return repo.day(conn())
 
 
-@app.post("/api/reset")
+@app.post("/api/reset", dependencies=[who.MANAGER])
 @one_at_a_time
 def reset(seed_value: int = seed.DEFAULT_SEED):
     """Rebuild the demo day from scratch."""
@@ -208,7 +217,7 @@ def reset(seed_value: int = seed.DEFAULT_SEED):
     return {"reset": info, "day": repo.day(conn())}
 
 
-@app.get("/api/log")
+@app.get("/api/log", dependencies=[who.MANAGER])
 @one_at_a_time
 def log():
     import json
@@ -218,7 +227,7 @@ def log():
             for r in conn().execute("SELECT * FROM audit_log ORDER BY id DESC")]
 
 
-@app.post("/api/stalls")
+@app.post("/api/stalls", dependencies=[who.MANAGER])
 @one_at_a_time
 def report_stall(body: StallReport):
     """A part is missing for a repair order. Returns the sources and the plan options."""
@@ -227,11 +236,11 @@ def report_stall(body: StallReport):
 
 @app.post(SHORTAGE_PATH)
 @one_at_a_time
-def report_shortage(body: ShortageReport, request: Request):
-    """Acknowledge an observed shortage once it is saved, without drafting a plan."""
+def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.ANYONE):
+    """Acknowledge an observed shortage once it is saved, without drafting a plan. Anyone on the floor may report one."""
     day = days.current.get()
     if day is None:
-        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id))
+        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c)))
         return body
 
     version = None
@@ -239,7 +248,7 @@ def report_shortage(body: ShortageReport, request: Request):
         for _ in range(SHORTAGE_SAVE_ATTEMPTS):
             version = days.catch_up(day, request.state.known_day_version, request.state.look)
             before = days.snapshot(day)
-            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id)):
+            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c))):
                 break
             try:
                 version = days.saved(day, version)
@@ -263,7 +272,7 @@ def report_shortage(body: ShortageReport, request: Request):
     return JSONResponse(body.model_dump(), headers={"X-Day-Version": str(version)})
 
 
-@app.get("/api/proposals/{proposal_id}")
+@app.get("/api/proposals/{proposal_id}", dependencies=[who.DESK])
 @one_at_a_time
 def get_proposal(proposal_id: str):
     return _guard(lambda: stalls.get(conn(), proposal_id))
@@ -271,20 +280,20 @@ def get_proposal(proposal_id: str):
 
 @app.post("/api/proposals/{proposal_id}/approve")
 @one_at_a_time
-def approve_proposal(proposal_id: str, body: Approval):
+def approve_proposal(proposal_id: str, body: Approval, c: who.Caller = who.MANAGER):
     with conn() as day_conn:
-        decided = _guard(lambda: stalls.approve(day_conn, proposal_id, body.option, body.plan_version, body.ro_id))
+        decided = _guard(lambda: stalls.approve(day_conn, proposal_id, body.option, body.plan_version, body.ro_id, who.name(day_conn, c)))
         return {"decided": decided, "day": repo.day(day_conn)}
 
 
-@app.post("/api/proposals/{proposal_id}/words")
+@app.post("/api/proposals/{proposal_id}/words", dependencies=[who.MANAGER])
 @one_at_a_time
 def proposal_words(proposal_id: str, body: WordsFor):
     """Why this plan, and a draft message for each customer it makes late (spec 103). Changes no plan."""
     return _guard(lambda: stalls.words_for(conn(), proposal_id, body.option))
 
 
-@app.post("/api/proposals/{proposal_id}/dismiss")
+@app.post("/api/proposals/{proposal_id}/dismiss", dependencies=[who.MANAGER])
 @one_at_a_time
 def dismiss_proposal(proposal_id: str):
     _guard(lambda: stalls.dismiss(conn(), proposal_id))
@@ -293,22 +302,24 @@ def dismiss_proposal(proposal_id: str):
 
 @app.post("/api/intake")
 @one_at_a_time
-def read_note(body: Note):
-    """Read a technician's note into a repair order and a part. Saves nothing: a person confirms the reading first."""
+def read_note(body: Note, c: who.Caller = who.ANYONE):
+    """Read a technician's note into a repair order and a part. Saves nothing: a person confirms the reading first.
+    A note from a technician's screen is theirs, whatever the request says (spec 138 rule 8)."""
+    who.name(conn(), c)
     try:
-        return intake.read(conn(), body.text, body.speaker)
+        return intake.read(conn(), body.text, c.person if c.role == "technician" else body.speaker)
     except intake.UnknownSpeaker:
         raise HTTPException(status_code=422, detail="That speaker is not a technician of this day.")
 
 
-@app.get("/api/intake/info")
+@app.get("/api/intake/info", dependencies=[who.ANYONE])
 @one_at_a_time
 def intake_info():
     """Which reader is in use, whether notes leave the machine, and how the reader scored on the test notes."""
     return intake.info()
 
 
-@app.get("/api/precheck")
+@app.get("/api/precheck", dependencies=[who.DESK])
 @one_at_a_time
 def get_precheck():
     """Jobs that will be short of a part, and whether each can be fixed without touching the schedule."""
@@ -317,33 +328,34 @@ def get_precheck():
 
 @app.get("/api/roles")
 @one_at_a_time
-def get_roles():
-    """What waits on the technician, the service manager and the parts counter, and whose turn it is (spec 122)."""
-    return roles.now(conn())
+def get_roles(c: who.Caller = who.ANYONE):
+    """What waits on people and whose turn it is (spec 122), as the person asking is sent it (spec 138 rules 7, 9)."""
+    who.name(conn(), c)
+    return roles.now(conn(), c.role, c.person)
 
 
-@app.get("/api/today")
+@app.get("/api/today", dependencies=[who.MANAGER])
 @one_at_a_time
 def get_today():
     """The service manager's first page: promises, work, bays and parts on the way (spec 132). Changes nothing."""
     return today.run(conn())
 
 
-@app.get("/api/customers")
+@app.get("/api/customers", dependencies=[who.MANAGER])
 @one_at_a_time
 def get_customers():
     """Every customer of the day, how their car stands against its promise, and who has been told (spec 135). Changes nothing."""
     return customers.run(conn())
 
 
-@app.get("/api/technicians")
+@app.get("/api/technicians", dependencies=[who.MANAGER])
 @one_at_a_time
 def get_technicians():
     """Each technician's day, what they are on now and how much of it is free (spec 136). Changes nothing."""
     return technicians.run(conn())
 
 
-@app.get("/api/stock")
+@app.get("/api/stock", dependencies=[who.DESK])
 @one_at_a_time
 def get_stock():
     """The parts shelf: what is here, needed, short and on order, and what the sister stores hold (spec 133). Changes nothing."""
@@ -352,43 +364,45 @@ def get_stock():
 
 @app.get("/api/feed")
 @one_at_a_time
-def get_feed(role: Literal["manager", "technician", "parts"], technician: str | None = Query(default=None, min_length=1, max_length=40)):
-    """What happened today for one person, newest first (spec 134). Changes nothing."""
-    if role == "technician" and technician is None:
-        raise HTTPException(status_code=422, detail="Say which technician.")
-    try:
-        return feed.read(conn(), role, technician)
-    except LookupError:
-        raise HTTPException(status_code=404, detail="That technician is not on this day.")
+def get_feed(role: Literal["manager", "technician", "parts"] | None = None, technician: str | None = Query(default=None, min_length=1, max_length=40),
+             c: who.Caller = who.ANYONE):
+    """What happened today for the person asking, newest first (spec 134). Nobody reads another person's list (spec 138). Changes nothing."""
+    who.name(conn(), c)
+    if (role is not None and role != c.role) or (technician is not None and technician != c.person):
+        who.refuse("That list is someone else's.")
+    return feed.read(conn(), c.role, c.person)
 
 
 @app.post("/api/notices/{notice_id}/done")
 @one_at_a_time
-def notice_done(notice_id: int):
-    """A technician has seen a changed plan, or the manager has told a customer (spec 125)."""
-    try:
-        notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
-    except LookupError:
+def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
+    """A technician has seen a changed plan, or the manager has told a customer (spec 125). Only the person it is for marks it (spec 138)."""
+    who.name(conn(), c)
+    row = conn().execute("SELECT kind, who FROM notices WHERE id = ?", (notice_id,)).fetchone()
+    if row is None:
         raise HTTPException(status_code=404, detail="There is no such notice.")
+    if (c.role, c.person) != (("technician", row["who"]) if row["kind"] == notices.TECHNICIAN else ("manager", None)):
+        who.refuse("That notice is for someone else.")
+    notices.done(conn(), notice_id, db.get_meta(conn(), "now_min", 0))
     return {"ok": True}
 
 
 @app.post("/api/precheck/order")
 @one_at_a_time
-def order_precheck():
+def order_precheck(c: who.Caller = who.DESK):
     """Order every part that can arrive before its job starts."""
-    placed = precheck.order_fixes(conn())
+    placed = precheck.order_fixes(conn(), who.name(conn(), c))
     return {"placed": placed, "precheck": precheck.run(conn()), "day": repo.day(conn())}
 
 
-@app.post("/api/late/check")
+@app.post("/api/late/check", dependencies=[who.DESK])
 @one_at_a_time
 def check_late_part(body: LatePart):
     """A part on its way will arrive at a new time. Says whether the plan holds. Saves nothing."""
     return _guard(lambda: stalls.check_late(conn(), body.ro_id, body.part_id, body.arrives_min, body.request_id, body.request_revision))
 
 
-@app.post("/api/late/replan")
+@app.post("/api/late/replan", dependencies=[who.DESK])
 @one_at_a_time
 def replan_late_part(body: Replan):
     """The source slipped, said no, or has not answered: plan the day again with every source in the running."""
@@ -398,19 +412,28 @@ def replan_late_part(body: Replan):
 
 @app.post("/api/requests/answer")
 @one_at_a_time
-def answer_request(body: Answer, request: Request):
-    """Record the answer for a specific request. A late receipt may need a new work slot."""
+def answer_request(body: Answer, request: Request, c: who.Caller = who.ANYONE):
+    """Record the answer for a specific request. A late receipt may need a new work slot.
+    A technician says only that a part for their own job is here (spec 138 rule 4)."""
     with conn() as day_conn:
-        changed = _guard(lambda: stalls.answer(day_conn, body.ro_id, body.part_id, body.answer, body.request_id, body.request_revision))
+        by = who.name(day_conn, c)
+        if c.role == "technician":
+            if body.answer != "received":
+                who.refuse("Only the parts counter or the service manager records what a source said.")
+            owner = day_conn.execute("SELECT tech_id FROM assignments WHERE ro_id = ?", (body.ro_id,)).fetchone()
+            if owner is not None and owner["tech_id"] != c.person:
+                who.refuse("Only the technician on this job can say its part is here.")
+        changed = _guard(lambda: stalls.answer(day_conn, body.ro_id, body.part_id, body.answer, body.request_id, body.request_revision, by))
         request.state.unchanged = not changed
-        return {"day": repo.day(day_conn)}
+        return {"day": who.day_for(c, repo.day(day_conn))}
 
 
 @app.post("/api/late/confirm")
 @one_at_a_time
-def confirm_late_part(body: LatePart, request: Request):
+def confirm_late_part(body: LatePart, request: Request, c: who.Caller = who.DESK):
     """Record a new arrival time that the plan can absorb without changes."""
     with conn() as day_conn:
-        result, changed = _guard(lambda: stalls.confirm_late(day_conn, body.ro_id, body.part_id, body.arrives_min, body.request_id, body.request_revision))
+        result, changed = _guard(lambda: stalls.confirm_late(day_conn, body.ro_id, body.part_id, body.arrives_min, body.request_id, body.request_revision,
+                                                             who.name(day_conn, c)))
         request.state.unchanged = not changed
         return {"result": result, "day": repo.day(day_conn)}

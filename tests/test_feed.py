@@ -81,7 +81,7 @@ def test_a_report_reaches_the_manager_and_the_counter():
     assert kinds(PARTS) == ["shortage_reported", "morning_plan"]
     assert kinds(POOJA) == ["morning_plan"] and kinds(MEERA) == ["morning_plan"]  # her own action, and not Meera's business
     entry = get("/api/log")[0]
-    assert (entry["kind"], entry["at_min"], entry["detail"]) == ("shortage_reported", 150, {"ro_id": "RO-1013", "part": "Water pump gasket kit", "technician": "Pooja"})
+    assert (entry["kind"], entry["at_min"], entry["detail"]) == ("shortage_reported", 150, {"ro_id": "RO-1013", "part": "Water pump gasket kit", "technician": "Pooja", "by": "Leela Nair"})  # whose job, and who said so (spec 138)
     post("/api/shortages", GASKET)  # said twice, written once
     assert [e["kind"] for e in get("/api/log")].count("shortage_reported") == 1
 

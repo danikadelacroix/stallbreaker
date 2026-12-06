@@ -27,8 +27,10 @@ def _item(kind, order, part_id, part_name, text, **extra):
             "technician": order["technician"] if order else None, "text": text, **extra}
 
 
-def now(conn):
-    """Everything spec 122 shows: the journey, each role's to-do list, and what waits for a technician's report."""
+def now(conn, role="manager", me=None):
+    """Everything spec 122 shows: the journey, each role's to-do list, and what waits for a technician's report.
+    The service manager is sent all of it. A technician (`me`) is sent their own to-dos and the stall of their own job;
+    the parts counter its own list and the journey, with no message drafted for a customer (spec 138 rules 7, 9)."""
     day = repo.day(conn)
     t = day["now_min"]
     orders = {o["id"]: o for o in day["orders"]}
@@ -111,30 +113,47 @@ def now(conn):
                            count=n, cost=cost))
     parts += sorted(confirm, key=lambda i: i["arrives_min"])
 
-    return {"now_min": t, "journey": _journey(conn, orders, t, proposal, manager[0] if proposal else None, fresh, report, to_plan),
+    deciding = manager[0] if proposal else None
+    if role == "technician":
+        own = lambda items: [i for i in items if i["technician"] == me]
+        return {"now_min": t, "journey": _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me),
+                "todo": {"technician": own(seen_first + report), "manager": [], "parts": []}, "later": own(report), "unseen": own(seen_first)}
+    journey = _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan)
+    if role == "parts":
+        return {"now_min": t, "journey": journey, "todo": {"technician": [], "manager": [], "parts": parts}, "later": [], "unseen": []}
+    return {"now_min": t, "journey": journey,
             "todo": {"technician": seen_first + report, "manager": manager, "parts": parts}, "later": report, "unseen": seen_first}
 
 
-def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan):
+def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me=None):
     """Where one stalled job is between the three roles (spec 122 rule 10, spec 127 rules 3 to 5).
-    `technician` names whose job it is when it is a technician's turn, so only that technician is told it is theirs."""
+    `technician` names whose job it is when it is a technician's turn, so only that technician is told it is theirs.
+    With `me`, a technician is asking: only their own jobs count, and the words speak to them (spec 138 rule 7)."""
     def at(step, owner, i, says, technician=None):
         return {"step": step, "owner": owner, "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
                 "technician": technician, "says": says}
+    if me is not None:
+        theirs = lambda items: [i for i in items if i["technician"] == me]
+        fresh, report, to_plan = theirs(fresh), theirs(report), theirs(to_plan)
+        if deciding and deciding["technician"] != me:
+            proposal = deciding = None
     if proposal:
         d = deciding
-        return at(2, "manager", d, f"{d['ro_id']} is short of the {_lower(d['part_name'])}. The service manager picks a plan.")
+        name = _lower(d["part_name"])
+        return at(2, "manager", d, f"Your job {d['ro_id']} is short of the {name}. The service manager is picking a plan." if me
+                  else f"{d['ro_id']} is short of the {name}. The service manager picks a plan.")
     if fresh:
         i = fresh[0]
-        return at(2, "manager", i, f"{i['technician']}'s job {i['ro_id']} is short of the {_lower(i['part_name'])}. "
+        whose = "Your" if me else f"{i['technician']}'s"
+        return at(2, "manager", i, f"{whose} job {i['ro_id']} is short of the {_lower(i['part_name'])}. "
                                    "It was reported, and the service manager makes a plan.")
-    last = _last_decided(conn, orders)
+    last = _last_decided(conn, orders, me)
     if last:
         o, p = last
         r = p["request"]
         if r and r["state"] != "received":
             item = {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]}
-            name = _lower(p["name"])
+            name = _lower(p["name"]) + (f" for your job {o['id']}" if me else "")
             if t > r["arrives_min"]:
                 return at(3, "parts", item, f"The {name} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here yet. "
                                             "The parts counter chases it.")
@@ -144,27 +163,31 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan):
     if report:
         i = report[0]
         tech = i["technician"]
-        return at(1, "technician", i, f"{tech}'s job {i['ro_id']} has no {_lower(i['part_name'])}. It has not been reported yet.", tech)
+        whose = "Your" if me else f"{tech}'s"
+        return at(1, "technician", i, f"{whose} job {i['ro_id']} has no {_lower(i['part_name'])}. It has not been reported yet.", tech)
     if to_plan:
         i = to_plan[0]
-        return at(2, "manager", i, f"{i['ro_id']} will be short of the {_lower(i['part_name'])}. The service manager can plan it now.")
+        job = f"Your job {i['ro_id']}" if me else i["ro_id"]
+        return at(2, "manager", i, f"{job} will be short of the {_lower(i['part_name'])}. The service manager can plan it now.")
     if last:
         o, p = last
         working = o["status"] != "done" and o["start_min"] is not None
-        where = f"{o['technician']} works on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}." if working else f"{o['id']} is done."
+        works = "You work" if me else f"{o['technician']} works"
+        where = f"{works} on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}." if working else f"{o['id']} is done."
         return at(4, "technician", {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]},
                   f"The {_lower(p['name'])} is here. {where}", o["technician"] if working else None)
     return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None, "technician": None,
-            "says": "Nothing is stalled. Every job has its parts or a plan."}
+            "says": "None of your jobs is stalled." if me else "Nothing is stalled. Every job has its parts or a plan."}
 
 
-def _last_decided(conn, orders):
-    """The order and part of the latest approved plan, if its job is still on the day."""
-    row = conn.execute(f"SELECT detail FROM audit_log WHERE kind IN ({','.join('?' * len(DECISIONS))}) ORDER BY id DESC LIMIT 1", DECISIONS).fetchone()
-    if not row:
-        return None
-    detail = json.loads(row["detail"])
-    o = orders.get(detail.get("ro_id"))
-    p = next((p for p in o["parts"] if p["name"] == detail.get("part")), None) if o else None
-    return (o, p) if p else None
+def _last_decided(conn, orders, me=None):
+    """The order and part of the latest approved plan, if its job is still on the day. With `me`, the latest for one of that technician's jobs."""
+    for row in conn.execute(f"SELECT detail FROM audit_log WHERE kind IN ({','.join('?' * len(DECISIONS))}) ORDER BY id DESC", DECISIONS):
+        detail = json.loads(row["detail"])
+        o = orders.get(detail.get("ro_id"))
+        if me is not None and (o is None or o["technician"] != me):
+            continue
+        p = next((p for p in o["parts"] if p["name"] == detail.get("part")), None) if o else None
+        return (o, p) if p else None
+    return None
 

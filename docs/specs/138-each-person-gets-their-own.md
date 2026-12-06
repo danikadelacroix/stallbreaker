@@ -1,6 +1,6 @@
 # 138 Each person gets their own
 
-**Status:** Proposed · **Owner:** danikadelacroix · **Depends on:** 116, 122, 124, 125, 130, 134 · **Code:** `backend/who.py`, `backend/app.py`, `backend/roles.py`, `frontend/src/api.ts`, `frontend/src/session.ts`, `frontend/src/roles/Shell.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 122, 124, 125, 130, 134 · **Code:** `backend/who.py`, `backend/app.py`, `backend/roles.py`, `frontend/src/api.ts`, `frontend/src/session.ts`, `frontend/src/roles/Shell.tsx`
 
 ## Why
 
@@ -97,6 +97,23 @@ otherwise), and a technician not on the day is answered 401 like everywhere else
 | M1 | Rules 11 to 15 in the browser, as the three people, at 1440 and 375 px | manual |
 | M2 | Signed in as a technician, approving and resetting from the browser's console is refused | manual |
 | B1 | The frontend builds | `npm run build` in CI |
+
+## Where it stands
+
+Checked on 6 Dec 2026, locally in the app's browser pane. A1 to A11 pass. M1, at 1440 px: the
+sign-in page lists the people from the open list. As Pooja, the page shows the "Report it" card
+and no tracker; after her report the tracker reads "Your job RO-1013 is short of the water pump
+gasket kit", and after the plan "Local vendor has the order for the water pump gasket kit for
+your job RO-1013, due 11:30". Meera is sent her own four jobs and nothing about RO-1013; Diya is
+sent her changed job and "None of your jobs is stalled". The Activity page reads "Plan approved
+by Leela Nair" and "reported missing by Pooja Rao". After signing in as Diya and then as the
+service manager, the person menu offers Diya Mehta and Jaya Bose. The parts counter's three
+pages load with every request answered. A session for a technician who is not on the day lands
+on the sign-in page with nothing kept. At 375 px Pooja's page shows her changed plan, the
+tracker and her job. M2: signed in as Pooja, resetting, moving the clock, drafting a plan and
+reading the log, customers and stock from the console were each refused with "Only the service
+manager can do that" (or "the service manager or the parts counter"). Not checked: the dark
+theme (no styles changed), a real phone, and the live site. B1: `npm run build` passes.
 
 ## Out of scope
 

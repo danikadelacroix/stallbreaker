@@ -1,4 +1,6 @@
-import type { Customers, Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import type { Customers, Day, Feed, IntakeInfo, LateCheck, LogEntry, NoteReading, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import { go } from './router'
+import { getSession, signOut } from './session'
 
 // Each browser has its own demo day (spec 117): a random id, and the highest version of that day seen so far.
 // Both live in localStorage so every tab and role view in this browser shares them.
@@ -68,9 +70,14 @@ export function leaveSharedDay() {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Demo-Day': dayId(), 'X-Day-Version': String(knownVersion()) }
   if (dayIsShared()) headers['X-Day-Shared'] = '1'
+  // Every request says who is asking; the server decides from that what they may see and do (spec 138 rule 1).
+  const session = getSession()
+  if (session) headers['X-Role'] = session.role
+  if (session?.role === 'technician') headers['X-Person'] = session.technician ?? 'Pooja'
   const res = await fetch(path, { ...init, headers })
   const v = Number(res.headers.get('X-Day-Version'))
   if (v) seeVersion(v)
+  if (res.status === 401 && session) { signOut(); go('/', true) }  // the server no longer accepts this sign-in (spec 138 rule 15)
   if (!res.ok) {
     // The API explains refusals in a "detail" field; show that when it is there.
     const body = await res.json().catch(() => null)
@@ -78,18 +85,20 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(detail)
   }
   const body = await res.json() as T
-  remember(path, body)
+  // An answer that comes back after the person changed was theirs: it is not kept for the next (spec 138 rule 14).
+  if (JSON.stringify(getSession()) === JSON.stringify(session)) remember(path, body)
   return body
 }
 
 /** The last answers seen, so a page that opens after another paints at once and then refreshes (spec 130 rule 7). */
-export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null; today: Today | null; stock: Stock | null; customers: Customers | null; technicians: Technicians | null; feed: { who: string; feed: Feed } | null } =
-  { day: null, roles: null, log: null, precheck: null, today: null, stock: null, customers: null, technicians: null, feed: null }
+export const seen: { day: Day | null; roles: RolesNow | null; log: LogEntry[] | null; precheck: Precheck | null; today: Today | null; stock: Stock | null; customers: Customers | null; technicians: Technicians | null; feed: { who: string; feed: Feed } | null; people: People | null } =
+  { day: null, roles: null, log: null, precheck: null, today: null, stock: null, customers: null, technicians: null, feed: null, people: null }
 const isDay = (x: unknown): x is Day => !!x && typeof x === 'object' && 'orders' in x && 'store' in x
 function remember(path: string, body: unknown) {
   const inner = body && typeof body === 'object' ? body as { day?: unknown; precheck?: unknown } : {}
   if (isDay(body)) seen.day = body
   else if (isDay(inner.day)) seen.day = inner.day
+  if (path === '/api/people') seen.people = body as People
   if (path === '/api/roles') seen.roles = body as RolesNow
   if (path === '/api/log') seen.log = body as LogEntry[]
   if (path === '/api/today') seen.today = body as Today
@@ -99,11 +108,15 @@ function remember(path: string, body: unknown) {
   if (path === '/api/precheck') seen.precheck = body as Precheck
   else if (inner.precheck) seen.precheck = inner.precheck as Precheck
 }
+/** Forget what the last person's pages held, so nothing of theirs is painted for the next (spec 138 rule 14). */
+export function forgetPerson() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null; seen.today = null; seen.stock = null; seen.customers = null; seen.technicians = null; seen.feed = null }
 /** Forget what was seen: the day was left for another. */
-export function forgetSeen() { seen.day = null; seen.roles = null; seen.log = null; seen.precheck = null; seen.today = null; seen.stock = null; seen.customers = null; seen.technicians = null; seen.feed = null }
+export function forgetSeen() { forgetPerson(); seen.people = null }
 const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getDay = () => call<Day>('/api/day')
+/** The names on the sign-in page. Needs nobody to be signed in (spec 138 rule 2). */
+export const getPeople = () => call<People>('/api/people')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))
 export const resetDay = () => call<{ day: Day }>('/api/reset', post()).then((r) => r.day)
 export const getLog = () => call<LogEntry[]>('/api/log')
