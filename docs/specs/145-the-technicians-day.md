@@ -86,6 +86,12 @@ not yet mark when a part on its way is due on the bar itself; the line under it 
 Not checked: the dark theme, a real phone, the live site, and "Cancelled" on the parts
 counter's page, which has no Undo button yet (the request to open it again is accepted).
 
+On the live site, 6 Dec 2026, after the push: at Lakeside, Asha started RO-2007 and took it
+back, another technician starting it was refused (403), and Asha started it, finished it and
+took the finish back, each answered with the day as it then stood. "I need help" from Pooja on
+RO-1013 reached Main Street's service manager as "Pooja Rao · RO-1013"; the parts counter
+sending one was refused (403). The strip showed on Pooja's page in the dark theme.
+
 ## Out of scope
 
 A running-over flag does not move the technician's later jobs or warn their customers: the

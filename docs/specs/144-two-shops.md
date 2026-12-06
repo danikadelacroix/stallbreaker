@@ -79,6 +79,12 @@ Not checked: the live site, a shared link opened on a second device, the dark th
 An unnamed service manager or parts counter is still accepted in Main Street (rule 7), so that
 a browser signed in before this spec keeps working.
 
+On the live site, 6 Dec 2026, after the push: Lakeside opened with 24 orders from RO-2001 and
+its six technicians. Pooja asking for Lakeside's day and Lakeside's service manager asking for
+Main Street's were both answered 403 "You are not signed in to this shop."; Lakeside with no
+person named was 401. A flag sent in Main Street did not appear in Lakeside. A day saved in
+this browser before the push still opened as Main Street.
+
 ## Out of scope
 
 A view across both shops for the group. Stock moved or borrowed between the two shops: each
