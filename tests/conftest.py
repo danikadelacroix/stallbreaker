@@ -5,5 +5,5 @@ settings are blanked here, before backend/llm.py reads .env (it never overrides 
 """
 import os
 
-for name in ("LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"):
+for name in ("LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_VISION_MODEL"):
     os.environ[name] = ""
