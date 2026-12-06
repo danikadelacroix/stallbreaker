@@ -107,6 +107,10 @@ photo could not be read just now." The AI service answered 404 because the model
 the host ends in two stray characters. Nothing was reported. Reading a label on the live site
 is not working until that setting is corrected.
 
+The setting was corrected the same night. The same drawn label was then read by the vision
+model in 1.2 seconds as the water pump gasket kit on RO-1013, quoting the label's words, for
+Pooja to confirm. Still not checked: a photo of a real part label from a phone camera.
+
 ## Out of scope
 
 A reply from the service manager to a note. Notes from the parts counter. Photos added by anyone
