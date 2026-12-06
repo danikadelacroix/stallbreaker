@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
-import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, noticeDone, noticeUndo, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
+import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, moveUp, noticeDone, noticeUndo, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
 import { Board } from './Board'
@@ -191,7 +191,11 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
       panel={page !== 'schedule' ? undefined : (
         <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
           onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide(); setNotice('Marked.'); setUndoId(id) })}
-          onOrderAbove={() => void run(async () => { setDay((await orderPrecheck(true)).day); await refreshSide(); setNotice('Ordered. The schedule did not change.') })}>
+          onOrderAbove={() => void run(async () => { setDay((await orderPrecheck(true)).day); await refreshSide(); setNotice('Ordered. The schedule did not change.') })}
+          onMoveUp={(ro) => void run(async () => {
+            const r = await moveUp(ro); setDay(r.day); setSelectedId(ro); await refreshSide()
+            setNotice(r.moved.length > 1 ? `${ro} moved up. ${r.moved.slice(1).join(', ')} moved with it. Their technicians have been told.` : `${ro} moved up. Its technician has been told.`)
+          })}>
           <IntakePanel busy={busy} label="What were you told?" onMissing={(ro, part) => openStall(ro, part)} onLate={lateFromNote}
             onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
             onCannotSupply={(ro, part, ref) => otherSources(ro, part, ref, { cannot_supply: true })} />

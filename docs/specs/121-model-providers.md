@@ -8,7 +8,7 @@ The model reader of 112 has been ready for a while but has never been switched o
 to OpenRouter, and nobody had a key. Groq has a free plan for small models that support the strict
 answer shape the reader asks for, and OpenAI is cheap if a key is already paid for. Whichever is
 used, a model should read notes only if it reads them better than the rules do, on notes we did
-not write. Today the rules get 32 of the 40 outside notes.
+not write. Today the rules get 33 of the 40 outside notes (32 until spec 146).
 
 One note costs about 7,600 characters of prompt (the note plus the day's open repair orders),
 roughly 1,900 tokens, and a short answer. On 30 Nov 2026 Groq listed `openai/gpt-oss-20b` at

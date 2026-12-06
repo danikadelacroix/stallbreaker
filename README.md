@@ -70,7 +70,10 @@ stores, a vendor and an OEM depot) on a schedule board.
   for the 2.0"). The app works out which repair order and which part, shows what it
   understood with the exact words it relied on, and opens nothing until you confirm. It also
   reads a source's reply about a part already ordered ("north confirmed the tensioner",
-  "east can't get the pads for 1040") and leads to the same buttons as the job panel.
+  "east can't get the pads for 1040") and leads to the same buttons as the job panel. A delay
+  said as a length ("the kit will be an hour late") is added to the time the part was due, in
+  code, and a reply that names only the part ("the gasket kit comes at 12:30 now") is matched
+  to the one order it can mean (spec 146).
 - **Parts check.** The shelf stock is handed out to the open jobs in the order they start.
   Every job that will run short is listed, with whether a safe source can deliver before the
   job starts. One button orders those parts without touching the schedule.
@@ -104,6 +107,10 @@ stores, a vendor and an OEM depot) on a schedule board.
   in the running, the first one included at its new time, and says what each would cost.
   The log lists what a person must then do by hand: cancel with one source, order from the
   other. The app never contacts a source itself.
+- **A part comes early.** When a part is marked in before its job is due to start, the app
+  works out whether the job can finish sooner without making any other job later. If it can,
+  the service manager gets one item with the new start, bay and ready time and every job that
+  would move, and one button, "Move it up". Nothing moves until it is pressed (spec 146).
 - **Nothing is lost on refresh.** Every change is saved, including a stall that is still
   waiting for a decision.
 
@@ -227,13 +234,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 266 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day |
+| `tests/` | 277 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day, 11 on new times in plain words and a part that comes early |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 266 checks
+.venv/bin/python -m pytest -q                      # 277 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -301,18 +308,18 @@ part and any new arrival time all match, or if a note that cannot be read comes 
 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
-| Plain rules | 37 of 37 | 35 of 35 | **32 of 40** |
+| Plain rules | 37 of 37 | 35 of 35 | **33 of 40** |
 | `openai/gpt-oss-20b` on Groq | not run | not run | **32 of 40** |
 | `openai/gpt-oss-120b` on Groq | not run | not run | **36 of 40** |
 
 The first two columns flatter the rules: the same people wrote those notes and the rules. The
 last column is the one to quote. Those 40 notes were written by someone who saw only the day's
-jobs and parts, and nothing is tuned on them. Of the 8 misses, 4 came out as "unclear" (a person
+jobs and parts, and nothing is tuned on them. Of the 7 misses, 3 came out as "unclear" (a person
 picks the job by hand) and 4 were wrong readings a person has to catch on the confirm card. A
-model reader is scored on the same notes and has to beat 32 of 40 to be worth switching on.
+model reader is scored on the same notes and has to beat 33 of 40 to be worth switching on.
 
-Two open-weight models were scored through Groq's free plan on 2 Dec 2026. The smaller one only
-tied the rules, so it would not be switched on. The larger one read 36 and never chose a wrong
+Two open-weight models were scored through Groq's free plan on 2 Dec 2026. The smaller one read
+fewer notes than the rules, so it would not be switched on. The larger one read 36 and never chose a wrong
 job, part or time: of its 4 misses, 2 came out as "unclear" and 2 were notes it should have
 left alone. It is the default model, and it reads notes wherever a key is set. A third model,
 Qwen 3.8 27B, returned broken JSON for 19 of the 40 notes even in strict mode, so it has no

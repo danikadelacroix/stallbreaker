@@ -7,7 +7,7 @@ only: nothing here changes the day.
 """
 import json
 
-from . import notices, precheck, repo
+from . import db, notices, precheck, repo
 from .repo import clock
 
 NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician
@@ -25,6 +25,34 @@ def _lower(name):
 def _item(kind, order, part_id, part_name, text, **extra):
     return {"kind": kind, "ro_id": order["id"] if order else None, "part_id": part_id, "part_name": part_name,
             "technician": order["technician"] if order else None, "text": text, **extra}
+
+
+def _came_early(conn, orders):
+    """Jobs whose part came in before the plan expected it and that could finish sooner: the service manager's to move up
+    (spec 146 rule 9). Only what was worked out for the plan as it is now is shown."""
+    out = []
+    for row in conn.execute("SELECT * FROM early_offers WHERE plan_version = ? ORDER BY came_min, ro_id", (db.get_meta(conn, "plan_version", 1),)):
+        o, offer = orders.get(row["ro_id"]), json.loads(row["payload"])
+        if o is None or not offer.get("changes"):
+            continue
+        mine, others = offer["changes"][0], offer["changes"][1:]
+        was, to = mine["before"], mine["after"]
+        ready = f"ready at {clock(to['end_min'])}, not {clock(was['end_min'])} (promised {clock(mine['due'])})"
+        if offer.get("waiting_in_bay"):
+            where = (f"{o['id']} is waiting in {to['bay']} until {clock(was['start_min'])}: work can go on at {clock(to['start_min'])} "
+                     f"with {to['technician']}, and the car can be {ready}.")
+        else:
+            where = (f"{o['id']} is planned for {clock(was['start_min'])}: it can start at {clock(to['start_min'])} in {to['bay']} "
+                     f"with {to['technician']} and be {ready}.")
+        moves = [{"ro_id": c["ro_id"],
+                  "text": f"{c['ro_id']} moves from {c['before']['bay']} at {clock(c['before']['start_min'])} to {c['after']['bay']} at {clock(c['after']['start_min'])}"
+                          + (f" with {c['after']['technician']}" if c["after"]["technician"] != c["before"]["technician"] else "")}
+                 for c in others]
+        also = " ".join(m["text"] + "." for m in moves) or "No other job moves."
+        out.append({**_item("move_up", o, None, row["part"], f"The {_lower(row['part'])} came in at {clock(row['came_min'])}. {where} {also}",
+                            title=f"{o['id']} · can start {clock(to['start_min'])}", start_min=to["start_min"], end_min=to["end_min"],
+                            was_end_min=was["end_min"], bay=to["bay"], moves=moves), "technician": to["technician"]})
+    return out
 
 
 def now(conn, role="manager", me=None):
@@ -89,7 +117,7 @@ def now(conn, role="manager", me=None):
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += to_tell + fresh + to_plan
+    manager += _came_early(conn, orders) + to_tell + fresh + to_plan
     if check["over_limit"]:  # parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7)
         n, cost, limit = check["over_limit"], check["over_limit_cost"], check["spend_limit"]
         manager.append(_item("approve_spend", None, None, None,

@@ -488,7 +488,128 @@ def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
     if moved:
         _tell_after_receipt(conn, logged.lastrowid, now, ro_id, part, moved)
     db.bump_plan_version(conn)
+    if what == "received" and not moved:  # in before its job was due: the job may be able to go sooner (spec 146 rule 7)
+        conn.execute("INSERT OR REPLACE INTO early_offers (ro_id, part, came_min, plan_version, payload) VALUES (?, ?, ?, 0, '{}')", (ro_id, part, now))
+    refresh_early(conn)
     return True
+
+
+def _plan_moved(conn, ro_id, part):
+    """The other jobs moved by the last plan approved for this job's part; None when no plan was approved for it."""
+    for row in conn.execute("SELECT detail FROM audit_log WHERE kind IN ('stall_resolved', 'part_late_replanned', 'source_switched') ORDER BY id DESC"):
+        d = json.loads(row["detail"])
+        if d.get("ro_id") == ro_id and d.get("part") == part:
+            return [j for j in d.get("jobs_moved", []) if j != ro_id]
+    return None
+
+
+def _sooner(conn, ro_id, part, now):
+    """Where a job could go now that its part is in before the plan expected it (spec 146 rules 7, 8). Returns the jobs
+    that would move, as a plan's `changes` with this job first, and whether the car is waiting in its bay. None when the
+    job cannot finish sooner."""
+    others = _plan_moved(conn, ro_id, part)
+    if others is None or any(rid == ro_id for rid, _ in repo.parts_blocked(conn)):
+        return None
+    shop, jobs, live, pinned, blocks = repo.load_engine(conn)
+    cur = live.assign.get(ro_id)
+    held = conn.execute("SELECT 1 FROM segments WHERE ro_id = ? AND kind = 'hold' AND end_min > ?", (ro_id, now)).fetchone() is not None
+    if cur is None or cur.start <= now or (ro_id in pinned and not held):
+        return None
+    everyone = frozenset(j.id for j in jobs)
+
+    def solve(free, order):
+        prev, blks, stall = Plan(assign=dict(live.assign)), blocks, None
+        if held:  # the rest of the work goes on in the bay the car is in
+            prev, _, blks, done = _resume_context(conn, ro_id, now, live, pinned, blocks)
+            for rid, a in live.assign.items():
+                prev.assign.setdefault(rid, a)  # an overdue forecast stays where the plan has it: only the jobs named move
+            stall = Stall(ro_id, "received part", (Source("received", "Received", 0, 0),), done)
+        pins = everyone - free
+        plan = replan(shop, jobs, prev, now, stall, order=order, time_limit=SOLVE_SECONDS, pinned=pins, blocks=blks, deterministic=True)
+        if plan is None:
+            return None
+        mine = plan.assign[ro_id]
+        for tech, bay in ((cur.tech, cur.bay), (cur.tech, mine.bay), (mine.tech, cur.bay)):  # the same technician and bay where free
+            if (tech, bay) == (mine.tech, mine.bay) or (held and bay != mine.bay):
+                continue
+            kept = replace(plan, assign={**plan.assign, ro_id: Assign(mine.start, mine.end, tech, bay)})
+            try:
+                validate(shop, jobs, kept, now, prev, stall, pins, blks)
+            except AssertionError:
+                continue
+            return kept
+        validate(shop, jobs, plan, now, prev, stall, pins, blks)
+        return plan
+
+    alone = solve(frozenset({ro_id}), ("sumend",))
+    best = alone
+    free = frozenset(j for j in others if j in live.assign and live.assign[j].start > now and j not in pinned
+                     and not any(rid == j for rid, _ in repo.parts_blocked(conn)))
+    if free:  # the jobs that plan moved may move again, as long as none ends later than it does now
+        both = solve(free | {ro_id}, ("late", "tard", "sumend", "moves"))
+        if (both is not None and all(both.assign[j].end <= live.assign[j].end for j in free)
+                and (alone is None or both.assign[ro_id].end < alone.assign[ro_id].end)):
+            best = both
+    if best is None or best.assign[ro_id].end >= cur.end:
+        return None
+    by = {j.id: j for j in jobs}
+    moved = [ro_id] + sorted(j for j in free if best.assign[j] != live.assign[j])
+    changes = [{"ro_id": j, "description": by[j].desc, "due": by[j].due, "before": _as_dict(live.assign[j]), "after": _as_dict(best.assign[j])}
+               for j in moved]
+    return changes, held
+
+
+def refresh_early(conn):
+    """Work every open offer out again for the plan and the clock as they are now; one that is no use any more goes
+    (spec 146 rule 10). Does not commit."""
+    now, version = db.get_meta(conn, "now_min", 0), db.get_meta(conn, "plan_version", 1)
+    for row in conn.execute("SELECT * FROM early_offers WHERE plan_version != ?", (version,)).fetchall():
+        found = _sooner(conn, row["ro_id"], row["part"], now)
+        if found is None:
+            conn.execute("DELETE FROM early_offers WHERE ro_id = ?", (row["ro_id"],))
+        else:
+            conn.execute("UPDATE early_offers SET plan_version = ?, payload = ? WHERE ro_id = ?",
+                         (version, json.dumps({"changes": found[0], "waiting_in_bay": found[1]}), row["ro_id"]))
+
+
+def move_up(conn, ro_id, by=None):
+    """The service manager takes the offer: the job goes where it can finish soonest from this moment (spec 146 rule 11).
+    Returns the jobs that moved, this one first."""
+    row = conn.execute("SELECT * FROM early_offers WHERE ro_id = ?", (ro_id,)).fetchone()
+    now = db.get_meta(conn, "now_min", 0)
+    found = _sooner(conn, ro_id, row["part"], now) if row else None
+    if found is None:
+        raise StallError(409, f"{ro_id} cannot finish sooner than it is planned now. Nothing changed.")
+    changes, held = found
+    mine, part = changes[0], row["part"]
+    _apply_assignments(conn, {c["ro_id"]: c["after"] for c in changes})
+    if held:
+        conn.execute("UPDATE segments SET end_min = ? WHERE ro_id = ? AND kind = 'hold'", (mine["after"]["start_min"], ro_id))
+    logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'moved_up', ?)",
+                          (now, json.dumps({"ro_id": ro_id, "part": part, "came_min": row["came_min"], **mine["after"],
+                                            "was_start_min": mine["before"]["start_min"], "was_end_min": mine["before"]["end_min"],
+                                            "jobs_moved": [c["ro_id"] for c in changes[1:]], **_by(by)})))
+    stalled = {"ro_id": ro_id, "description": mine["description"], "part_name": part, "in_progress": held, "job": mine["after"],
+               "note": f" The {part[:1].lower() + part[1:]} came in at {repo.clock(row['came_min'])}."}
+    vehicles = {r["id"]: r["vehicle"] for r in conn.execute("SELECT id, vehicle FROM repair_orders")}
+    messages = []
+    for c in changes:  # each customer hears the new time, or nothing when the car is ready by its promise after all
+        ro, end, heard = c["ro_id"], c["after"]["end_min"], notices.told_or_waiting(conn, c["ro_id"])
+        if heard is None or end == c["before"]["end_min"]:
+            continue
+        if end > c["due"]:
+            text = words.customer_message(vehicles[ro], ro, c["due"], end, ro == ro_id)
+        elif heard == "told":
+            text = words.sooner_message(vehicles[ro], ro, end)
+        else:
+            notices.nothing_to_tell(conn, ro)
+            continue
+        messages.append({"ro_id": ro, "vehicle": vehicles[ro], "written_by": words.FIXED, "text": text})
+    notices.after_receipt(conn, logged.lastrowid, now, changes, stalled, messages)
+    conn.execute("DELETE FROM early_offers WHERE ro_id = ?", (ro_id,))
+    db.bump_plan_version(conn)
+    refresh_early(conn)
+    return [c["ro_id"] for c in changes]
 
 
 def receive_many(conn, items, by=None):

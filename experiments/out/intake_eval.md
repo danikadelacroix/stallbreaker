@@ -5,7 +5,7 @@ any new arrival time all match, or if a note that cannot be read comes out as un
 
 | Reader | Our notes, used for tuning | Our notes, held out | Notes written by someone else |
 |---|---|---|---|
-| rules | 37 of 37 | 35 of 35 | **32 of 40** |
+| rules | 37 of 37 | 35 of 35 | **33 of 40** |
 | model: openai/gpt-oss-20b | not run | not run | **32 of 40** |
 | model: openai/gpt-oss-120b | not run | not run | **36 of 40** |
 
@@ -15,6 +15,6 @@ nothing is ever tuned on them. A model reads notes in the app only if it gets mo
 
 - model: openai/gpt-oss-20b on Groq, run on 2026-12-02 on the outside notes only: about 2,700 tokens in and 97 out per note, as the provider counted them; waited for a busy provider 42 times.
 - model: openai/gpt-oss-120b on Groq, run on 2026-12-02 on the outside notes only: about 2,700 tokens in and 162 out per note, as the provider counted them; waited for a busy provider 47 times.
-- rules, misses on outside notes: said 'unclear' 4 times (safe: a person picks the job by hand), read the wrong job, part or time 2 times, and offered to open a note it should not have 2 times (a person has to catch these on the confirm card).
+- rules, misses on outside notes: said 'unclear' 3 times (safe: a person picks the job by hand), read the wrong job, part or time 2 times, and offered to open a note it should not have 2 times (a person has to catch these on the confirm card).
 - model: openai/gpt-oss-20b, misses on outside notes: said 'unclear' 5 times (safe: a person picks the job by hand), read the wrong job, part or time 2 times, and offered to open a note it should not have 1 times (a person has to catch these on the confirm card).
 - model: openai/gpt-oss-120b, misses on outside notes: said 'unclear' 2 times (safe: a person picks the job by hand), read the wrong job, part or time 0 times, and offered to open a note it should not have 2 times (a person has to catch these on the confirm card).

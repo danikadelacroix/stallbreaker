@@ -189,7 +189,7 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
@@ -198,6 +198,8 @@ export interface TodoItem {
   notice_id?: number; title?: string; written_by?: string
   /** Which of the four one-tap items a flag is (spec 145). */
   what?: FlagKind
+  /** For a job whose part came early (spec 146): when it would be ready, when it is ready now, where, and what else moves. */
+  end_min?: number; was_end_min?: number; bay?: string; moves?: { ro_id: string; text: string }[]
   source_name?: string; arrives_min?: number; chase?: 'no_answer' | 'not_here' | null
   /** Which order a parts item is about, so an answer cannot land on a newer order for the same part. */
   request?: SupplierRef

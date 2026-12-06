@@ -61,7 +61,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [143 A note is data, never an instruction](143-a-note-is-data-never-an-instruction.md) | Built | `tests/test_guard.py` |
 | [144 Two shops](144-two-shops.md) | Built | `tests/test_shops.py` |
 | [145 The technician's day: take it back, say more, see it all](145-the-technicians-day.md) | Built | `tests/test_tech_day.py` |
-| [146 A new time said in plain words, and a part that comes early](146-a-new-time-and-an-early-part.md) | In progress | `tests/test_early.py` |
+| [146 A new time said in plain words, and a part that comes early](146-a-new-time-and-an-early-part.md) | Built | `tests/test_early.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

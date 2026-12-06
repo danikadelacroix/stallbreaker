@@ -51,9 +51,12 @@ CREATE TABLE IF NOT EXISTS job_marks (ro_id TEXT PRIMARY KEY, started_min INTEGE
 CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, ro_id TEXT NOT NULL, at_min INTEGER NOT NULL, by_name TEXT, image BLOB NOT NULL);
 -- A repair order added during the day (spec 142), in the order they were added. The shelf's stock serves these last.
 CREATE TABLE IF NOT EXISTS added_orders (ro_id TEXT PRIMARY KEY, added_min INTEGER NOT NULL, by_name TEXT);
+-- A part came in before its job was due to start, and the job could finish sooner (spec 146): what the service manager
+-- is offered, as worked out for one version of the plan.
+CREATE TABLE IF NOT EXISTS early_offers (ro_id TEXT PRIMARY KEY, part TEXT NOT NULL, came_min INTEGER NOT NULL, plan_version INTEGER NOT NULL, payload TEXT NOT NULL);
 """
 TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders", "early_offers"]
 
 
 def connect(path=None):

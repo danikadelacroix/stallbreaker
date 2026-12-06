@@ -42,6 +42,18 @@ _SOMETHING_WRONG = re.compile(r"\b(no|none|not|missing|need|needs|out of|wrong|s
 _IT_IS_FINE = re.compile(r"^\W*(?:is|are|was|were)?\s*(?:ok|okay|fine|good|here|in stock|arrived|off)\b")
 _RUNNING_LATE = re.compile(r"\b(late|delayed|won'?t be here|not here (?:till|until)|now coming|coming at|eta|pushed|till|until)\b")
 _CLOCK = re.compile(r"\b(\d{1,2})[:.](\d{2})\s*(am|pm)?|\b(\d{1,2})\s*(am|pm)\b")
+# A delay said as a length (spec 146 rules 1 to 3): "an hour late", "delayed 45 minutes", "in half an hour", "2h late".
+_COUNT = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "couple of": 2, "a couple of": 2}
+_LENGTH = re.compile(r"\b(?:(?P<half>half an? hour|a half hour)"
+                     r"|(?P<n>\d+(?:\.\d+)?|a couple of|couple of|an?|one|two|three|four|five|six)\s*(?P<more>more\s+)?"
+                     r"(?P<unit>hours?|hrs?|minutes?|mins?|(?<=\d)h|(?<=\d)m)\b"
+                     r"(?:\s*(?:and\s+)?(?:(?P<and_half>a half)|(?P<and_min>\d{1,2})(?:\s*(?:minutes?|mins?))?(?![:.\d])\b))?)")
+_LATE_BEFORE = re.compile(r"\b(?:late|delayed|delay|behind|pushed(?: back)?|slipped|held up|set back)(?:\s+(?:by|about|around|of|another|roughly|some))*\s*$")
+_LATE_AFTER = re.compile(r"^\s*(?:late|later|behind|delay|delayed|overdue)\b")
+_FROM_NOW_BEFORE = re.compile(r"\b(?:in|within|another|give it)(?:\s+(?:about|around|roughly|another|maybe))*\s*$")
+_FROM_NOW_AFTER = re.compile(r"^\s*(?:more|away|out|from now|yet)\b")
+# Words that put a clock time with a part's arrival, for a note that names no repair order (spec 146 rule 5).
+_ARRIVES = re.compile(r"\b(?:comes?|coming|arriv\w+|due|now|expected|be here|get here|here (?:at|by)|deliver\w*|eta)\b")
 # A source's reply about a part already ordered (spec 114). A later time wins, then cannot supply, here, confirmed.
 _CANNOT = re.compile(r"\b(?:can'?t|cannot|unable to|won'?t be able to)\s+(?:\w+\s+){0,2}?(?:get|supply|send|find|source|deliver|ship)\b"
                      r"|\bnone left\b|\bno stock\b|\bout of stock\b|\bsold out\b|\b(?:don'?t|doesn'?t) have\b|\bnot coming\b|\bcancell?ed\b")
@@ -214,16 +226,55 @@ def _pick_part(note, mentions):
     return best
 
 
-def _clock_time(note, now):
-    """The first clock time after the words that say something is late, as minutes after 08:00."""
-    cue = _RUNNING_LATE.search(note)
-    m = _CLOCK.search(note, cue.end() if cue else 0) or _CLOCK.search(note)
+def _minutes(m):
+    """A clock time the note gives, as minutes after 08:00; None when there is none."""
     if not m:
         return None
     hour, minute, half = (int(m.group(1)), int(m.group(2)), m.group(3)) if m.group(1) else (int(m.group(4)), 0, m.group(5))
     if half == "pm" and hour < 12 or half is None and hour < 8:  # a shop that opens at 08:00: "2:15" means the afternoon
         hour += 12
     return (hour - 8) * 60 + minute
+
+
+def _clock_time(note, now):
+    """The first clock time after the words that say something is late, as minutes after 08:00."""
+    cue = _RUNNING_LATE.search(note)
+    return _minutes(_CLOCK.search(note, cue.end() if cue else 0) or _CLOCK.search(note))
+
+
+def _delay(note):
+    """A delay the note gives as a length, and what it counts from: (minutes, "due" or "now"). None when the words around
+    the length do not say it is a delay: "the job takes 2 hours" gives no new time (spec 146 rules 1 to 3)."""
+    for m in _LENGTH.finditer(note):
+        if m.group("half"):
+            minutes = 30
+        else:
+            n = m.group("n")
+            hours = m.group("unit").startswith("h")
+            minutes = (float(n) if n[0].isdigit() else _COUNT[n]) * (60 if hours else 1)
+            if hours:
+                minutes += 30 if m.group("and_half") else int(m.group("and_min") or 0)
+        before, after = note[:m.start()], note[m.end():]
+        if not 5 <= minutes <= 480 or re.match(r"\s*ago\b", after):
+            continue
+        if _LATE_BEFORE.search(before) or _LATE_AFTER.match(after):
+            return int(round(minutes)), "due"
+        if m.group("more") or _FROM_NOW_BEFORE.search(before) or _FROM_NOW_AFTER.match(after):
+            return int(round(minutes)), "now"
+    return None
+
+
+def _after(delay, now, due):
+    """The time a delay comes to: counted from when the part was due, or from now."""
+    minutes, counted_from = delay
+    return now + minutes if counted_from == "now" else None if due is None else due + minutes
+
+
+def _new_time(note, now, due):
+    """The new arrival time a note gives for an ordered part: a clock time, or its delay as a length."""
+    at = _clock_time(note, now)
+    delay = _delay(note) if at is None else None
+    return _after(delay, now, due) if delay else at
 
 
 def _named_source(note):
@@ -260,9 +311,47 @@ def _read_reply(conn, note, text, orders, now):
     reading = {"kind": says, "ro_id": order["id"], "part_id": need["part_id"], "arrives_min": None,
                "quote": text[c0:c1].strip(" ,;.-:"), "why_unclear": None, "source_id": source}
     if says != "received":  # "can't get it till 14:00" and "confirmed for 12:40" both give a new time
-        at = _clock_time(note, now)
+        at = _new_time(note, now, need["request"]["arrives_min"])
         if at is not None and need["request"]["arrives_min"] is not None and at > need["request"]["arrives_min"]:
             reading.update(kind="late_part", arrives_min=at)
+    return check(conn, reading, text)
+
+
+def _only_a_new_time(conn, note, text, orders, now, speaker=None):
+    """Read a note that only gives a later time for a part already ordered, whether or not it names the repair order:
+    "the gasket kit comes at 12:30 now", "gasket kit for 1013 delayed 45 minutes" (spec 146 rule 5). None when it is not one."""
+    cands, why = _order_candidates(note, orders)
+    if not cands:
+        if why and why.startswith("There is no open"):
+            return None
+        cands = orders  # such a note often names only the part and the source
+    waiting = lambda p: p["request"] and p["request"]["state"] != "received"
+    mentions = _part_mentions(note, sorted({p["part_id"] for o in cands for p in o["parts"] if waiting(p)}))
+    named = {pid for _, _, pid in mentions}
+    matches = [(o, p) for o in cands for p in o["parts"] if waiting(p) and p["part_id"] in named]
+    source = _named_source(note)
+    if source:  # if none fits the source, keep them: check() then says where the part was really ordered from
+        matches = [m for m in matches if m[1]["request"]["source_id"] == source] or matches
+    if speaker:  # a technician means their own job first
+        matches = [m for m in matches if m[0]["technician"] == speaker] or matches
+    if not matches:
+        return None
+    order, need = matches[0]
+    start, end = next((s, e) for s, e, pid in mentions if pid == need["part_id"])
+    c0, c1 = _clause(note, start, end)
+    due, delay = need["request"]["arrives_min"], _delay(note)
+    if delay:
+        at = _after(delay, now, due)
+    elif _RUNNING_LATE.search(note):
+        at = _clock_time(note, now)
+    else:  # a bare clock time counts only when it sits with the part and with a word for arriving
+        at = _minutes(_CLOCK.search(note, c0, c1)) if _ARRIVES.search(note[c0:c1]) else None
+    if at is None or due is None or at <= due:
+        return None
+    if len(matches) > 1:
+        return unclear("More than one ordered part fits this note. Add the repair order number.")
+    reading = {"kind": "late_part", "ro_id": order["id"], "part_id": need["part_id"], "arrives_min": at,
+               "quote": text[c0:c1].strip(" ,;.-:"), "why_unclear": None, "source_id": source}
     return check(conn, reading, text)
 
 
@@ -278,6 +367,14 @@ def read_with_rules(conn, text, speaker=None):
     reply = _read_reply(conn, note, text, orders, now)
     if reply is not None:
         return reply
+    report = _read_report(conn, note, text, orders, now, speaker)
+    if report["kind"] == "unclear":  # only a note nothing else could read is tried as a new time (spec 146 rule 6)
+        return _only_a_new_time(conn, note, text, orders, now, speaker) or report
+    return report
+
+
+def _read_report(conn, note, text, orders, now, speaker):
+    """Read a note as a technician's report: a part of a job is missing or wrong, or will be late."""
     cands, why = _order_candidates(note, orders, speaker)
     if not cands:
         return unclear(why)
@@ -422,6 +519,13 @@ def _from_model(conn, answer, text, speaker=None):
     reading.setdefault("arrives_min", None)
     if reading.get("kind") == "unclear":
         return None, "the model could not read the note"
+    note = text.lower()
+    delay = _delay(note) if reading.get("kind") == "late_part" and not _CLOCK.search(note) else None
+    if delay:  # a delay said as a length is added up in code, not by the model (spec 146 rule 4)
+        req = next((p["request"] for o in _open_orders(conn) if o["id"] == reading.get("ro_id")
+                    for p in o["parts"] if p["part_id"] == reading.get("part_id")), None)
+        at = _after(delay, db.get_meta(conn, "now_min", 0), req["arrives_min"] if req else None)
+        reading["arrives_min"] = at if at is not None else reading["arrives_min"]
     checked = check(conn, reading, text)
     if checked["kind"] == "unclear":
         return None, "the model's answer failed a check: " + checked["why_unclear"]

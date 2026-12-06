@@ -95,6 +95,18 @@ def after_receipt(conn, log_id, now, changes, stalled, messages):
                      (now, log_id, CUSTOMER, m["ro_id"], f"{m['ro_id']} · {m['vehicle']}", m["text"], m["written_by"]))
 
 
+def told_or_waiting(conn, ro_id):
+    """What the job's customer has heard about a late car: 'told', 'waiting' (a message not given yet), or None."""
+    row = conn.execute("SELECT done_min FROM notices WHERE kind = ? AND ro_id = ? AND closed_because IS NULL ORDER BY id DESC LIMIT 1",
+                       (CUSTOMER, ro_id)).fetchone()
+    return None if row is None else "waiting" if row["done_min"] is None else "told"
+
+
+def nothing_to_tell(conn, ro_id):
+    """The car is ready by its promise again: a message not given yet is closed (spec 146 rule 11). Does not commit."""
+    _replace_open(conn, CUSTOMER, ro_id, None)
+
+
 def note(conn, now, sender, name, text, ro_id):
     """A technician's note for the service manager, as written (spec 140 rules 1 to 4). `ro_id` is the job it can only
     mean, or None. Returns the notice's id. Does not commit."""

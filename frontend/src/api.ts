@@ -149,6 +149,8 @@ const post = (body?: unknown): RequestInit => ({ method: 'POST', body: body === 
 export const getDay = () => call<Day>('/api/day')
 /** The job has been started, said by its technician or the service manager (spec 139). */
 export const startJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/start`, post()).then((r) => r.day)
+/** A part came in early: move its job to where it can finish soonest (spec 146). */
+export const moveUp = (ro_id: string) => call<{ moved: string[]; day: Day }>(`/api/jobs/${ro_id}/move-up`, post())
 /** The job is done. */
 export const finishJob = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_id}/done`, post()).then((r) => r.day)
 /** The names on the sign-in page. Needs nobody to be signed in (spec 138 rule 2). */

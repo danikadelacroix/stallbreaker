@@ -92,6 +92,9 @@ def _line(role, technician, kind, d, owner, my_jobs, me=None):
             return "part_received", ro, f"The {part} for {ro} is here.", "schedule" if role == "manager" else "jobs"
         if d["answer"] == "received" and role == "parts" and d.get("by") and d["by"] != me:  # somebody else took it in (spec 141 rule 9)
             return "part_received", ro, f"The {part} for {ro} is here, said {d['by']}.", "parts"
+    if kind == "moved_up" and role == "manager":  # a part came early and its job was moved up (spec 146)
+        ro = d["ro_id"]
+        return kind, ro, f"{ro} moved up to {clock(d['start_min'])} in {d['bay']}: the {_lower(d['part'])} came in early. Ready {clock(d['end_min'])}.", "schedule"
     if kind == "part_late_plan_holds" and role == "manager":
         ro = d["ro_id"]
         return "part_late", ro, f"The {_lower(d['part'])} for {ro} is now due {clock(d['arrives_min'])}, not {clock(d['old_arrives_min'])}. The plan holds.", "today"

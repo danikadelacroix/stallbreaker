@@ -127,6 +127,14 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'moved_up') {
+            const moved = Array.isArray(d.jobs_moved) ? (d.jobs_moved as string[]) : []
+            return (
+              <li key={e.id}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: moved up{d.by ? ` by ${String(d.by)}` : ''} after the {String(d.part).toLowerCase()} came in at {clock(Number(d.came_min))}. Now {String(d.bay)} at {clock(Number(d.start_min))}, ready {clock(Number(d.end_min))}, not {clock(Number(d.was_end_min))}; {moved.length ? `moved ${moved.join(', ')}` : 'no other job moved'}.</p>
+              </li>
+            )
+          }
           if (e.kind === 'flag_sent') {
             return (
               <li key={e.id}>

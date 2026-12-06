@@ -1,6 +1,6 @@
 # 146 A new time said in plain words, and a part that comes early
 
-**Status:** In progress · **Owner:** danikadelacroix · **Depends on:** 114, 121, 125, 127, 141 · **Code:** `backend/intake.py`, `backend/stalls.py`, `backend/roles.py`, `backend/app.py`, `frontend/src/Inbox.tsx`
+**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 114, 121, 125, 127, 141 · **Code:** `backend/intake.py`, `backend/stalls.py`, `backend/roles.py`, `backend/app.py`, `frontend/src/Inbox.tsx`
 
 ## Why
 
@@ -93,4 +93,27 @@ between the receipt and the answer.
 
 ## Where it stands
 
-Being built on 7 Dec 2026.
+Checked on 7 Dec 2026, locally in the app's browser pane, on the demo day at 10:30 with the
+gasket kit for RO-1013 on its way from the local vendor, due 11:30. A1 to A12 pass.
+
+- Rules 1, 4: "vendor called, gasket kit will be an hour late" was read by the model in use as
+  arriving 12:30. Before, the same model answered 11:30.
+- Rules 3, 5: with the provider too busy to answer, the rules read "local vendor says the gasket
+  kit comes at 12:30 now" as RO-1013's kit arriving 12:30, and "gasket kit for 1013 delayed 45
+  minutes" as 12:15. Both came back unclear before.
+- Rule 6: all 112 test notes and the 20 hostile notes were read before and after the change and
+  compared. Two outside notes differ, and both were unclear before: one still is, with a better
+  reason, and one now reads right. The rules' score on the outside notes is 33 of 40, from 32.
+  No rule was written with those notes in view.
+- Rules 7 to 11 (M1): the parts counter pressed "It is here" at 10:30. The service manager's
+  list opened with "Part came early · RO-1013 · can start 10:30": Bay 7 with Pooja, ready 13:30
+  and not 14:30, RO-1024 back to Bay 4 at 11:20. "Move it up" put both jobs there, the count of
+  missed promises went from 1 to 0, the message for the customer left the list, and Pooja's
+  page showed "Start job" for RO-1013 with the new time. The log says who moved it.
+- Rule 8 at 375 px: with the car already on the lift at 11:00 and held until 12:00, the item
+  read "work can go on at 11:00 with Pooja ... No other job moves."
+
+Not done: the item is not worked out again after a change to the plan other than the clock or a
+receipt (a new order, a stock count, another plan approved); it is hidden until the next of
+those two. The parts counter and the technician are not told that an early part is waiting on
+the service manager.

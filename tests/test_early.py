@@ -193,9 +193,9 @@ def test_who_may_move_it_up():
 def test_the_offer_goes_when_it_is_no_use():
     kit_ordered()
     kit_is_here()
-    clock(180)  # half an hour on, the job could still go on sooner than 11:30
+    clock(180)  # half an hour on, Bay 7 is no longer free for long enough: the best left is ten minutes sooner
     (offer,) = offers()
-    assert offer["start_min"] == 180 and offer["end_min"] == 360 and "11:00" in offer["text"]
+    assert offer["start_min"] == 200 and offer["end_min"] == 380 < offer["was_end_min"] and "11:20" in offer["text"]
     clock(210)  # its planned start is here
     assert offers() == []
     post("/api/jobs/RO-1013/move-up", status=409)

@@ -366,17 +366,18 @@ def test_a_model_reads_only_after_it_beats_the_rules(monkeypatch, tmp_path):
     note = "the explorer Pooja is on has no gasket kit"
     model = StandIn({"kind": "missing_part", "ro_id": "RO-1013", "part_id": "WTR-GSK", "arrives_min": None, "quote": "has no gasket kit"})
     monkeypatch.setattr(llm, "reader", lambda: model)
+    rules = json.load(open(intake.EVAL_FILE))["rules"]["outside"]["right"]  # what the rules get today, whatever that is
     monkeypatch.setattr(intake, "EVAL_FILE", str(tmp_path / "no-such-file.json"))
     got, info = read(note), client.get("/api/intake/info").json()
     assert got["read_by"] == "rules" and model.sent == [], "an unscored model is sent no note"
     assert info["reader"] == "rules" and info["sends_notes_out"] is False and "not been scored" in info["model_off_because"]
-    scored(monkeypatch, tmp_path, "stand-in", 32)  # the same as the rules: not enough
+    scored(monkeypatch, tmp_path, "stand-in", rules)  # the same as the rules: not enough
     got, info = read(note), client.get("/api/intake/info").json()
     assert got["read_by"] == "rules" and model.sent == []
-    assert "32 of 40" in info["model_off_because"]
+    assert f"{rules} of 40" in info["model_off_because"]
     scored(monkeypatch, tmp_path, "another-model", 40)  # a score for a different model does not count
     assert read(note)["read_by"] == "rules" and model.sent == []
-    scored(monkeypatch, tmp_path, "stand-in", 33)
+    scored(monkeypatch, tmp_path, "stand-in", rules + 1)
     got, info = read(note), client.get("/api/intake/info").json()
     assert got["read_by"] == "model: stand-in" and len(model.sent) == 1
     assert info["reader"] == "model: stand-in" and info["sends_notes_out"] is True and info["model_off_because"] is None

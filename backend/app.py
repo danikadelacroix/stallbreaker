@@ -265,6 +265,8 @@ def set_clock(body: Clock):
     if db.get_meta(conn(), "now_min", 0) != body.now_min:
         db.set_meta(conn(), "now_min", body.now_min, commit=False)
         db.bump_plan_version(conn())  # a plan drafted at another time of day must not be approved
+        stalls.refresh_early(conn())  # a job offered an earlier slot is offered the one that fits this time (spec 146 rule 10)
+        conn().commit()
     return repo.day(conn())
 
 
@@ -618,6 +620,15 @@ def unstart_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
 def unfinish_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
     """Take back that the job is done."""
     return _mark(marks.undone, ro_id, request, c)
+
+
+@app.post("/api/jobs/{ro_id}/move-up")
+@one_at_a_time
+def move_job_up(ro_id: str = RO_ID, c: who.Caller = who.MANAGER):
+    """A part came in early and the service manager moves its job up (spec 146 rules 9, 11, 12)."""
+    with conn() as day_conn:
+        moved = _guard(lambda: stalls.move_up(day_conn, ro_id, who.name(day_conn, c)))
+        return {"moved": moved, "day": repo.day(day_conn)}
 
 
 @app.post("/api/precheck/order")

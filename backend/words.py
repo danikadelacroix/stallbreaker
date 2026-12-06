@@ -49,6 +49,12 @@ def customer_message(vehicle, ro_id, promise_min, end_min, waiting_for_part):
             f"It will be ready at {clock(end_min)}, not {clock(promise_min)} as promised. We are sorry for the delay.")
 
 
+def sooner_message(vehicle, ro_id, end_min):
+    """The fixed wording for a customer who was told a later time, when the part came in early (spec 146 rule 11)."""
+    return (f"Good news on your {vehicle} ({ro_id}): the part came in sooner than expected. "
+            f"It will be ready at {clock(end_min)}.")
+
+
 def who_to_tell(p, opt):
     """Customers whose promise this plan newly misses. One whose time still depends on another unconfirmed part gets no message yet."""
     provisional = {part["ro_id"] for part in opt.get("unresolved_parts", [])}
