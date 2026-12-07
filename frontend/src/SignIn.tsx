@@ -23,7 +23,7 @@ function ProductShot() {
         <div className="shot-top">
           <b>Schedule</b>
           <span className="shot-chip">Demo 10:30</span>
-          <span className="shot-who"><span className="shot-av">LN</span>Leela Nair</span>
+          <span className="shot-who"><span className="shot-av" />Service manager</span>
         </div>
         <div className="shot-body">
           <div className="shot-panel">
@@ -105,17 +105,18 @@ export function SignIn({ joined = false }: { joined?: boolean }) {
       <section className="signin-brand">
         <Wordmark size={32} />
         <p className="signin-line">Keep the service day moving when a part goes missing.</p>
+        <p className="signin-for">One plan for a car dealership’s service manager, technicians and parts counter.</p>
         <ProductShot />
       </section>
       <main className="signin-main">
         <div className="signin-top">
           <span className="signin-wordmark"><Wordmark /></span>
-          <span className="demo-tag still">Demo environment</span>
           <ThemeToggle />
         </div>
         <div className="signin-card">
           <h1>Sign in to {shops?.find((x) => x.id === shop)?.name ?? day?.store.name ?? 'your shop'}</h1>
-          <p className="signin-sub">Pick your shop, then who you are. No account needed.</p>
+          <p className="signin-for small">One plan for a car dealership’s service manager, technicians and parts counter.</p>
+          <p className="signin-sub">Pick your shop, then who you are.</p>
           {shops && shops.length > 1 && (
             <div className="signin-shops" role="radiogroup" aria-label="Shop">
               {shops.map((x) => (
@@ -137,7 +138,7 @@ export function SignIn({ joined = false }: { joined?: boolean }) {
               </details>
             </>
           )}
-          <p className="signin-note">The shop and its data are simulated.</p>
+          <p className="signin-note">Demo sign-in: the shop and its data are simulated. In a dealership this is the dealer’s own sign-in.</p>
         </div>
       </main>
     </div>

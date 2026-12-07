@@ -371,6 +371,7 @@ dispatch rule. Times were measured on one laptop and will vary from run to run.
 
 - Signing in picks a person and nothing proves it. The server enforces what each role may
   see and do (spec 138), but anyone can sign in as anyone until a real sign-in is plugged in.
+  In a dealership that is the dealer system's own sign-in; `backend/who.py` is where it goes.
 - The two shops share nothing but the parts catalogue, the job types and the sources. There is
   no view across both for the group, and no stock is moved between them. Which shop a person
   belongs to is a list in the code, not something a shop's owner can edit.

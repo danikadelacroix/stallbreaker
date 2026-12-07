@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import './shell.css'
-import type { Day, Feed, FeedItem, Journey, RolesNow, TodoItem } from '../types'
-import { clock, dayKey, getFeed, lastFeed } from '../api'
+import type { Day, Feed, FeedItem, Journey, RolesNow, ShopInfo, TodoItem } from '../types'
+import { clock, dayKey, getFeed, getShops, lastFeed, setShop, shopId } from '../api'
 import { usePoll } from '../usePoll'
 import { Logo } from '../Logo'
 import { ThemeToggle } from '../theme'
@@ -109,7 +109,7 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
             <h1>{title}</h1>
           </div>
           <div className="top-tools">
-            <DemoMenu day={day}>{demo}</DemoMenu>
+            <DemoMenu day={day} who={who}>{demo}</DemoMenu>
             <Bell key={`${role}-${who.technician ?? ''}`} role={role} technician={who.technician} waiting={waiting} to={todoPage(role)} />
             <ThemeToggle />
             <PersonMenu day={day} who={who} />
@@ -143,8 +143,11 @@ function usePop() {
 }
 
 /** The demo tag: the shop's clock, and the things only a demo has (spec 130 rule 10). */
-function DemoMenu({ day, children }: { day: Day; children?: ReactNode }) {
+function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: ReactNode }) {
   const pop = usePop()
+  // Seeing the day as somebody else is a thing only a demo has, so it sits here and not in the person's own menu (spec 149 rule 3).
+  const others = mainPeople(day).filter((p) => !(p.role === who.role && p.technician === who.technician))
+  const as = (p: Person) => { pop.setOpen(false); signIn(p.role, p.technician, p.id); go(HOME[p.role]) }
   return (
     <div className="pop-wrap" ref={pop.ref}>
       <button type="button" className="demo-tag" aria-expanded={pop.open} aria-label={`Demo environment, shop time ${clock(day.now_min)}`}
@@ -156,6 +159,12 @@ function DemoMenu({ day, children }: { day: Day; children?: ReactNode }) {
         <p className="pop-h">Demo environment</p>
         <p className="pop-text">The shop and its data are simulated.</p>
         {children}
+        <p className="pop-h pop-h-next">See the day as</p>
+        {others.map((p) => (
+          <button type="button" className="pop-item" key={`${p.role}-${p.technician ?? ''}`} onClick={() => as(p)}>
+            <span className="avatar small">{initials(p.name)}</span><span className="person-text"><b>{p.name}</b><small>{p.title}</small></span>
+          </button>
+        ))}
         <ShareDay />
       </div>
     </div>
@@ -236,11 +245,14 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
   )
 }
 
-/** Who is signed in, with a way to switch to another person or sign out (spec 130 rule 9). */
+/** Who is signed in, with a way to another shop or out (spec 130 rule 9, spec 149 rules 3, 4). */
 function PersonMenu({ day, who }: { day: Day; who: Person }) {
   const pop = usePop()
-  const others = mainPeople(day).filter((p) => !(p.role === who.role && p.technician === who.technician))
-  const as = (p: Person) => { pop.setOpen(false); signIn(p.role, p.technician, p.id); go(HOME[p.role]) }
+  const [shops, setShops] = useState<ShopInfo[]>([])
+  useEffect(() => { getShops().then(setShops).catch(() => { /* with no list, signing out still reaches the other shop */ }) }, [])
+  const here = shopId()
+  /** Another shop has its own people: go to its sign-in with that shop already chosen. */
+  const toShop = (id: string) => { signOut(); setShop(id); go('/') }
   return (
     <div className="pop-wrap" ref={pop.ref}>
       <button type="button" className="person" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
@@ -251,15 +263,11 @@ function PersonMenu({ day, who }: { day: Day; who: Person }) {
       {pop.open && (
         <div className="pop pop-person" role="menu">
           <p className="pop-who"><b>{who.name}</b><small>{who.title} · {day.store.name}</small></p>
-          <p className="pop-h">Switch to</p>
-          {others.map((p) => (
-            <button type="button" role="menuitem" className="pop-item" key={`${p.role}-${p.technician ?? ''}`} onClick={() => as(p)}>
-              <span className="avatar small">{initials(p.name)}</span><span className="person-text"><b>{p.name}</b><small>{p.title}</small></span>
+          {shops.filter((x) => x.id !== here).map((x) => (
+            <button type="button" role="menuitem" className="pop-item out" key={x.id} onClick={() => toShop(x.id)}>
+              <Icon name="arrow" size={18} /><span>Go to {x.name}</span>
             </button>
           ))}
-          <button type="button" role="menuitem" className="pop-item out" onClick={() => { signOut(); go('/') }}>
-            <Icon name="arrow" size={18} /><span>Switch shop</span>
-          </button>
           <button type="button" role="menuitem" className="pop-item out" onClick={() => { signOut(); go('/') }}>
             <Icon name="signout" size={18} /><span>Sign out</span>
           </button>
