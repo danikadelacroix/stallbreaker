@@ -58,7 +58,7 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
                 {(byBay.get(bay.id) ?? []).map((o) => {
                   if (o.start_min! >= H) {  // starts after closing: a marker at the edge, not a bar off the board
                     return (
-                      <button key={o.id} type="button" className={`after-close ${o.id === selectedId ? 'selected' : ''}`} onClick={() => onSelect(o.id)}
+                      <button key={o.id} type="button" data-feed-job={o.id} className={`after-close ${o.id === selectedId ? 'selected' : ''}`} onClick={() => onSelect(o.id)}
                         aria-label={`${o.id}, ${o.description}, after closing: ${clock(o.start_min!)} to ${clock(o.end_min!)}`} title={`${o.id} after closing, ${clock(o.start_min!)} to ${clock(o.end_min!)}`}>
                         {o.id.replace('RO-', '')} ›
                       </button>
@@ -69,7 +69,7 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
                     moved?.has(o.id) ? 'moved' : '', o.id === selectedId ? 'selected' : ''].join(' ')
                   return (
                     <button
-                      key={o.id} type="button" className={cls}
+                      key={o.id} type="button" data-feed-job={o.id} className={cls}
                       style={{ left: pct(o.start_min!), width: `calc(${width}% - 3px)` }}
                       onClick={() => onSelect(o.id)}
                       aria-pressed={o.id === selectedId}

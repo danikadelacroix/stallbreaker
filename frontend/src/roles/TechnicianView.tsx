@@ -133,7 +133,7 @@ export function TechnicianView() {
     const under = o.started_min !== null && o.done_min === null
     const badge = waiting ? 'Waiting for a decision' : under && o.over_min > 0 ? 'Running over' : canStart ? 'Ready to start' : STATUS[o.status]
     return (
-      <li key={o.id} className={`job ${o.status}`}>
+      <li key={o.id} data-feed-job={o.id} tabIndex={-1} className={`job ${o.status}`}>
         <div className="job-head">
           <div>
             <p className="job-id">{o.id} · {o.bay} · {o.start_min !== null ? `${clock(o.start_min)} to ${clock(o.end_min!)}` : 'not planned'}</p>

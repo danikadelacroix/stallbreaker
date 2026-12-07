@@ -98,6 +98,7 @@ function asking() {
   const session = getSession()
   if (session) {
     headers['X-Role'] = session.role
+    headers['X-Run-Demo-Clock'] = '1'
     const person = session.role === 'technician' ? session.technician : session.id ?? session.role
     if (person) headers['X-Person'] = person
   }
