@@ -147,6 +147,12 @@ class ShortageReport(BaseModel):
     part_id: str = Field(min_length=1, max_length=20, pattern=r"^[A-Z0-9-]+$")
 
 
+class ShortageReview(ShortageReport):
+    answer: Literal["confirmed", "cannot_supply", "different_quote"]
+    cost: float | None = Field(default=None, ge=0, le=100000)
+    lead_minutes: int | None = Field(default=None, ge=0, le=900)
+
+
 class StallReport(ShortageReport):
     force_source: str | None = Field(default=None, max_length=20, pattern=r"^[a-z]+$")
     force_bay: str | None = Field(default=None, pattern=r"^(hold|roll_out)$", description="Keep the car in its bay, or roll it out, whatever the engine advises")
@@ -303,7 +309,7 @@ def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.
     """Acknowledge an observed shortage once it is saved, without drafting a plan. Anyone on the floor may report one."""
     day = days.current.get()
     if day is None:
-        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c)))
+        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c), parts_first=c.role == "technician"))
         return body
 
     version = None
@@ -311,7 +317,7 @@ def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.
         for _ in range(SHORTAGE_SAVE_ATTEMPTS):
             version = days.catch_up(day, request.state.known_day_version, request.state.look)
             before = days.snapshot(day)
-            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c))):
+            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c), parts_first=c.role == "technician")):
                 break
             try:
                 version = days.saved(day, version)
@@ -333,6 +339,15 @@ def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.
         logger.exception("Shortage report could not be saved")
         raise HTTPException(503, DAY_UNAVAILABLE)
     return JSONResponse(body.model_dump(), headers={"X-Day-Version": str(version)})
+
+
+@app.post("/api/shortages/review")
+@one_at_a_time
+def review_shortage(body: ShortageReview, c: who.Caller = who.only("parts")):
+    with conn() as day_conn:
+        result = _guard(lambda: stalls.review_shortage(day_conn, body.ro_id, body.part_id, body.answer, who.name(day_conn, c),
+                                                        cost=body.cost, lead_minutes=body.lead_minutes))
+        return {**result, "day": who.day_for(c, repo.day(day_conn))}
 
 
 @app.get("/api/proposals/{proposal_id}", dependencies=[who.DESK])

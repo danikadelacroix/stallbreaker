@@ -24,8 +24,11 @@ def run(conn):
                                                    FROM repair_orders o JOIN assignments a ON a.ro_id = o.id""")}
     waiting = {r["ro_id"] for r in conn.execute("SELECT DISTINCT ro_id FROM segments")}
     open_jobs = conn.execute("SELECT COUNT(*) FROM assignments WHERE end_min > ?", (now,)).fetchone()[0]
+    reviews = repo.shortage_reviews(conn)
     flagged = []
     for (ro_id, part_id), reason in repo.peg(conn, now).items():
+        if (ro_id, part_id) in reviews:
+            continue  # routed shortages have their own review and ordering flow
         o = orders[ro_id]
         started = o["start_min"] < now or ro_id in waiting
         best = None if started else _best_in_time(conn, part_id, qty[(ro_id, part_id)], now, o["start_min"])

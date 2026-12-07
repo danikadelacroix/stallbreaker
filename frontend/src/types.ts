@@ -23,6 +23,7 @@ export interface PartNeed {
   request: PartRequest | null
   /** An open observation from a shortage report, including while a supplier request is unreceived. */
   reported_missing: boolean
+  parts_review: boolean
   /** Why this job will not get the part from the shelf, if it will not. */
   shortfall: 'out_of_stock' | 'claimed_by_earlier_jobs' | 'reported_missing' | null
 }
@@ -193,7 +194,8 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager'
+  lead_minutes?: number | null
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string

@@ -202,6 +202,7 @@ def test_the_parts_counter_is_sent_no_customer_messages():
 def test_the_log_names_who_did_it():
     post("/api/reset", MANAGER)
     post("/api/shortages", POOJA, GASKET)
+    post("/api/shortages/review", PARTS, {**GASKET, "answer": "different_quote"})
     proposal = post("/api/stalls", MANAGER, GASKET)
     chosen = proposal["options"][0]
     post(f"/api/proposals/{proposal['id']}/approve", MANAGER, {"option": chosen["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]})

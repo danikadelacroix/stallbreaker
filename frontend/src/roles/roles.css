@@ -72,3 +72,7 @@
 .mic-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .readback { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: var(--ink); cursor: pointer; }
 .readback input { accent-color: var(--accent); }
+
+.supplier-quote, .supplier-quote label { display: grid; gap: 6px; }
+.supplier-quote { flex-basis: 100%; }
+.supplier-quote input { width: 100%; max-width: 12rem; }

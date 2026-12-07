@@ -39,6 +39,8 @@ def _morning(role, d, my_jobs):
 
 def _decision(role, kind, d):
     ro, part, source, due = d["ro_id"], _lower(d["part"]), d["source"], clock(d["arrives_min"])
+    if kind == "stall_resolved" and d.get("decided_by") == "parts":
+        return "order_placed", ro, f"The parts counter confirmed the {part} for {ro} with {source}, due {due}.", "activity" if role == "manager" else "parts"
     if role == "manager":
         moved = len(d.get("jobs_moved") or [])
         if kind == "stall_resolved":

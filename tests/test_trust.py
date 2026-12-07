@@ -135,6 +135,7 @@ def test_a_plan_made_ahead_is_not_called_a_report():
     post("/api/reset")
     post("/api/clock", {"now_min": 150})
     post("/api/shortages", GASKET, tech("Pooja"))
+    post("/api/shortages/review", {**GASKET, "answer": "different_quote"}, PARTS)
     post("/api/clock", {"now_min": 165})
     told = post("/api/stalls", GASKET)
     assert told["reported_min"] == 150, "the time it was reported, not the time the plans were drawn up"

@@ -57,6 +57,8 @@ def _whose(order, state, now, fixes):
             return "It needs a new plan from you."
         if request and request["chase"]:
             return "The parts counter is chasing it."
+        if p["parts_review"]:
+            return "The parts counter is checking the local vendor."
         if p["reported_missing"]:
             return "It needs a plan from you."
         if p["shortfall"]:
