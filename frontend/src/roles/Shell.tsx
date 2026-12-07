@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import './shell.css'
 import type { Day, Feed, FeedItem, Journey, RolesNow, ShopInfo, TodoItem } from '../types'
 import { clock, dayKey, getFeed, getShops, lastFeed, setShop, shopId } from '../api'
@@ -15,6 +15,18 @@ import { PAGES, todoHeading, todoPage, waitingOn } from './roleInfo'
 import type { Role } from './roleInfo'
 
 const SIDE = 'sb-side'
+const WAITING_TARGET = '#waiting-on-you'
+const PAGE_TARGET = '#role-work'
+let feedTarget: { path: string; selectors: string[] } | null = null
+
+function focusFeedTarget(path: string) {
+  if (feedTarget?.path !== path) return
+  const target = feedTarget.selectors.map((selector) => document.querySelector<HTMLElement>(selector)).find(Boolean)
+  if (!target) return
+  feedTarget = null
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: target.matches(PAGE_TARGET) ? 'start' : 'nearest' })
+}
 
 interface Props {
   role: Role
@@ -36,6 +48,7 @@ interface Props {
 /** The frame around every signed-in page: the sidebar of pages, the top bar, and the work (spec 130 rules 5 to 11). */
 export function Shell({ role, day, now, title, me, demo, panel, tracker = false, children }: Props) {
   const path = usePath()
+  useEffect(() => focusFeedTarget(path), [path])
   const session = useSession()
   const [wide, setWide] = useState(() => { try { return localStorage.getItem(SIDE) !== 'narrow' } catch { return true } })
   const toggle = () => { const next = !wide; setWide(next); try { localStorage.setItem(SIDE, next ? 'wide' : 'narrow') } catch { /* this visit only */ } }
@@ -116,8 +129,8 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
           </div>
         </header>
         <div className={`page ${panel ? 'with-panel' : ''}`}>
-          {panel && <aside className="role-panel" aria-label="Waiting on you">{panel}</aside>}
-          <main className="work">
+          {panel && <aside className="role-panel" id="waiting-on-you" tabIndex={-1} aria-label="Waiting on you">{panel}</aside>}
+          <main className="work" id="role-work" tabIndex={-1}>
             {showTracker && <StallTracker journey={now.journey} role={role} me={me} stopped={day?.orders.find((o) => o.id === now.journey.ro_id)?.status === 'waiting_for_part'} />}
             {children}
           </main>
@@ -157,7 +170,7 @@ function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: Re
       {/* Kept in the page while closed, so the "Use another device" box stays open on its own. */}
       <div className="pop pop-demo" hidden={!pop.open}>
         <p className="pop-h">Demo environment</p>
-        <p className="pop-text">The shop and its data are simulated.</p>
+        <p className="pop-text">The shop and its data are simulated. {day.open_proposal_id ? 'Time is paused while the plan awaits a decision.' : 'Shop time advances one minute per minute.'}</p>
         {children}
         <p className="pop-h pop-h-next">See the day as</p>
         {others.map((p) => (
@@ -191,6 +204,7 @@ function seenLines(key: string, epoch: number | undefined): Set<string> {
 /** What happened today that concerns the person, newest first, and how many lines they have not seen (spec 134 rules 1 to 3). */
 function Bell({ role, technician, waiting, to }: { role: Role; technician?: string; waiting: TodoItem[]; to: string }) {
   const pop = usePop()
+  const path = usePath()
   const [feed, setFeed] = useState<Feed | null>(() => lastFeed(role, technician))
   const [marked, setMarked] = useState(0)  // goes up each time the list is marked as seen
   const [fresh, setFresh] = useState<Set<string>>(new Set())  // the lines that were new when the list was opened
@@ -211,7 +225,12 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
     }
     pop.setOpen(!pop.open)
   }
-  const close = () => pop.setOpen(false)
+  const follow = (event: ReactMouseEvent<HTMLAnchorElement>, destination: string, ...selectors: string[]) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    feedTarget = { path: destination, selectors: [...selectors, PAGE_TARGET] }
+    pop.setOpen(false)
+    if (path === destination) focusFeedTarget(path)
+  }
   return (
     <div className="pop-wrap" ref={pop.ref}>
       <button type="button" className="bell" aria-expanded={pop.open} aria-label={unseen.length ? `${unseen.length} new` : 'Nothing new'} onClick={toggle}>
@@ -221,7 +240,7 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
         <div className="pop pop-bell">
           <p className="pop-h">Today</p>
           {waiting.length > 0 && (
-            <Link to={to} className="feed-waits" onClick={close}>
+            <Link to={to} className="feed-waits" onClick={(event) => follow(event, to, WAITING_TARGET)}>
               <span><b>{waiting.length} {waiting.length === 1 ? 'thing waits' : 'things wait'} on you</b>
                 <small>{todoHeading(waiting[0])}{waiting.length > 1 ? ` and ${waiting.length - 1} more` : ''}</small></span>
               <Icon name="arrow" size={17} />
@@ -231,7 +250,9 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
             <ul className="pop-list">
               {items.map((i) => (
                 <li key={i.id} className={fresh.has(i.id) ? 'feed-new' : ''}>
-                  <Link to={FEED_PAGE[i.page]} onClick={close}>
+                  <Link to={FEED_PAGE[i.page]} onClick={(event) => follow(event, FEED_PAGE[i.page],
+                    i.page === 'activity' ? `#${CSS.escape(i.id)}` : `[data-feed-job="${CSS.escape(i.ro_id ?? '')}"]`,
+                    ...(i.page === 'schedule' ? [WAITING_TARGET] : []))}>
                     <span className="feed-top"><span className="pop-tag">{NEWS[i.kind] ?? 'Update'}</span><time className="mono">{clock(i.at_min)}</time></span>
                     <span className="feed-text">{i.text}</span>
                   </Link>

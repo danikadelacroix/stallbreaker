@@ -97,7 +97,7 @@
 .page.with-panel { grid-template-columns: 308px minmax(0, 1fr); }
 .role-panel { position: sticky; top: var(--bar-h); height: calc(100vh - var(--bar-h)); overflow-y: auto; background: var(--paper); border-right: 1px solid var(--line); padding: 4px 16px 24px; }
 main.work { padding: 20px 24px 40px; max-width: none; margin: 0; min-width: 0; }
-main.work [id] { scroll-margin-top: calc(var(--bar-h) + 16px); }
+main.work [id], [data-feed-job], #waiting-on-you, #role-work { scroll-margin-top: calc(var(--bar-h) + 16px); }
 
 /* what waits on the person */
 .panel-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 16px 0 8px; font: 600 12px var(--font-mono); color: var(--slate); }
@@ -213,3 +213,5 @@ dialog.share .small { font-size: 12.5px; margin-top: 6px; }
 .clock-ask > span { grid-column: 1 / -1; }
 .clock-ask { grid-template-columns: auto auto 1fr; }
 .pop-demo .clock .clock-ask button.danger { background: var(--bad-ink, #b3261e); color: #fff; border-color: transparent; }
+
+[data-feed-job]:focus, #waiting-on-you:focus, #role-work:focus, .act [id]:focus { outline: 2px solid currentColor; outline-offset: -2px; }

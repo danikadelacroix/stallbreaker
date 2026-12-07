@@ -324,3 +324,30 @@ def test_a_device_that_is_behind_cannot_change_the_day(store, clock):
     assert version(seen) == v2 and seen.json()["now_min"] == 180, "nothing was lost, and the device now sees the newer day"
     again = client.post("/api/clock", json={"now_min": 240}, headers=visitor(day, v2, shared=True))
     assert again.status_code == 200 and version(again) == v2 + 1
+
+
+def test_browser_clock_advances_across_roles_without_saving_each_minute(store, monkeypatch):
+    from types import SimpleNamespace
+
+    elapsed = 0
+    monkeypatch.setattr(app_module.db, "time", SimpleNamespace(time=lambda: 1000 + elapsed))
+    day = "a5" * 16
+    headers = {**visitor(day), "X-Run-Demo-Clock": "1"}
+    first = client.get("/api/day", headers={**headers, "X-Role": "parts"})
+    assert first.json()["now_min"] == 150
+    saves = store.puts
+
+    elapsed = 60
+    read = client.get("/api/day", headers=headers)
+    assert read.json()["now_min"] == 151
+    assert version(first) == version(read) and store.puts == saves
+
+    # The clock does not run ahead of a proposal while the manager is deciding.
+    proposal = client.post("/api/stalls", json=STALL, headers=headers).json()
+    elapsed = 180
+    assert client.get("/api/day", headers=headers).json()["now_min"] == 151
+    dismissed = client.post(f"/api/proposals/{proposal['id']}/dismiss", headers=headers)
+    assert dismissed.status_code == 200
+    assert client.get("/api/day", headers=headers).json()["now_min"] == 151
+    elapsed = 240
+    assert client.get("/api/day", headers=headers).json()["now_min"] == 152

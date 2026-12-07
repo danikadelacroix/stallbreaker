@@ -189,7 +189,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
               <thead><tr><th scope="col"><span className="visually-hidden">In this delivery</span></th><th scope="col">Job</th><th scope="col">For</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
               <tbody>
                 {rows.map(({ o, p, r }) => (
-                  <tr key={`${o.id}-${p.part_id}`} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
+                  <tr key={`${o.id}-${p.part_id}`} tabIndex={-1} data-feed-job={o.id} className={[r.chase ? 'chase' : '', selectedId === o.id ? 'picked' : ''].join(' ')}>
                     <td>{r.state !== 'received' && (
                       <input type="checkbox" className="po-pick" aria-label={`${p.name} for ${o.id} is in this delivery`} disabled={busy}
                         checked={picked.includes(keyOf(o.id, p.part_id))} onChange={() => tick(keyOf(o.id, p.part_id))} />
