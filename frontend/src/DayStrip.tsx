@@ -15,8 +15,6 @@ const kindOf = (o: Order): Kind =>
 export function DayStrip({ orders, now }: { orders: Order[]; now: number }) {
   const planned = orders.filter((o) => o.start_min !== null && o.end_min !== null)
   if (planned.length === 0) return null
-  const done = orders.filter((o) => o.status === 'done').length
-  const next = planned.find((o) => o.status !== 'done' && o.start_min! > now)
   const part = orders.flatMap((o) => o.parts.filter((p) => p.request && p.request.state !== 'received').map((p) => ({ o, p })))
     .sort((a, b) => a.p.request!.arrives_min - b.p.request!.arrives_min)[0]
   return (
@@ -33,11 +31,7 @@ export function DayStrip({ orders, now }: { orders: Order[]; now: number }) {
         ))}
         <i className="tk-nowline" style={{ left: at(now) }} />
       </div>
-      <p className="ds-line">
-        <span><b className="mono">{done}</b> of <b className="mono">{orders.length}</b> jobs done</span>
-        {next && <span>Next: <b className="mono">{next.id}</b> at {clock(next.start_min!)} in {next.bay}</span>}
-        {part && <span>{part.p.name} for <b className="mono">{part.o.id}</b> due {clock(part.p.request!.arrives_min)}</span>}
-      </p>
+      {part && <p className="ds-line"><span>{part.p.name} for <b className="mono">{part.o.id}</b> due {clock(part.p.request!.arrives_min)}</span></p>}
     </section>
   )
 }

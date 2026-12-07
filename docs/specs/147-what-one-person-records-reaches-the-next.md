@@ -118,8 +118,13 @@ Checked on 7 Dec 2026, locally in the app's browser pane, Main Street at 10:30. 
 - Rule 6: Pooja's page offers "I need help", "Found more work" and "Need the customer's OK" on
   a job she has not started, and no "Running over".
 
-Not checked: the last sentence of rule 7 needs the hosted site, where the address rule lives
-(`vercel.json`); it is checked after the next push.
+On the live site after the push on 7 Dec 2026, on a day of its own at 10:30: `/no-such-page`
+opened the app, and a missing file under `/assets/` still answered 404. With the parts ordered
+ahead, 13:15 was recorded for RO-1017's belt tensioner and the gasket kit for RO-1013 was then
+received. The service manager's list opened with "Needs a new plan · RO-1017: Sister store
+North now says 13:15 for its belt tensioner", "See the plans" opened the decision, "They
+confirmed" answered 409, and the parts counter's list said the order was with the service
+manager.
 
 Not done, from the same day of use: the screens do not refresh by themselves when the clock
 moves; a job's taps (Start, Done) and its plan can still disagree; a technician cannot start a

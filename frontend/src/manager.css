@@ -70,7 +70,7 @@
 .plan-inline { font-family: var(--font-mono); font-size: 12.5px; margin-bottom: 10px; }
 .plan-inline .bad { color: var(--red); font-weight: 600; }
 .plan-inline .good { color: var(--ok-ink); font-weight: 600; }
-.plan details { margin-bottom: 12px; }
+.plan details { margin: 12px 0 0; }
 .plan details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent-ink); }
 .plan details .plan-facts { margin: 10px 0 0; }
 .primary.big { padding: 11px 22px; font-size: 16px; }

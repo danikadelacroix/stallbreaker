@@ -125,7 +125,7 @@ export function TechnicianView() {
   const done = mine.filter((o) => o.status === 'done' && !blocked(o))
 
   /** One job and its parts, with what the technician can do about each part. */
-  const jobCard = (o: Order) => {
+  const jobCard = (o: Order, next = false) => {
     const waiting = blocked(o)
     const stopped = waiting || o.status === 'waiting_for_part'
     // A job can be started from its planned time, once every part is here (spec 139 rule 2).
@@ -150,7 +150,6 @@ export function TechnicianView() {
             {under && <span className={`job-go-note ${o.over_min > 0 ? 'over' : ''}`}>Started {clock(o.started_min!)}{o.over_min > 0 ? ` · ${span(o.over_min)} past the planned finish` : ''}</span>}
           </div>
         )}
-        {(o.short_of_parts || o.parts_blocked) && <p className="job-late">Planned times are provisional while parts are missing.</p>}
         {o.late && !o.short_of_parts && !o.parts_blocked && <p className="job-late">This job will finish after its promise time.</p>}
         {o.parts.length > 0 && (
           <ul className="job-parts">
@@ -169,40 +168,28 @@ export function TechnicianView() {
             })}
           </ul>
         )}
-        <JobPhotos order={o} busy={busy} reads={readsPhotos} onAdd={photo} onReport={report} />
-        {o.status !== 'done' && <JobFlags order={o} busy={busy} onFlag={flag} />}
+        {/* Photos and the four flags are for the job in hand or under way; a later job keeps its parts (spec 148 rule 4). */}
+        {(next || under) && <JobPhotos order={o} busy={busy} reads={readsPhotos} onAdd={photo} onReport={report} />}
+        {(next || under) && o.status !== 'done' && <JobFlags order={o} busy={busy} onFlag={flag} />}
       </li>
     )
   }
 
   const waiting = waitingOn(roles.now, 'technician', me)
-  // Parts this technician has reported and that still wait on the service manager.
-  const sent = mine.flatMap((o) => o.parts.filter((p) => p.reported_missing).map((p) => ({ o, p })))
-  const panel = (
+  const panel = waiting.length === 0 ? undefined : (
     <>
       <p className="panel-h"><span>Waiting on you</span><b>{waiting.length}</b></p>
-      {waiting.length > 0 && (
-        <ul className="todos">
-          {waiting.map((i, n) => i.kind === 'plan_changed' ? (
-            <TodoCard key={`notice-${i.notice_id}`} first={n === 0} tag="Your plan changed" tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
-              <button type="button" className="primary" disabled={busy} onClick={() => void seen(i.notice_id!)}>Got it</button>
-            </TodoCard>
-          ) : (
-            <TodoCard key={`${i.ro_id}-${i.part_id}`} first={n === 0} tag="Report it" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
-              <button type="button" className="primary" disabled={busy} onClick={() => void report(i.ro_id!, i.part_id!)}>Report it now</button>
-            </TodoCard>
-          ))}
-        </ul>
-      )}
-      {sent.length > 0 && (
-        <ul className="todos">
-          {sent.map(({ o, p }) => (
-            <TodoCard key={`sent-${o.id}-${p.part_id}`} tag="Sent to the service manager" tone="calm" title={`${o.id} · ${p.name}`}
-              text="The service manager plans it next. Your new time and bay show here once a plan is approved." />
-          ))}
-        </ul>
-      )}
-      {waiting.length === 0 && sent.length === 0 && <p className="panel-empty">Nothing waits on you right now.</p>}
+      <ul className="todos">
+        {waiting.map((i, n) => i.kind === 'plan_changed' ? (
+          <TodoCard key={`notice-${i.notice_id}`} first={n === 0} tag="Your plan changed" tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
+            <button type="button" className="primary" disabled={busy} onClick={() => void seen(i.notice_id!)}>Got it</button>
+          </TodoCard>
+        ) : (
+          <TodoCard key={`${i.ro_id}-${i.part_id}`} first={n === 0} tag="Report it" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+            <button type="button" className="primary" disabled={busy} onClick={() => void report(i.ro_id!, i.part_id!)}>Report it now</button>
+          </TodoCard>
+        ))}
+      </ul>
     </>
   )
 
@@ -222,7 +209,7 @@ export function TechnicianView() {
         <div className="tech-next">
           <h2 className="role-h">{open.length ? 'Next job' : 'Jobs'}</h2>
           {open.length === 0 && <p className="muted">No open jobs today.</p>}
-          {open.length > 0 && <ul className="jobs">{jobCard(open[0])}</ul>}
+          {open.length > 0 && <ul className="jobs">{jobCard(open[0], true)}</ul>}
         </div>
 
         <div className="tech-note">
@@ -236,7 +223,7 @@ export function TechnicianView() {
         {open.length > 1 && (
           <div className="tech-later">
             <h2 className="role-h">Later today</h2>
-            <ul className="jobs">{open.slice(1).map(jobCard)}</ul>
+            <ul className="jobs">{open.slice(1).map((o) => jobCard(o))}</ul>
           </div>
         )}
         {done.length > 0 && <p className="muted done-line">Done today: {done.map((o) => `${o.id} ${o.description}`).join(' · ')}</p>}

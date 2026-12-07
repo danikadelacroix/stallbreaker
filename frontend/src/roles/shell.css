@@ -144,7 +144,6 @@ main.work [id] { scroll-margin-top: calc(var(--bar-h) + 16px); }
 .tracker-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line); }
 li.step-done .tracker-mark { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
 li.step-current .tracker-mark { border-color: var(--accent); box-shadow: inset 0 0 0 4px var(--paper); background: var(--accent); }
-.tracker-says { grid-column: 1 / -1; font-size: 14px; line-height: 1.5; color: var(--slate); }
 
 /* the day fits the space the frame leaves it, without a sideways scroll, down to a small laptop */
 .frame .board-grid { min-width: 640px; }

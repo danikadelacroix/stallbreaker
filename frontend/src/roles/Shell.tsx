@@ -278,7 +278,7 @@ function StallTracker({ journey, role, me, stopped = false }: { journey: Journey
   // A technician's step is only the turn of the technician whose job it is (spec 127 rule 5).
   const mine = journey.owner === role && !(role === 'technician' && !!me && !!journey.technician && journey.technician !== me)
   return (
-    <section className={`tracker ${back ? 'back' : ''}`} aria-label="The stalled job">
+    <section className={`tracker ${back ? 'back' : ''}`} aria-label="The stalled job" title={journey.says}>
       <div className="tracker-head">
         <p><span className="tracker-tag">{back ? 'Back on track' : stopped ? 'Stalled job' : step === 3 ? 'Part on its way' : 'Short of a part'}</span><strong>{journey.ro_id} · {journey.part_name}</strong></p>
         {mine && !back && <span className="tracker-you">Your turn</span>}
@@ -293,7 +293,7 @@ function StallTracker({ journey, role, me, stopped = false }: { journey: Journey
           )
         })}
       </ol>
-      <p className="tracker-says">{journey.says}</p>
+      <p className="visually-hidden">{journey.says}</p>
     </section>
   )
 }

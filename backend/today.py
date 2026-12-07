@@ -36,7 +36,7 @@ def _why(order, state):
         if request and request["chase"] == "not_here":
             return f"The {name} from {request['source_name']} was due {repo.clock(request['arrives_min'])} and is not here."
         if p["reported_missing"]:
-            return f"The {name} was reported missing, and none is ordered."
+            return f"The {name} is missing, and none is ordered."  # true whether somebody reported it or the plan is being made ahead (spec 148 rule 5)
         if p["shortfall"] == "claimed_by_earlier_jobs":  # the shelf has some: say so, or Stock seems to disagree (spec 147 rule 5)
             return f"Earlier jobs take the {name} on the shelf, and none is ordered for this one."
         if p["shortfall"]:

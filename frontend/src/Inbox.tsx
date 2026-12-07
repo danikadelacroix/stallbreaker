@@ -82,7 +82,7 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
         )}
       {unseen.length > 0 && (
         <>
-          <p className="panel-h"><span>Not seen yet</span><span>not counted</span></p>
+          <p className="panel-h"><span>Not seen yet</span></p>
           <ul className="todos">
             {unseen.map((i) => (
               <TodoCard key={`unseen-${i.notice_id}`} tag={`${i.technician} has not seen it`} tone="calm" title={i.title ?? i.ro_id ?? ''} text={i.text} />
@@ -92,7 +92,7 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
       )}
       {later.length > 0 && (
         <>
-          <p className="panel-h"><span>Not reported yet</span><span>not counted</span></p>
+          <p className="panel-h"><span>Not reported yet</span></p>
           <ul className="todos">
             {later.map((i) => (
               <TodoCard key={`later-${i.ro_id}-${i.part_id}`} tag={`${i.technician}\u2019s job`} tone="calm" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
@@ -102,7 +102,7 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
           </ul>
         </>
       )}
-      {proposal && later.length > 0 && <p className="panel-note">One stall is planned at a time. Decide or close {proposal.ro_id} to plan the next.</p>}
+      {proposal && later.length > 0 && <p className="panel-note">One decision at a time. Decide or close {proposal.ro_id} first.</p>}
       {children && (
         <details className="inbox-note">
           <summary>Got a note or a reply? Read it here</summary>

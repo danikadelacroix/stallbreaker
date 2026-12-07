@@ -102,10 +102,10 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
           placeholder={mic.listening ? 'Listening…' : placeholder ?? 'For example: 1013 wp off, gskt kit in bin is for the 2.0 not 2.5t'}
           onChange={(e) => { setText(e.target.value); setReading(null) }} />
         <div className="intake-foot">
-          <p className="muted small">{info?.sends_notes_out && 'Notes are read by an AI service. Phone numbers, emails and VINs are removed first.'}</p>
+          <p className="muted small">{info?.sends_notes_out && 'Read by AI. Phone numbers, emails and VINs are removed first.'}</p>
           <div className="intake-buttons">
             {mic.supported && (
-              <button type="button" className={`ghost mic ${mic.listening ? 'on' : ''}`} aria-pressed={mic.listening} disabled={busy || working} onClick={mic.toggle}>
+              <button type="button" className={`ghost mic ${mic.listening ? 'on' : ''}`} aria-pressed={mic.listening} disabled={busy || working} onClick={mic.toggle} title="Uses this browser’s own speech service">
                 <MicIcon /> {mic.listening ? 'Stop' : 'Speak'}
               </button>
             )}
@@ -115,9 +115,9 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
           </div>
         </div>
       </div>
-      {mic.supported && (
+      {mic.supported && (mic.problem || voice.supported) && (
         <p className="muted small mic-note">
-          {mic.problem ?? 'Speak uses this browser’s own speech service.'}
+          {mic.problem}
           {voice.supported && <label className="readback"><input type="checkbox" checked={voice.on} onChange={voice.toggle} /> Read it back aloud</label>}
         </p>
       )}

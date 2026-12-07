@@ -73,7 +73,7 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
         </p>
       )}
       {waitingOnParts.length > 0 && (
-        <p className="margin-note"><strong>Times still provisional:</strong> {list(waitingOnParts)} {waitingOnParts.length === 1 ? 'is' : 'are'} still short of {waitingOnParts.length === 1 ? 'a part of its own' : 'parts of their own'}, so {waitingOnParts.length === 1 ? 'its time holds' : 'their times hold'} only once those are confirmed.</p>
+        <p className="margin-note"><strong>Times not firm yet:</strong> {list(waitingOnParts)} {waitingOnParts.length === 1 ? 'is' : 'are'} still short of {waitingOnParts.length === 1 ? 'a part of its own' : 'parts of their own'}, so {waitingOnParts.length === 1 ? 'its time holds' : 'their times hold'} only once those are confirmed.</p>
       )}
       <p className={`margin-note ${o.late_margin_min === 0 ? 'tight' : ''}`}><strong>If the part is late:</strong> {marginText(o, p.ro_id)}</p>
       <p className="margin-note"><strong>If the source falls through:</strong> {wayBackText(o, o.source_name, p.now_min)}</p>
@@ -85,7 +85,6 @@ function Facts({ o, proposal: p, busy, bayChoice }: Pick<PlanProps, 'o' | 'propo
 const aiDraft = (m: PlanWords['messages'][number]) => m.written_by.startsWith('model: ')
 
 function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
-  const nr = p.no_replan
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
   // Every plan the solver finished is the best for its own goal, so saying so on each card says nothing (spec 147 rule 4).
   // Only a plan the solver ran out of time on is marked.
@@ -104,44 +103,10 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
       <button type="button" className={`primary ${hero ? 'big' : ''}`} onClick={onApprove} disabled={busy}>Approve this plan</button>
     </div>
   )
-  if (!hero) {
-    return (
-      <article className={`plan alt ${chosen ? 'chosen' : ''}`}>
-        <header><p className="plan-kicker">Another plan · {title}</p>{proven}</header>
-        <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
-        <p className="plan-inline">
-          <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
-        </p>
-        {words && <p className="plan-why-text">{words.reason}</p>}
-        {needs}
-        <details><summary>What moves, and how much room there is</summary><Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} /></details>
-        {buttons}
-      </article>
-    )
-  }
-  return (
-    <article className={`plan hero ${chosen ? 'chosen' : ''}`}>
-      <header><p className="plan-kicker">{title}</p>{proven}</header>
-      <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
-      <div className="plan-why" aria-live="polite">
-        <p className="plan-why-h">Why this plan</p>
-        <p className="plan-why-text">{words ? words.reason : writing ? 'Writing the reason…' : 'The reason could not be loaded. The numbers below are the plan.'}</p>
-      </div>
-      <ul className="plan-numbers">
-        <li className={o.missed_promises ? 'bad' : 'good'}>
-          <strong>{o.missed_promises}</strong><span>{promises(o.missed_promises)}</span><small>{nr.missed_promises} if nobody re-plans</small>
-        </li>
-        <li><strong>{o.late_minutes}</strong><span>late minutes</span><small>{nr.late_minutes} if nobody re-plans</small></li>
-        <li><strong>{o.jobs_moved}</strong><span>{o.jobs_moved === 1 ? 'job moved' : 'jobs moved'}</span></li>
-        <li><strong>{span(o.bay_blocked_min)}</strong><span>bay blocked</span>{nr.bay_blocked_min > 0 && <small>{span(nr.bay_blocked_min)} if nobody re-plans</small>}</li>
-      </ul>
-      <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and changing nothing else.</p>
-      {needs}
-      {quicker && (
-        <p className="plan-quicker" role="note">
-          {quicker.name} could have it by {clock(p.now_min + quicker.eta_min)} with {quicker.outcome!.missed_promises === 0 ? 'no promise missed' : `${quicker.outcome!.missed_promises} ${promises(quicker.outcome!.missed_promises)}`}, but lending it is a risk for them. It is under the sources below.
-        </p>
-      )}
+  // What moves, what happens if the part is late, and the customer's draft: read when wanted, not before the button (spec 148 rule 2).
+  const more = (
+    <details className="plan-more">
+      <summary>{words && words.messages.length > 0 ? 'What moves, what if it is late, what the customer is told' : 'What moves, and what if it is late'}</summary>
       <Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} />
       {words && words.messages.length > 0 && (
         <div className="plan-told">
@@ -151,7 +116,43 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
           ))}
         </div>
       )}
+    </details>
+  )
+  if (!hero) {
+    return (
+      <article className={`plan alt ${chosen ? 'chosen' : ''}`}>
+        <header><p className="plan-kicker">Another plan · {title}</p>{proven}</header>
+        <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+        <p className="plan-inline">
+          <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
+        </p>
+        {needs}
+        {buttons}
+        {more}
+      </article>
+    )
+  }
+  return (
+    <article className={`plan hero ${chosen ? 'chosen' : ''}`}>
+      <header><p className="plan-kicker">{title}</p>{proven}</header>
+      <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+      <div className="plan-why" aria-live="polite">
+        <p className="plan-why-text">{words ? words.reason : writing ? 'Writing the reason…' : 'The reason could not be loaded. The numbers below are the plan.'}</p>
+      </div>
+      <ul className="plan-numbers">
+        <li className={o.missed_promises ? 'bad' : 'good'}><strong>{o.missed_promises}</strong><span>{promises(o.missed_promises)}</span></li>
+        <li><strong>{o.late_minutes}</strong><span>late minutes</span></li>
+        <li><strong>{o.jobs_moved}</strong><span>{o.jobs_moved === 1 ? 'job moved' : 'jobs moved'}</span></li>
+        <li><strong>{span(o.bay_blocked_min)}</strong><span>bay blocked</span></li>
+      </ul>
+      {needs}
+      {quicker && (
+        <p className="plan-quicker" role="note">
+          {quicker.name} could have it by {clock(p.now_min + quicker.eta_min)} with {quicker.outcome!.missed_promises === 0 ? 'no promise missed' : `${quicker.outcome!.missed_promises} ${promises(quicker.outcome!.missed_promises)}`}, but lending it is a risk for them. It is under the sources below.
+        </p>
+      )}
       {buttons}
+      {more}
     </article>
   )
 }
