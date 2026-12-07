@@ -104,7 +104,6 @@ async def _serve_day(request, call_next, day, known):
         return await call_next(request)
     version = None
     before = None
-    clock_token = None
     path = request.url.path
     # With no model set up, a plan's words are worked out from the plan each time and nothing is saved (spec 103 rule 9).
     just_words = path.endswith("/words") and llm.reader() is None
@@ -117,22 +116,10 @@ async def _serve_day(request, call_next, day, known):
         if (changed and known != version and request.headers.get("x-day-version") is not None
                 and path not in REQUEST_BOUND_POSTS and not path.startswith(STAND_ALONE)):
             raise days.StoreConflict(day)
-        day_conn = days.connection(day)
-        activate_clock = (path == "/api/day" and request.method == "GET"
-                          and request.headers.get("x-run-demo-clock") == "1"
-                          and db.get_meta(day_conn, "clock_anchor") is None)
-        paused_at = db.proposal_clock(day_conn) if changed and db.get_meta(day_conn, "clock_anchor") is not None else None
-        if changed or activate_clock:
+        if changed:
             before = await run_in_threadpool(days.snapshot, day)
-        if paused_at is not None:
-            clock_token = db.clock_limit.set(paused_at)
         response = await call_next(request)
-        if activate_clock and response.status_code < 400:
-            db.anchor_clock(day_conn, db.get_meta(day_conn, "now_min", seed.START_CLOCK))
-            version = await run_in_threadpool(days.saved, day, version)
-        elif changed and response.status_code < 400:
-            if paused_at is not None and db.proposal_clock(day_conn) is None and path not in {"/api/clock", "/api/reset"}:
-                db.anchor_clock(day_conn, paused_at)
+        if changed and response.status_code < 400:
             if not getattr(request.state, "unchanged", False):
                 version = await run_in_threadpool(days.saved, day, version)
         elif before is not None:
@@ -146,9 +133,6 @@ async def _serve_day(request, call_next, day, known):
         if before is not None:
             await run_in_threadpool(days.restore, day, before)
         response = JSONResponse({"detail": DAY_UNAVAILABLE}, status_code=503)
-    finally:
-        if clock_token is not None:
-            db.clock_limit.reset(clock_token)
     if version is not None:
         response.headers["X-Day-Version"] = str(version)
     return response
@@ -285,11 +269,7 @@ def get_day(c: who.Caller = who.ANYONE):
 def set_clock(body: Clock):
     """Move the demo clock. The plan does not change; only what counts as done, running or still to come."""
     if db.get_meta(conn(), "now_min", 0) != body.now_min:
-        if db.get_meta(conn(), "clock_anchor") is not None:
-            db.anchor_clock(conn(), body.now_min, commit=False)
-            db.clock_limit.set(None)
-        else:
-            db.set_meta(conn(), "now_min", body.now_min, commit=False)
+        db.set_meta(conn(), "now_min", body.now_min, commit=False)
         db.bump_plan_version(conn())  # a plan drafted at another time of day must not be approved
         stalls.refresh_early(conn())  # a job offered an earlier slot is offered the one that fits this time (spec 146 rule 10)
         conn().commit()
@@ -302,11 +282,7 @@ def reset(seed_value: int | None = None):
     """Rebuild the demo day of the shop it was asked in from scratch (spec 144 rule 10)."""
     if seed_value is not None and not 0 <= seed_value <= 10**6:
         raise HTTPException(status_code=422, detail="seed_value must be between 0 and 1,000,000")
-    running_clock = db.get_meta(conn(), "clock_anchor") is not None
     info = seed.build(conn(), seed=seed_value, shop=shops.current.get())
-    if running_clock:
-        db.anchor_clock(conn(), seed.START_CLOCK)
-        db.clock_limit.set(None)
     return {"reset": info, "day": repo.day(conn())}
 
 

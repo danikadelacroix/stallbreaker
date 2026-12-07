@@ -2,8 +2,6 @@
 import json
 import os
 import sqlite3
-import time
-from contextvars import ContextVar
 from uuid import NAMESPACE_URL, uuid5
 
 DB_PATH = os.environ.get("STALLBREAKER_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "stallbreaker.db"))
@@ -114,39 +112,9 @@ def wipe(conn):
     conn.commit()
 
 
-clock_limit = ContextVar("clock_limit", default=None)
-
-
-def _stored_meta(conn, key, default=None):
+def get_meta(conn, key, default=None):
     row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
     return json.loads(row["value"]) if row else default
-
-
-def proposal_clock(conn):
-    row = conn.execute(
-        "SELECT created_min FROM proposals WHERE status = 'open' AND plan_version = ? ORDER BY id DESC LIMIT 1",
-        (_stored_meta(conn, "plan_version", 1),),
-    ).fetchone()
-    return row["created_min"] if row else None
-
-
-def get_meta(conn, key, default=None):
-    value = _stored_meta(conn, key, default)
-    if key != "now_min":
-        return value
-    anchor = _stored_meta(conn, "clock_anchor")
-    if anchor is None:
-        return value
-    elapsed = max(0, int((time.time() - anchor) // 60))
-    limit = clock_limit.get()
-    if limit is None:
-        limit = proposal_clock(conn)
-    return min(value + elapsed, 600 if limit is None else limit)
-
-
-def anchor_clock(conn, minute, *, commit=True):
-    set_meta(conn, "now_min", minute, commit=False)
-    set_meta(conn, "clock_anchor", time.time(), commit=commit)
 
 
 def bump_plan_version(conn):

@@ -170,7 +170,7 @@ function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: Re
       {/* Kept in the page while closed, so the "Use another device" box stays open on its own. */}
       <div className="pop pop-demo" hidden={!pop.open}>
         <p className="pop-h">Demo environment</p>
-        <p className="pop-text">The shop and its data are simulated. {day.open_proposal_id ? 'Time is paused while the plan awaits a decision.' : 'Shop time advances one minute per minute.'}</p>
+        <p className="pop-text">The shop and its data are simulated.</p>
         {children}
         <p className="pop-h pop-h-next">See the day as</p>
         {others.map((p) => (
