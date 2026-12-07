@@ -33,7 +33,7 @@ function JobFlags({ order, busy, onFlag }: { order: Order; busy: boolean; onFlag
   return (
     <div className="jf" role="group" aria-label={`Tell the service manager about ${order.id}`}>
       <button type="button" className="ghost" disabled={busy} onClick={() => void send('help')}>{SAID.help}</button>
-      {(['over', 'more_work', 'customer_ok'] as FlagKind[]).map((what) => (
+      {(['over', 'more_work', 'customer_ok'] as FlagKind[]).filter((what) => what !== 'over' || order.started_min !== null).map((what) => (
         <button key={what} type="button" className="ghost" aria-expanded={open === what} disabled={busy} onClick={() => pick(what)}>{SAID[what]}</button>
       ))}
       {open === 'over' && (

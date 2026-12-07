@@ -113,6 +113,15 @@ gasket kit for RO-1013 on its way from the local vendor, due 11:30. A1 to A12 pa
 - Rule 8 at 375 px: with the car already on the lift at 11:00 and held until 12:00, the item
   read "work can go on at 11:00 with Pooja ... No other job moves."
 
+On the live site after the push on 7 Dec 2026, on a day of its own at 10:30: the provider was
+busy or gave no reading for all three notes, and the rules read "will be an hour late" as
+12:30, "comes at 12:30 now" as 12:30 and "delayed 45 minutes" as 12:15. With the kit marked in
+at 10:30 the job stayed at 11:30 and the service manager's list carried "RO-1013 · can start
+10:30" with RO-1024 moving back to Bay 4. The parts counter and the technician were refused
+(403). The service manager's "Move it up" put RO-1013 in Bay 7 at 10:30 with Pooja, ready
+13:30 against a promise of 14:00; a second press answered 409 and changed nothing; the log
+named who moved it, Pooja's notice gave the new time, and she could start the job.
+
 Not done: the item is not worked out again after a change to the plan other than the clock or a
 receipt (a new order, a stock count, another plan approved); it is hidden until the next of
 those two. The parts counter and the technician are not told that an early part is waiting on

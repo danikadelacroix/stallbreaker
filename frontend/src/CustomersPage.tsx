@@ -21,6 +21,7 @@ function standing(c: CustomerRow): string {
   if (c.ready_min === null) return 'This job is not planned yet.'
   if (c.car === 'ready') return `Ready since ${clock(c.ready_min)}. It was promised for ${clock(c.promise_min)}.`
   if (c.late_min > 0) return `The plan has it ready at ${clock(c.ready_min)}, ${span(c.late_min)} after the promise. No message has been drafted yet.`
+  if (c.short_of_part) return `At risk: planned ready by ${clock(c.ready_min)} for a promise of ${clock(c.promise_min)}, but a part it needs is not here yet.`
   return `On time: ready by ${clock(c.ready_min)}, promised for ${clock(c.promise_min)}.`
 }
 

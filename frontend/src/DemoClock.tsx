@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Day } from './types'
 import { clock } from './api'
 
@@ -9,13 +9,8 @@ export function DemoClock({ day, busy, locked, onClock, onReset }: {
   locked: boolean
   onClock: (min: number) => void; onReset: () => void
 }) {
-  // Reset clears the whole day, so it asks once more first (spec 145 rule 5). The question goes away by itself.
+  // Reset clears the whole day, so it asks once more first (spec 145 rule 5). The question stays until it is answered (spec 147 rule 7).
   const [asking, setAsking] = useState(false)
-  useEffect(() => {
-    if (!asking) return
-    const t = window.setTimeout(() => setAsking(false), 6000)
-    return () => window.clearTimeout(t)
-  }, [asking])
   return (
     <div className="clock">
       <label htmlFor="clock">Time of day <strong className="mono">{clock(day.now_min)}</strong></label>

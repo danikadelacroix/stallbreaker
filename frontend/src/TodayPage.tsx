@@ -182,7 +182,7 @@ export function TodayPage() {
                 {watch.map((x) => (
                   <li key={x.ro_id} className={x.state}>
                     <span className="td-watch-top"><b>{x.ro_id} · {x.customer}</b><span className={`badge ${PROMISE[x.state].tone}`}>{PROMISE[x.state].label}</span></span>
-                    <span className="td-line">{x.why}</span>
+                    <span className="td-line">{x.why}{x.whose && <> <b>{x.whose}</b></>}</span>
                     <span className="td-watch-when">Promised <span className="mono">{clock(x.promise_min)}</span> · {x.description}</span>
                   </li>
                 ))}

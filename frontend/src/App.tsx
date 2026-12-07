@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef } from './types'
+import type { Day, LogEntry, Order, PlanOption, Proposal, Segment, SupplierRef, TodoItem } from './types'
 import { addOrder, answerRequest, approveProposal, checkLate, clock, confirmLate, dismissProposal, getDay, getLog, getProposal, moveUp, noticeDone, noticeUndo, orderPrecheck, replanLate, reportStall, resetDay, seen, setClock } from './api'
 import type { SourceNews } from './api'
 import { Inbox } from './Inbox'
@@ -126,6 +126,8 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
   // The board shows the plan being previewed; the table shows the day as it stands.
   const selected = (page === 'orders' ? day.orders : view.orders).find((o) => o.id === selectedId) ?? null
   const s = day.summary
+  // On time in the plan, but short of a part or waiting on a source: the same count Today calls "At risk" (spec 147 rule 5).
+  const atRisk = day.orders.filter((o) => o.status !== 'done' && !o.late && (o.short_of_parts || o.over_min > 0 || o.parts.some((p) => p.request?.chase))).length
   const decided = log.filter((e) => ['stall_resolved', 'part_late_replanned', 'source_switched'].includes(e.kind)).length
   /** Bring the decision into view after the manager asked for it. */
   const toDecision = () => {
@@ -176,6 +178,12 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
     setDay(await answerRequest(roId, partId, what, ref)); await refreshSide()
     setNotice(what === 'confirmed' ? `Recorded: the source confirmed the part for ${roId}.` : `Recorded: the part for ${roId} is here.`)
   })
+  /** What a source said is still waiting for a plan: record the time if the plan now holds, otherwise draw up the plans (spec 147 rule 1). */
+  const lateFromList = (i: TodoItem) => {
+    if (!i.ro_id || !i.part_id || !i.request) return
+    if (i.why === 'new_time' && i.arrives_min != null) return void lateFromNote(i.ro_id, i.part_id, i.arrives_min, i.request)
+    void otherSources(i.ro_id, i.part_id, i.request, i.why === 'cannot_supply' ? { cannot_supply: true } : {})
+  }
   const lateReplan = (p: Proposal) => { setProposal(p); setPreviewKey(p.options[0].key); setSelectedId(p.ro_id); setNotice(null); setPanelOpen(false); toDecision() }
 
   const clockControls = (
@@ -189,7 +197,7 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
   return (
     <Shell role="manager" day={day} now={roles.now} title={page === 'orders' ? 'Repair orders' : 'Schedule'} demo={clockControls} tracker={page === 'schedule'}
       panel={page !== 'schedule' ? undefined : (
-        <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)}
+        <Inbox now={roles.now} proposal={proposal} busy={busy} decided={decided} onDecision={toDecision} onPlan={(ro, part) => void openStall(ro, part)} onLate={lateFromList}
           onTold={(id) => void run(async () => { await noticeDone(id); await refreshSide(); setNotice('Marked.'); setUndoId(id) })}
           onOrderAbove={() => void run(async () => { setDay((await orderPrecheck(true)).day); await refreshSide(); setNotice('Ordered. The schedule did not change.') })}
           onMoveUp={(ro) => void run(async () => {
@@ -225,6 +233,7 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
       )}
       {page === 'schedule' && <p className="day-line" aria-label="Today at a glance">
         <strong className={s.promises_at_risk ? 'bad' : 'good'}>{s.promises_at_risk} {s.promises_at_risk === 1 ? 'promise' : 'promises'} missed</strong>
+        {atRisk > 0 && <strong className="warn">{atRisk} at risk</strong>}
         <span>{s.orders} repair orders</span><span>{s.done} done</span><span>{s.in_progress} in progress</span>
         {s.waiting_for_part > 0 && <span>{s.waiting_for_part} waiting for a part</span>}<span>{s.scheduled} still to start</span>
       </p>}

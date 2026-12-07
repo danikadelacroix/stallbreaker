@@ -38,11 +38,19 @@ def way_back(conn, part_id, qty, source_id, needed_by_min, placed_min, moved_fro
             "backup_name": backup["name"], "backup_eta_min": backup["eta_min"]}
 
 
+def said(conn):
+    """What sources have said that still waits for the service manager, keyed by (repair order, part) (spec 147 rule 1).
+    News about a request that has since been replaced or received no longer counts."""
+    live = {(r["ro_id"], r["part_id"]): r["request_id"] for r in conn.execute("SELECT * FROM sourced WHERE state != 'received'")}
+    return {(r["ro_id"], r["part_id"]): {"why": r["why"], "arrives_min": r["arrives_min"], "at_min": r["at_min"]}
+            for r in conn.execute("SELECT * FROM source_said") if live.get((r["ro_id"], r["part_id"])) == r["request_id"]}
+
+
 def of_day(conn, now, orders):
     """Every request of the day, keyed by (repair order, part), with whether someone should chase it."""
     by_id = {o["id"]: o for o in orders}
     qty = {(r["ro_id"], r["part_id"]): r["qty"] for r in conn.execute("SELECT * FROM ro_parts")}
-    out = {}
+    out, told = {}, said(conn)
     for r in conn.execute("SELECT * FROM sourced"):
         key, job = (r["ro_id"], r["part_id"]), by_id[r["ro_id"]]
         back = way_back(conn, r["part_id"], qty[key], r["source_id"], job["start_min"], r["requested_min"], r["moved_from"])
@@ -54,5 +62,5 @@ def of_day(conn, now, orders):
             elif now >= r["arrives_min"]:
                 chase = "not_here"
         out[key] = {"request_id": r["request_id"], "revision": r["revision"], "state": r["state"], "source_id": r["source_id"],
-                    "source_name": r["source_name"], "arrives_min": r["arrives_min"], **back, "chase": chase}
+                    "source_name": r["source_name"], "arrives_min": r["arrives_min"], **back, "chase": chase, "said": told.get(key)}
     return out

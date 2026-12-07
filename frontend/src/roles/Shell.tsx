@@ -118,7 +118,7 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
         <div className={`page ${panel ? 'with-panel' : ''}`}>
           {panel && <aside className="role-panel" aria-label="Waiting on you">{panel}</aside>}
           <main className="work">
-            {showTracker && <StallTracker journey={now.journey} role={role} me={me} />}
+            {showTracker && <StallTracker journey={now.journey} role={role} me={me} stopped={day?.orders.find((o) => o.id === now.journey.ro_id)?.status === 'waiting_for_part'} />}
             {children}
           </main>
         </div>
@@ -272,7 +272,7 @@ function PersonMenu({ day, who }: { day: Day; who: Person }) {
 const STEPS = ['Report', 'Approve plan', 'Part arrives', 'Back to work']
 
 /** Where the stalled job stands between report and back to work, and whether it is this person's turn (spec 130 rule 17). */
-function StallTracker({ journey, role, me }: { journey: Journey; role: Role; me?: string }) {
+function StallTracker({ journey, role, me, stopped = false }: { journey: Journey; role: Role; me?: string; /** The job has stopped for the part: only then is it called stalled (spec 147 rule 5). */ stopped?: boolean }) {
   const step = journey.step ?? 4
   const back = step === 4  // the part is here and the job is back on
   // A technician's step is only the turn of the technician whose job it is (spec 127 rule 5).
@@ -280,7 +280,7 @@ function StallTracker({ journey, role, me }: { journey: Journey; role: Role; me?
   return (
     <section className={`tracker ${back ? 'back' : ''}`} aria-label="The stalled job">
       <div className="tracker-head">
-        <p><span className="tracker-tag">{back ? 'Back on' : 'Stalled job'}</span><strong>{journey.ro_id} · {journey.part_name}</strong></p>
+        <p><span className="tracker-tag">{back ? 'Back on track' : stopped ? 'Stalled job' : step === 3 ? 'Part on its way' : 'Short of a part'}</span><strong>{journey.ro_id} · {journey.part_name}</strong></p>
         {mine && !back && <span className="tracker-you">Your turn</span>}
       </div>
       <ol className="tracker-steps">

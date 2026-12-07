@@ -104,9 +104,12 @@ function asking() {
   return { headers, session, shop }
 }
 
+export const NO_ANSWER = 'No answer from the shop just now. Check the connection, then look again before repeating it.'
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const { headers, session, shop } = asking()
-  const res = await fetch(path, { ...init, headers })
+  // A request that never got an answer is said in plain words, not the browser's own (spec 147 rule 7).
+  const res = await fetch(path, { ...init, headers }).catch(() => { throw new Error(NO_ANSWER) })
   const v = Number(res.headers.get('X-Day-Version'))
   if (v) seeVersion(v, shop)
   if (res.status === 401 && session) { signOut(); go('/', true) }  // the server no longer accepts this sign-in (spec 138 rule 15)
@@ -194,7 +197,7 @@ export function getWords(proposalId: string, option: string): Promise<PlanWords>
   if (running) return running
   const ask = () => call<PlanWords>(`/api/proposals/${proposalId}/words`, post({ option }))
   const asked = ask()
-    .catch((e: unknown) => { if (e instanceof Error && e.message.startsWith('The demo day changed')) return ask(); throw e })
+    .catch((e: unknown) => { if (e instanceof Error && e.message.startsWith('The day changed')) return ask(); throw e })
     .finally(() => wordsOnTheirWay.delete(key))
   wordsOnTheirWay.set(key, asked)
   return asked

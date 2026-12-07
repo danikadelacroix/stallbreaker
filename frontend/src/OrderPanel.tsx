@@ -133,6 +133,7 @@ export function OrderPanel({ order, busy, canReport, now, deciding = null, forPa
             const overdue = expected && order.start_min !== null && now >= order.start_min
             const withManager = !!deciding && deciding.ro_id === order.id && deciding.part_id === p.part_id
             const canReplan = !deciding
+            const said = expected && req?.said && req.said.why !== 'no_answer' ? req.said : null  // news the plan cannot absorb, waiting for a decision (spec 147)
             return (
               <li key={p.part_id} className={p.shortfall || req?.chase ? 'short' : ''}>
                 <div className="part-line">
@@ -151,11 +152,12 @@ export function OrderPanel({ order, busy, canReport, now, deciding = null, forPa
                     <p><span className={`badge ${req.state === 'requested' ? 'warn' : 'ok'}`}>{STATE_TEXT[req.state]}</span></p>
                     {expected && req.chase && <p className="chase" role="status">{CHASE_TEXT[req.chase]}</p>}
                     {expected && <p className="muted small">Needed by {clock(req.needed_by_min)}. {wayBackText(req, req.source_name, now)}</p>}
+                    {said && <p className="chase" role="status">{req.source_name} {said.why === 'cannot_supply' ? 'said it cannot supply this part' : `now says ${clock(said.arrives_min ?? req.arrives_min)}`}.{!withManager && (forParts ? ' With the service manager for a new plan.' : ' It needs a new plan.')}</p>}
                     {expected && withManager && <p className="muted small" role="status">{forParts ? 'With the service manager for a new plan.' : 'Its new plan is open for your decision.'}</p>}
                     {expected && !withManager && (
                       <p className="answers">
                         <span className="muted small">What did {req.source_name} say?</span>
-                        {req.state === 'requested' && <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'confirmed', req)}>Confirmed</button>}
+                        {req.state === 'requested' && !said && <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'confirmed', req)}>Confirmed</button>}
                         <button type="button" className="link" disabled={busy} onClick={() => onAnswer(order.id, p.part_id, 'received', req)}>It is here</button>
                         {canReplan && <>
                           <button type="button" className="link" disabled={busy} aria-expanded={lateFor === lateKey(p)}

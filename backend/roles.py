@@ -98,9 +98,25 @@ def now(conn, role="manager", me=None):
         name, old = _lower(p["part_name"]), p.get("old_source_name")
         why = {"cannot_supply": f"{old} cannot supply its {name}.", "no_answer": f"{old} has not answered about its {name}.",
                "new_time": f"{old} now says {clock(p.get('new_arrives_min') or 0)} for its {name}."}.get(p.get("why"), f"Its {name} is late.") \
-            if p.get("kind") == "late_part" else f"Its {name} was reported missing at {clock(proposal['created_min'])}."
+            if p.get("kind") == "late_part" else f"Its {name} was reported missing at {clock(p['reported_min'])}." if p.get("reported_min") is not None \
+            else f"It will be short of its {name}. Nobody has reported it yet: you are planning ahead."
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
+    # What a source said that the plan cannot absorb stays on the list until it is decided, whatever became of its plans (spec 147 rule 1).
+    for o in day["orders"]:
+        for part in o["parts"]:
+            r = part.get("request")
+            news = r and r.get("said")
+            if not news or o["status"] == "done" or (o["id"], part["part_id"]) == open_key:
+                continue
+            name, source = _lower(part["name"]), r["source_name"]
+            ahead = news["why"] == "new_time" and news["arrives_min"] >= t
+            why = (f"{source} cannot supply its {name}." if news["why"] == "cannot_supply"
+                   else f"{source} now says {clock(news['arrives_min'])} for its {name}." if news["why"] == "new_time"
+                   else f"{source} has not answered about its {name}.")
+            manager.append(_item("late_part", o, part["part_id"], part["name"], f"{o['id']}: {why} It needs a new plan.",
+                                 request={"request_id": r["request_id"], "revision": r["revision"]}, why=news["why"],
+                                 arrives_min=news["arrives_min"] if ahead else None))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
     seen_first, to_tell, said, cancels, flagged = [], [], [], [], []
     for n in notices.waiting(conn):
@@ -127,7 +143,7 @@ def now(conn, role="manager", me=None):
     flagged.sort(key=lambda i: notices.FLAGS.index(i["what"]) if i["what"] in notices.FLAGS else len(notices.FLAGS))
     manager += flagged + said  # "I need help" first, and all four before plain notes (spec 145 rule 7)
 
-    chase, confirm = [], []
+    chase, confirm, handed = [], [], []
     for o in day["orders"]:
         if o["status"] == "done":
             continue
@@ -138,7 +154,12 @@ def now(conn, role="manager", me=None):
             name = _lower(p["name"])
             extra = {"source_name": r["source_name"], "arrives_min": r["arrives_min"], "chase": r["chase"],
                      "request": {"request_id": r["request_id"], "revision": r["revision"]}}
-            if r["chase"] == "not_here":
+            news = r.get("said")
+            if news and news["why"] != "no_answer":  # the source's news is with the service manager: nothing to confirm here (spec 147 rule 2)
+                told = "cannot supply" if news["why"] == "cannot_supply" else f"now says {clock(news['arrives_min'])} for"
+                handed.append(_item("with_manager", o, p["part_id"], p["name"],
+                                    f"{r['source_name']} {told} the {name} for {o['id']}. The service manager is picking a new plan.", **extra))
+            elif r["chase"] == "not_here":
                 chase.append(_item("chase", o, p["part_id"], p["name"],
                                    f"The {name} for {o['id']} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here. Chase it.", **extra))
             elif r["chase"] == "no_answer":
@@ -153,7 +174,7 @@ def now(conn, role="manager", me=None):
         parts.append(_item("order_ahead", None, None, None,
                            f"{n} {'part' if n == 1 else 'parts'} can be ordered now and arrive before {'its job starts' if n == 1 else 'their jobs start'}: ${cost:.0f} in all.",
                            count=n, cost=cost))
-    parts += sorted(confirm, key=lambda i: i["arrives_min"])
+    parts += sorted(confirm, key=lambda i: i["arrives_min"]) + handed
 
     deciding = manager[0] if proposal else None
     if role == "technician":
@@ -196,6 +217,10 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me=Non
         if r and r["state"] != "received":
             item = {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]}
             name = _lower(p["name"]) + (f" for your job {o['id']}" if me else "")
+            news = r.get("said")
+            if news and news["why"] != "no_answer":
+                told = "cannot supply" if news["why"] == "cannot_supply" else f"now says {clock(news['arrives_min'])} for"
+                return at(2, "manager", item, f"{r['source_name']} {told} the {name}. The service manager {'is picking' if me else 'picks'} a new plan.")
             if t > r["arrives_min"]:
                 return at(3, "parts", item, f"The {name} from {r['source_name']} was due {clock(r['arrives_min'])} and is not here yet. "
                                             "The parts counter chases it.")

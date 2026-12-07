@@ -223,8 +223,25 @@ def _store(conn, now, payload):
     proposal_id = uuid4().hex
     conn.execute("INSERT INTO proposals (public_id, created_min, plan_version, ro_id, part_id, status, payload) VALUES (?, ?, ?, ?, ?, 'open', ?)",
                  (proposal_id, now, version, payload["ro_id"], payload["part_id"], json.dumps(payload)))
+    if payload["kind"] == "late_part":
+        _keep_said(conn, now, payload)
     conn.commit()
     return get(conn, proposal_id)
+
+
+def _keep_said(conn, now, payload):
+    """What the source said is a fact of its own: it stays until the service manager decides or the part is here,
+    whatever becomes of the plans drawn up for it (spec 147 rule 1). Planning it again without news keeps the news already held."""
+    key, request_id = (payload["ro_id"], payload["part_id"]), payload["request"]["request_id"]
+    held = conn.execute("SELECT * FROM source_said WHERE ro_id = ? AND part_id = ?", key).fetchone()
+    if held is not None and held["request_id"] == request_id and payload["why"] == "no_answer":
+        return
+    conn.execute("INSERT OR REPLACE INTO source_said (ro_id, part_id, request_id, why, arrives_min, at_min) VALUES (?, ?, ?, ?, ?, ?)",
+                 (*key, request_id, payload["why"], payload.get("new_arrives_min"), now))
+
+
+def _forget_said(conn, ro_id, part_id):
+    conn.execute("DELETE FROM source_said WHERE ro_id = ? AND part_id = ?", (ro_id, part_id))
 
 
 def record_shortage(conn, ro_id, part_id, by=None):
@@ -298,8 +315,11 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     _add_way_back(conn, options, part_id, need["qty"], now)
     _add_same_source_wait(options, shop, jobs, prev, now, stall, pins, in_progress)
     conn.execute("INSERT OR IGNORE INTO reported_shortages VALUES (?, ?)", (ro_id, part_id))
+    # When somebody reported it, if anybody did: a plan made ahead of a report does not say it was reported (spec 147 rule 6).
+    told = next((r["at_min"] for r in conn.execute("SELECT at_min, detail FROM audit_log WHERE kind = 'shortage_reported' ORDER BY id DESC")
+                 if (lambda d: d.get("ro_id") == ro_id and d.get("part") == part["name"])(json.loads(r["detail"]))), None)
     return _store(conn, now, {
-        "retiming_hold": waiting,
+        "retiming_hold": waiting, "reported_min": told,
         "engine_source_id": engine_pick,
         "kind": "missing_part", "ro_id": ro_id, "vehicle": order["vehicle"], "description": order["description"], "promise_min": order["promise_min"],
         "part_id": part_id, "part_name": part["name"], "qty": need["qty"], "now_min": now, "in_progress": in_progress,
@@ -477,6 +497,12 @@ def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
     _check_request_revision(src, revision)
     now = db.get_meta(conn, "now_min", 0)
     part = conn.execute("SELECT name FROM parts WHERE id = ?", (part_id,)).fetchone()["name"]
+    news = claims.said(conn).get((ro_id, part_id))
+    if what == "confirmed" and news and news["why"] != "no_answer":
+        # The source said something the plan cannot absorb. A later click on "confirmed" must not wipe that (spec 147 rule 2).
+        told = "said it cannot supply" if news["why"] == "cannot_supply" else f"now says {repo.clock(news['arrives_min'])} for"
+        raise StallError(409, f"{src['source_name']} {told} the {part[:1].lower() + part[1:]} for {ro_id}. That is with the service manager for a new plan.")
+    _forget_said(conn, ro_id, part_id)
     conn.execute("UPDATE sourced SET state = ?, revision = revision + 1 WHERE request_id = ?", (what, request_id))
     moved = None
     if what == "received":
@@ -632,6 +658,7 @@ def confirm_late(conn, ro_id, part_id, arrives_min, request_id, revision, by=Non
     if not result["holds"]:
         raise StallError(409, "The plan does not hold with that arrival time. Approve one of the new plans instead.")
     now = db.get_meta(conn, "now_min", 0)
+    _forget_said(conn, ro_id, part_id)
     conn.execute("UPDATE sourced SET arrives_min = ?, state = 'confirmed', revision = revision + 1 WHERE request_id = ?",
                  (arrives_min, request_id))
     part = conn.execute("SELECT name FROM parts WHERE id = ?", (part_id,)).fetchone()["name"]
@@ -746,6 +773,7 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
     if late and not kept:  # the request with the old source is the parts counter's to cancel (spec 141 rule 6)
         notices.cancel_old(conn, logged.lastrowid, now, ro_id, p["part_name"], p["old_source_name"], opt["source_name"])
     conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))
+    _forget_said(conn, ro_id, p["part_id"])
     conn.execute("UPDATE proposals SET status = 'approved' WHERE public_id = ?", (proposal_id,))
     db.set_meta(conn, "plan_version", p["plan_version"] + 1)
     return detail

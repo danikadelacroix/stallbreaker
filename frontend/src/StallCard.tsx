@@ -87,11 +87,12 @@ const aiDraft = (m: PlanWords['messages'][number]) => m.written_by.startsWith('m
 function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alreadyOrdered, bayChoice, onPreview, onApprove }: PlanProps) {
   const nr = p.no_replan
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
-  const proven = (
-    <span className={`badge ${o.proven_best ? 'ok' : 'warn'}`}>
-      {o.proven_best ? 'Proven best' : 'Best found in time'}
-    </span>
-  )
+  // Every plan the solver finished is the best for its own goal, so saying so on each card says nothing (spec 147 rule 4).
+  // Only a plan the solver ran out of time on is marked.
+  const proven = o.proven_best ? null : <span className="badge warn" title="The solver ran out of time before it could rule out a better plan.">Best found in time</span>
+  // A source that would do better for the customer but was passed over as risky is said on the card, not left in a folded table (spec 147 rule 4).
+  const quicker = !hero || p.forced_source ? undefined : p.sources.find((s) => s.available && !s.safe && s.id !== o.source_id && !!s.outcome
+    && (s.outcome.missed_promises < o.missed_promises || (s.outcome.missed_promises === o.missed_promises && s.outcome.late_minutes < o.late_minutes)))
   const needs = (
     <p className={`needs-you ${o.needs_you.length ? '' : 'clear'}`}>
       {o.needs_you.length ? <><strong>Needs you because</strong> {o.needs_you.join('; ')}.</> : <strong>Nothing is traded off in this plan.</strong>}
@@ -136,6 +137,11 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
       </ul>
       <p className="plan-base">“If nobody re-plans” means waiting for {nr.source_name} (arrives {clock(nr.arrives_min)}) and changing nothing else.</p>
       {needs}
+      {quicker && (
+        <p className="plan-quicker" role="note">
+          {quicker.name} could have it by {clock(p.now_min + quicker.eta_min)} with {quicker.outcome!.missed_promises === 0 ? 'no promise missed' : `${quicker.outcome!.missed_promises} ${promises(quicker.outcome!.missed_promises)}`}, but lending it is a risk for them. It is under the sources below.
+        </p>
+      )}
       <Facts o={o} proposal={p} busy={busy} bayChoice={bayChoice} />
       {words && words.messages.length > 0 && (
         <div className="plan-told">
@@ -170,8 +176,10 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
   const busy = working || writing !== null
   const nr = p.no_replan
   const late = p.kind === 'late_part'
+  // A column that reads the same in every row tells the service manager nothing (spec 147 rule 4).
+  const showSlack = new Set(p.sources.filter((x) => x.outcome).map((x) => slack(x.outcome!.late_margin_min, x.outcome!.late_margin_capped))).size > 1
   const gone = p.why === 'cannot_supply' ? 'cannot supply' : 'past its time'
-  const headline = !late ? `Part missing · reported ${clock(p.now_min)}`
+  const headline = !late ? (p.reported_min == null ? `Short of a part · planned ahead ${clock(p.now_min)}` : `Part missing · reported ${clock(p.reported_min)}`)
     : p.why === 'cannot_supply' ? `${p.old_source_name} cannot supply the part · it was due ${clock(p.old_arrives_min!)}`
     : p.why === 'no_answer' ? `No answer from ${p.old_source_name} · the part is due ${clock(p.old_arrives_min!)}`
     : `Part running late · now due ${clock(p.new_arrives_min!)}, was ${clock(p.old_arrives_min!)}`
@@ -209,11 +217,11 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
         ))}
       </div>
       <details className="compare sources" open={!!p.forced_source || undefined}>
-        <summary>{late ? 'Stay with this source, or change it' : `Compare the ${p.sources.filter((s) => s.available).length} sources`} <span>the day with each one, and why the engine did not pick it</span></summary>
+        <summary>{late ? 'Stay with this source, or change it' : `Compare the ${p.sources.filter((s) => s.available).length} sources`} <span>the best day with each one, and why it was not picked</span></summary>
           <div className="table-scroll">
             <table>
               <thead>
-                <tr><th scope="col">Source</th><th scope="col">Stock</th><th scope="col">Arrives</th><th scope="col">Cost</th><th scope="col">Shortage risk</th><th scope="col">The day with this source</th><th scope="col">Part can be late by</th><th scope="col"><span className="visually-hidden">Choose</span></th></tr>
+                <tr><th scope="col">Source</th><th scope="col">Stock</th><th scope="col">Arrives</th><th scope="col">Cost</th><th scope="col">Shortage risk</th><th scope="col">Best day with this source</th>{showSlack && <th scope="col">Part can be late by</th>}<th scope="col"><span className="visually-hidden">Choose</span></th></tr>
               </thead>
               <tbody>
                 {p.sources.map((s) => {
@@ -223,8 +231,8 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
                       <th scope="row">
                         {s.name}
                         {picked && <span className="badge ok">Chosen</span>}
-                        {!picked && s.id === p.engine_source_id && <span className="badge ok">Engine's pick</span>}
-                        {s.available && !s.safe && <span className="badge warn">Unsafe to lend</span>}
+                        {!picked && s.id === p.engine_source_id && <span className="badge ok">Recommended</span>}
+                        {s.available && !s.safe && <span className="badge warn">Risky to lend</span>}
                       </th>
                       <td>{s.id === p.old_source_id ? (s.available ? 'ordered' : gone) : s.on_hand === null ? 'supplier' : s.available ? `${s.on_hand} on hand` : 'none to spare'}</td>
                       <td>{s.available ? clock(p.now_min + s.eta_min) : '—'}</td>
@@ -237,9 +245,9 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
                         <>
                           <td>
                             {s.outcome ? `${s.outcome.missed_promises === 1 ? '1 promise missed' : `${s.outcome.missed_promises} promises missed`}, ${s.outcome.late_minutes} late min` : '—'}
-                            {s.outcome && <small>{s.why_not ?? "The engine's choice."}</small>}
+                            {s.outcome && <small>{s.why_not ?? 'The recommended source.'}</small>}
                           </td>
-                          <td className={s.outcome && s.outcome.late_margin_min === 0 ? 'tight' : ''}>{s.outcome ? slack(s.outcome.late_margin_min, s.outcome.late_margin_capped) : '—'}</td>
+                          {showSlack && <td className={s.outcome && s.outcome.late_margin_min === 0 ? 'tight' : ''}>{s.outcome ? slack(s.outcome.late_margin_min, s.outcome.late_margin_capped) : '\u2014'}</td>}
                         </>
                       )}
                       <td>
@@ -255,7 +263,7 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
           </div>
           {p.forced_source && (
             <p className="forced" role="status">
-              You chose the source yourself. <button type="button" className="link" disabled={busy} onClick={() => onForce(null)}>Let the engine choose</button>
+              You chose the source yourself. <button type="button" className="link" disabled={busy} onClick={() => onForce(null)}>Go back to the recommended source</button>
             </p>
           )}
           <p className="baseline">

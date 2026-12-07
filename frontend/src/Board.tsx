@@ -43,14 +43,14 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
               </div>
               <div className="track">
                 {ticks.map((t) => <span key={t} className="gridline" style={{ left: pct(t) }} />)}
-                {segments.filter((s) => s.bay === bay.id).map((s) => {
+                {segments.filter((s) => s.bay === bay.id).map((s, n) => {
                   const width = ((Math.min(s.end_min, H) - s.start_min) / H) * 100
                   return s.kind === 'hold' ? (
-                    <span key={`${s.ro_id}-hold`} className="hold" style={{ left: pct(s.start_min), width: `calc(${width}% - 3px)` }} title={`${s.ro_id}: bay blocked, waiting for the part`}>
+                    <span key={`${s.ro_id}-hold-${n}`} className="hold" style={{ left: pct(s.start_min), width: `calc(${width}% - 3px)` }} title={`${s.ro_id}: bay blocked, waiting for the part`}>
                       {width > 7 && 'waiting for part'}
                     </span>
                   ) : (
-                    <span key={`${s.ro_id}-done`} className="bar done ghost" style={{ left: pct(s.start_min), width: `calc(${width}% - 3px)` }} title={`${s.ro_id}: work done before the stall`}>
+                    <span key={`${s.ro_id}-done-${n}`} className="bar done ghost" style={{ left: pct(s.start_min), width: `calc(${width}% - 3px)` }} title={`${s.ro_id}: work done before the stall`}>
                       {width > 3 && <span className="bar-id">{s.ro_id.replace('RO-', '')}</span>}
                     </span>
                   )
@@ -96,6 +96,7 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
         <li><i className="sw done" />Done</li>
         <li><i className="sw in_progress" />In progress</li>
         <li><i className="sw scheduled" />Scheduled</li>
+        <li><i className="sw waiting_for_part" />Waiting for a part</li>
         <li><i className="sw short" />Part not in stock</li>
         <li><i className="sw hold-sw" />Bay blocked, waiting for a part</li>
         <li><i className="sw late-sw" />Misses its promise</li>

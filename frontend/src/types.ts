@@ -5,6 +5,8 @@ export interface PartRequest extends WayBack, SupplierRef {
   state: 'requested' | 'confirmed' | 'received'; source_id: string; source_name: string; arrives_min: number
   /** Someone should chase this: the source has not answered in time, or the part should be here and is not. */
   chase: 'no_answer' | 'not_here' | null
+  /** What the source said that the plan cannot absorb, while it waits for the service manager (spec 147). */
+  said?: { why: 'new_time' | 'cannot_supply' | 'no_answer'; arrives_min: number | null; at_min: number } | null
 }
 
 /** When the part is needed, which other source could step in, and until when without changing the plan. */
@@ -113,6 +115,8 @@ export interface Proposal {
   request?: SupplierRef
   ro_id: string; vehicle: string; description: string; promise_min: number
   part_id: string; part_name: string; qty: number; now_min: number; in_progress: boolean
+  /** When somebody reported the part missing; null when the service manager planned ahead of any report (spec 147). */
+  reported_min?: number | null
   forced_source: string | null; forced_bay: 'hold' | 'roll_out' | null; can_roll_out: boolean; engine_source_id: string; current: Slot; sources: SourceOption[]; options: PlanOption[]
   no_replan: WaitBaseline
 }
@@ -189,7 +193,7 @@ export type RoleId = 'technician' | 'manager' | 'parts'
 export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
@@ -200,7 +204,9 @@ export interface TodoItem {
   what?: FlagKind
   /** For a job whose part came early (spec 146): when it would be ready, when it is ready now, where, and what else moves. */
   end_min?: number; was_end_min?: number; bay?: string; moves?: { ro_id: string; text: string }[]
-  source_name?: string; arrives_min?: number; chase?: 'no_answer' | 'not_here' | null
+  source_name?: string; arrives_min?: number | null; chase?: 'no_answer' | 'not_here' | null
+  /** For a part whose source said something the plan cannot absorb (spec 147): what it said. */
+  why?: 'new_time' | 'cannot_supply' | 'no_answer'
   /** Which order a parts item is about, so an answer cannot land on a newer order for the same part. */
   request?: SupplierRef
 }
@@ -250,7 +256,7 @@ export interface Today {
   parts_on_the_way: { ro_id: string; part_id: string; part_name: string; source_name: string; arrives_min: number; state: 'requested' | 'confirmed'; chase: 'no_answer' | 'not_here' | null }[]
   parts_spend: number
   /** The promises that are late or at risk, late first, each with why (spec 132 rule 9). */
-  watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string; over_min: number }[]
+  watch: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState; why: string; whose: string; over_min: number }[]
   due_next: { ro_id: string; customer: string; vehicle: string; description: string; promise_min: number; end_min: number | null; state: PromiseState }[]
   /** What today's approved plans saved against waiting for the part (spec 137). */
   replanning: Replanning
@@ -272,6 +278,8 @@ export interface CustomerRow {
   promise_min: number
   /** When the plan has the car ready, and how many minutes after the promise that is (0 when on time). */
   ready_min: number | null; late_min: number
+  /** On time in the plan, but a part it needs is not here, ordered or answered for (spec 147). */
+  short_of_part: boolean
   car: 'ready' | 'in_bay' | 'waiting_for_part' | 'not_started' | 'not_planned'
   tell: 'to_tell' | 'told' | null
   message: { notice_id: number; text: string; written_by: string | null; drafted_min: number; told_min: number | null } | null

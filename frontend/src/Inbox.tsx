@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Proposal, RolesNow } from './types'
+import type { Proposal, RolesNow, TodoItem } from './types'
 import { TodoCard } from './roles/Shell'
 import { Link } from './router'
 
@@ -16,6 +16,8 @@ interface Props {
   onTold: (noticeId: number) => void
   /** Order the parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7). */
   onOrderAbove: () => void
+  /** A source said something the plan cannot absorb: draw up the plans for it (spec 147 rule 1). */
+  onLate: (item: TodoItem) => void
   /** A part came in early: move its job up (spec 146 rule 9). */
   onMoveUp: (roId: string) => void
   /** The note box, one step away. */
@@ -27,7 +29,7 @@ const FLAG = { help: 'Needs help', over: 'Running over', more_work: 'More work f
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** What waits on the service manager, most urgent first, in the role panel (spec 122 rules 4, 6, 8; spec 125 rules 5 to 7). */
-export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold, onOrderAbove, onMoveUp, children }: Props) {
+export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold, onOrderAbove, onLate, onMoveUp, children }: Props) {
   const [copied, setCopied] = useState<number | null>(null)
   const items = now?.todo.manager ?? []
   const later = now?.later ?? []
@@ -51,6 +53,10 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
             ) : i.kind === 'move_up' ? (
               <TodoCard key={`move-up-${i.ro_id}`} first={n === 0} tag="Part came early" tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
                 <button type="button" className="primary" disabled={busy || !!proposal} onClick={() => onMoveUp(i.ro_id!)}>Move it up</button>
+              </TodoCard>
+            ) : i.kind === 'late_part' ? (
+              <TodoCard key={`late-${i.ro_id}-${i.part_id}`} first={n === 0} tag="Needs a new plan" tone="bad" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+                <button type="button" className="ghost" disabled={busy || !!proposal} onClick={() => onLate(i)}>See the plans</button>
               </TodoCard>
             ) : i.kind === 'approve_spend' ? (
               <TodoCard key="approve-spend" first={n === 0} tag="Above the spending limit" tone="warn" title={`${plural(i.count ?? 0, 'part')} for later jobs`} text={i.text}>

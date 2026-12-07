@@ -27,8 +27,8 @@ STAND_ALONE = ("/api/jobs/", "/api/notes", "/api/photos")
 PHOTO_READ = "/read"  # reading a photo answers a question and changes nothing
 SHORTAGE_PATH = "/api/shortages"
 SHORTAGE_SAVE_ATTEMPTS = 3
-DAY_CONFLICT = "The demo day changed. Refresh and review your action before retrying."
-DAY_UNAVAILABLE = "The demo day could not be saved or loaded. Refresh and try again."
+DAY_CONFLICT = "The day changed while you were doing that. Look again, then repeat it if it still applies."
+DAY_UNAVAILABLE = "The day could not be saved or loaded just now. Nothing was changed. Try again."
 
 
 def one_at_a_time(handler):
@@ -497,6 +497,8 @@ def send_flag(body: Flag, c: who.Caller = who.only("technician")):
             who.refuse("Only the technician on this job can say that.")
         if order["status"] == "done":
             raise HTTPException(status_code=409, detail=f"{order['id']} is done.")
+        if body.what == "over" and order["started_min"] is None:  # only a job under way can run over (spec 147 rule 6)
+            raise HTTPException(status_code=409, detail=f"{order['id']} has not been started. A job can run over once it is under way.")
         made = notices.flag(day_conn, day["now_min"], c.person, by, order, body.what, body.minutes if body.what == "over" else None,
                             text if body.what in ("more_work", "customer_ok") else "")
         return {"notice_id": made}

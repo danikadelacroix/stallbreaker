@@ -3,7 +3,7 @@
 How many promises are safe, what is stuck, what is on its way and which bays are free, in one
 read of the day. Nothing here changes the day.
 """
-from . import impact, repo
+from . import impact, precheck, repo
 
 DUE_NEXT = 6  # how many promises "Promised next" lists
 
@@ -37,8 +37,37 @@ def _why(order, state):
             return f"The {name} from {request['source_name']} was due {repo.clock(request['arrives_min'])} and is not here."
         if p["reported_missing"]:
             return f"The {name} was reported missing, and none is ordered."
+        if p["shortfall"] == "claimed_by_earlier_jobs":  # the shelf has some: say so, or Stock seems to disagree (spec 147 rule 5)
+            return f"Earlier jobs take the {name} on the shelf, and none is ordered for this one."
         if p["shortfall"]:
             return f"No {name} on the shelf, and none ordered."
+    return ""
+
+
+NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician (as in roles)
+
+
+def _whose(order, state, now, fixes):
+    """Who has a promise that is at risk, in one line, so a row is never left with no owner (spec 147 rule 5)."""
+    if state != "at_risk" or order["over_min"]:
+        return ""
+    for p in order["parts"]:
+        request = p["request"]
+        if request and request.get("said") and request["said"]["why"] != "no_answer":
+            return "It needs a new plan from you."
+        if request and request["chase"]:
+            return "The parts counter is chasing it."
+        if p["reported_missing"]:
+            return "It needs a plan from you."
+        if p["shortfall"]:
+            fix = fixes.get((order["id"], p["part_id"]))
+            if fix and fix.get("over_limit"):
+                return f"{fix['source_name']} can get it here in time, above the parts counter's limit: yours to order."
+            if fix:
+                return f"The parts counter can order it from {fix['source_name']} in time."
+            if order["start_min"] is not None and order["start_min"] - now <= NEAR_MIN:
+                return f"{order['technician']} has it to report. You can plan it now."
+            return "No source gets it here in time. You can plan it now."
     return ""
 
 
@@ -92,6 +121,7 @@ def run(conn):
         key=lambda w: (w["arrives_min"], w["ro_id"], w["part_id"]))
     still_open = sorted((o for o in orders if o["status"] != "done"), key=lambda o: (o["promise_min"], o["id"]))
     count = lambda status: sum(o["status"] == status for o in orders)
+    fixes = {(f["ro_id"], f["part_id"]): f["fix"] for f in precheck.run(conn)["flagged"]}
     to_watch = sorted((o for o in orders if groups[o["id"]] != "on_time"), key=lambda o: (groups[o["id"]] != "late", o["promise_min"], o["id"]))
     return {
         "now_min": day["now_min"],
@@ -104,7 +134,7 @@ def run(conn):
         "replanning": impact.run(conn),  # what today's approved plans saved against waiting (spec 137)
         "watch": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
                    "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]], "why": _why(o, groups[o["id"]]),
-                   "over_min": o["over_min"]} for o in to_watch],
+                   "whose": _whose(o, groups[o["id"]], day["now_min"], fixes), "over_min": o["over_min"]} for o in to_watch],
         "due_next": [{"ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
                       "promise_min": o["promise_min"], "end_min": o["end_min"], "state": groups[o["id"]]} for o in still_open[:DUE_NEXT]],
     }

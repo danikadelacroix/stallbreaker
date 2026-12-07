@@ -54,9 +54,13 @@ CREATE TABLE IF NOT EXISTS added_orders (ro_id TEXT PRIMARY KEY, added_min INTEG
 -- A part came in before its job was due to start, and the job could finish sooner (spec 146): what the service manager
 -- is offered, as worked out for one version of the plan.
 CREATE TABLE IF NOT EXISTS early_offers (ro_id TEXT PRIMARY KEY, part TEXT NOT NULL, came_min INTEGER NOT NULL, plan_version INTEGER NOT NULL, payload TEXT NOT NULL);
+-- What the source of an ordered part said that the plan cannot absorb (spec 147): why is 'new_time', 'cannot_supply' or 'no_answer'.
+-- It is kept apart from the plans drawn up for it, so it outlives them until the service manager decides or the part is here.
+CREATE TABLE IF NOT EXISTS source_said (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, request_id TEXT NOT NULL, why TEXT NOT NULL,
+  arrives_min INTEGER, at_min INTEGER NOT NULL, PRIMARY KEY (ro_id, part_id));
 """
 TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders", "early_offers"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders", "early_offers", "source_said"]
 
 
 def connect(path=None):

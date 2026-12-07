@@ -103,6 +103,11 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
             <TodoCard key={`cancel-${i.notice_id}`} first={n === 0} tag={TAG.cancel_order} tone="warn" title={i.title ?? i.ro_id ?? ''} text={i.text}>
               <button type="button" className="primary" disabled={busy} onClick={() => void cancelled(i.notice_id!)}>Cancelled</button>
             </TodoCard>
+          ) : i.kind === 'with_manager' ? (
+            <TodoCard key={`handed-${i.ro_id}-${i.part_id}`} first={n === 0} tag="With the service manager" tone="calm" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+              <button type="button" className="ghost" disabled={busy} onClick={() => void answer(i.ro_id!, i.part_id!, 'received', i.request!)}>It is here after all</button>
+              <button type="button" className="link" onClick={() => setSelectedId(i.ro_id)}>More</button>
+            </TodoCard>
           ) : (
             <TodoCard key={`${i.kind}-${i.ro_id}-${i.part_id}`} first={n === 0} tag={TAG[i.kind as keyof typeof TAG] ?? 'Ordered part'}
               tone={i.kind === 'chase' ? 'bad' : 'warn'} title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
@@ -156,8 +161,10 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
                     <td className="po-for">{o.technician ?? 'Nobody yet'}<small>{o.bay ?? 'no bay'}{apart(o.id, o.status) && <span className="po-apart"> · car is apart</span>}</small></td>
                     <td>{p.name}</td>
                     <td>{r.source_name}</td>
-                    <td className="mono">{clock(r.arrives_min)}</td>
-                    <td><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</td>
+                    <td className="mono">{clock(r.arrives_min)}{r.said?.why === 'new_time' && r.said.arrives_min != null && <small className="chase-text">now {clock(r.said.arrives_min)}</small>}</td>
+                    <td>{r.said && r.said.why !== 'no_answer'
+                      ? <><span className="badge bad">{r.said.why === 'cannot_supply' ? 'Cannot supply' : 'Late'}</span><small className="chase-text">With the service manager</small></>
+                      : <><span className={`badge ${r.state === 'requested' ? 'warn' : 'ok'}`}>{STATE[r.state]}</span>{r.chase && <small className="chase-text">{r.chase === 'no_answer' ? 'No answer yet' : 'Should be here'}</small>}</>}</td>
                     <td className="mono">{clock(r.needed_by_min)}</td>
                     <td><small>{r.state === 'received' ? 'It is here.' : o.start_min !== null && day.now_min >= o.start_min ? 'The job was due to start and the part is not here.' : wayBackText(r, r.source_name, day.now_min)}</small></td>
                     <td><button type="button" className="link" onClick={() => setSelectedId(o.id)}>Open</button></td>

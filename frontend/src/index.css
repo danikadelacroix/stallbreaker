@@ -173,7 +173,8 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap;
   background: repeating-linear-gradient(135deg, var(--bad-bg-2), var(--bad-bg-2) 6px, var(--bad-bg) 6px, var(--bad-bg) 12px); }
 .bar.ghost { cursor: default; }
-.bar.waiting_for_part { background: var(--bar-busy); }
+/* A job waiting for a part is not being worked on: it never takes the in-progress green (spec 147 rule 3). */
+.bar.waiting_for_part, .sw.waiting_for_part { background: var(--accent); }
 .bar.moved { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--accent); z-index: 2; }
 .sw.hold-sw { background: var(--bad-bg-2); border: 2px dashed var(--red); }
 .sw.late-sw { background: var(--bar-scheduled); border-color: var(--red); }
