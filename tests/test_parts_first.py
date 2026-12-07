@@ -17,7 +17,7 @@ def tasks(role):
 @pytest.mark.parametrize("quote, reason", [
     ({"answer": "cannot_supply"}, "cannot supply"),
     ({"answer": "confirmed"}, "spending limit"),
-    ({"answer": "different_quote"}, "different price or delivery time"),
+    ({"answer": "different_quote"}, "passed it on"),
     ({"answer": "confirmed", "cost": 10, "lead_minutes": 900}, "schedule change"),
 ])
 def test_technician_reports_go_to_parts_and_exceptions_go_to_manager(quote, reason):

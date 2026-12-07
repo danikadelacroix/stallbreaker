@@ -229,7 +229,7 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_
                                    "It was reported, and the service manager makes a plan.")
     if parts_review:
         i = parts_review[0]
-        return at(3, "parts", i, f"The parts counter is checking the local vendor for {i['ro_id']}’s {_lower(i['part_name'])}.")
+        return at(2, "parts", i, f"The parts counter is checking the local vendor for {i['ro_id']}’s {_lower(i['part_name'])}.")
     last = _last_decided(conn, orders, me)
     if last:
         o, p = last

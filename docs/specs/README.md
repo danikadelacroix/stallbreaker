@@ -65,7 +65,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [147 What one person records reaches the next, and the screens agree](147-what-one-person-records-reaches-the-next.md) | Built | `tests/test_trust.py` |
 | [148 Less on the page](148-less-on-the-page.md) | Built | manual |
 | [149 The front door](149-the-front-door.md) | Built | manual |
-| [150 Parts counter first for technician shortages](150-parts-first.md) | In progress | `tests/test_parts_first.py` |
+| [150 Parts counter first for technician shortages](150-parts-first.md) | Built | `tests/test_parts_first.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

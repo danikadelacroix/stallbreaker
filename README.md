@@ -36,12 +36,15 @@ stores, a vendor and an OEM depot) on a schedule board.
   and reports a missing part by voice or text, without seeing plans or costs. A spoken note
   ("ten thirteen, no gasket kit") is read when they stop talking and read back aloud, and they
   confirm with one button. Anything else they want to say goes to the service manager as a
-  note, and they can add a photo of the part to the job. The service manager sees what needs a decision
+  note, and they can add a photo of the part to the job. A technician's report goes to the
+  parts counter first, who checks the local vendor: when the quote is within the spending limit
+  and no other job moves, the parts counter records the order, and anything else goes to the
+  service manager with the reason (spec 150). The service manager sees what needs a decision
   and approves one plan. The parts counter tracks every ordered part, records what the source
   said, marks a whole delivery in at once, corrects a shelf count that is wrong and orders
   ahead within the spending limit. What one does shows up for the others within
   seconds. The server decides what each person is sent and may do: a technician's phone gets
-  only their own jobs, and only the service manager can approve a plan, move the clock or reset
+  only their own jobs, and only the service manager can approve a plan that moves a job, move the clock or reset
   the day. There are no accounts or passwords: who you are is picked at sign-in, not proven.
 - **A new repair order.** A car that comes in during the day gets an answer first: pick the job
   and the app names the earliest time it can be ready, with which technician and in which bay,

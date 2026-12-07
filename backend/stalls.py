@@ -374,7 +374,7 @@ def review_shortage(conn, ro_id, part_id, answer, by, *, cost=None, lead_minutes
     if answer == "cannot_supply":
         reason = VENDOR_REFUSAL
     elif answer == "different_quote":
-        reason = "The local vendor gave a different price or delivery time."
+        reason = "The parts counter passed it on."
     elif vendor is None:
         reason = "There is no local vendor configured."
     elif cost > policy.SPEND_LIMIT:

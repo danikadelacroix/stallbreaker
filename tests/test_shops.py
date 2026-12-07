@@ -233,6 +233,7 @@ def test_a_stall_is_planned_in_lakeside():
     fresh()
     main = get("/api/day", MANAGER)
     post("/api/shortages", ASHA, STALL)
+    post("/api/shortages/review", L_PARTS, {**STALL, "answer": "different_quote"})  # the parts counter passes it on (spec 150)
     proposal = post("/api/stalls", L_MANAGER, STALL)
     assert proposal["ro_id"] == "RO-2014" and proposal["options"]
     chosen = proposal["options"][0]
