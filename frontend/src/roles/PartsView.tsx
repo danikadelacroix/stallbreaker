@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal, SupplierRef } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, noticeDone, orderPrecheck, receiveDelivery, replanLate, reportShortage, seen, wayBackText } from '../api'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, noticeDone, noticeUndo, orderPrecheck, receiveDelivery, replanLate, reportShortage, seen, wayBackText } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
@@ -22,7 +22,12 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNoticeText] = useState<string | null>(null)
+  const [undo, setUndo] = useState<(() => Promise<void>) | null>(null)
+  const setNotice = (text: string | null, back?: () => Promise<void>) => {
+    setNoticeText(text)
+    setUndo(back ? () => back : null)
+  }
   const [picked, setPicked] = useState<string[]>([])  // ordered parts ticked as part of one delivery
   const roles = useRoles()
 
@@ -68,7 +73,13 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
     setNotice(`Sent to the service manager: ${day.orders.find((o) => o.id === roId)?.parts.find((p) => p.part_id === partId)?.name ?? partId} for ${roId} is missing.`)
   })
   /** The request with the old source has been cancelled (spec 141 rule 6). */
-  const cancelled = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice('Recorded: the old request is cancelled.') })
+  const cancelled = (noticeId: number) => run(async () => {
+    await noticeDone(noticeId)
+    setNotice('Recorded: the old request is cancelled.', async () => {
+      await noticeUndo(noticeId)
+      setNotice('The cancellation task is open again.')
+    })
+  })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
 
   const paused = pending ? `${pending.ro_id}’s ${pending.part_name.toLowerCase()} is with the service manager. A new time or another source for a different part can be sent once that is decided.` : null
@@ -125,7 +136,12 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
   return (
     <Shell role="parts" day={day} now={roles.now} title={page === 'check' ? 'Parts check' : 'Parts on order'} panel={page === 'orders' ? panel : undefined} tracker={page === 'orders'}>
       {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      {notice && (
+        <p className="notice undo-line" role="status">
+          <span>{notice}</span>
+          {undo && <button type="button" className="ghost" disabled={busy} onClick={() => void run(undo)}>Undo</button>}
+        </p>
+      )}
 
       {page === 'check' && check && (check.flagged.length === 0
         ? <p className="panel-empty">Every open job has its parts on the shelf or on order.</p>
