@@ -26,3 +26,8 @@ def candidates(conn, part_id, qty):
         out.append({"id": sup["id"], "name": sup["name"], "kind": sup["kind"], "eta_min": sup["lead_minutes"], "cost": sup["surcharge"],
                     "on_hand": None, "available": True, "risk": 0.0, "risk_basis": "an outside supplier, so no store is left short", "safe": True})
     return out
+
+
+def primary_vendor(conn):
+    """The demo's usual delivery supplier."""
+    return conn.execute("SELECT * FROM suppliers WHERE id = 'vendor'").fetchone()

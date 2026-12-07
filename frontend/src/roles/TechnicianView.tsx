@@ -15,7 +15,7 @@ const STATUS: Record<Order['status'], string> = { done: 'Done', in_progress: 'In
 
 /** Where one part stands, in a technician's words. No sources compared, no costs (spec 116 rule 5). */
 function partLine(p: PartNeed): { text: string; tone: 'ok' | 'warn' | 'plain' } {
-  if (p.reported_missing) return { text: 'Reported missing. Waiting for the service manager.', tone: 'warn' }
+  if (p.reported_missing) return { text: p.parts_review ? 'The parts counter is checking the local vendor.' : 'Reported missing. Waiting for the service manager.', tone: 'warn' }
   if (p.request?.state === 'received') return { text: `Here, from ${p.request.source_name}`, tone: 'ok' }
   if (p.request) return { text: `Arriving ${clock(p.request.arrives_min)} from ${p.request.source_name}`, tone: 'warn' }
   if (p.shortfall) return { text: 'Not on the shelf', tone: 'warn' }
@@ -85,7 +85,7 @@ export function TechnicianView() {
   const report = (roId: string, partId: string) => run(async () => {
     await reportShortage(roId, partId)
     const part = day.orders.find((o) => o.id === roId)?.parts.find((p) => p.part_id === partId)
-    setNotice(`Sent to the service manager: ${part?.name ?? partId} for ${roId}. You will see the new time here once a plan is approved.`)
+    setNotice(`Sent to the parts counter: ${part?.name ?? partId} for ${roId}.`)
     await load().catch(() => undefined)  // the report is saved; the next round shows it if this one fails
   })
   const here = (roId: string, partId: string, ref: SupplierRef) => run(async () => {
@@ -197,8 +197,8 @@ export function TechnicianView() {
       {sent.length > 0 && (
         <ul className="todos">
           {sent.map(({ o, p }) => (
-            <TodoCard key={`sent-${o.id}-${p.part_id}`} tag="Sent to the service manager" tone="calm" title={`${o.id} · ${p.name}`}
-              text="The service manager plans it next. Your new time and bay show here once a plan is approved." />
+            <TodoCard key={`sent-${o.id}-${p.part_id}`} tag={p.parts_review ? "With the parts counter" : "With the service manager"} tone="calm" title={`${o.id} · ${p.name}`}
+              text={p.parts_review ? "The parts counter checks the local vendor first." : "The service manager plans it next. Your new time and bay show here once a plan is approved."} />
           ))}
         </ul>
       )}

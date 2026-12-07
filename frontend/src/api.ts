@@ -183,6 +183,8 @@ export const lastFeed = (role: RoleId, technician?: string): Feed | null => {
 }
 export const reportShortage = (ro_id: string, part_id: string) =>
   call<{ ro_id: string; part_id: string }>('/api/shortages', post({ ro_id, part_id }))
+export const reviewShortage = (ro_id: string, part_id: string, answer: 'confirmed' | 'cannot_supply' | 'different_quote', quote?: { cost: number; lead_minutes: number }) =>
+  call<{ ordered: boolean; reason?: string; day: Day }>('/api/shortages/review', post({ ro_id, part_id, answer, ...quote }))
 export const reportStall = (ro_id: string, part_id: string, force_source: string | null = null, force_bay: 'hold' | 'roll_out' | null = null) =>
   call<Proposal>('/api/stalls', post({ ro_id, part_id, force_source, force_bay }))
 export const getProposal = (id: string) => call<Proposal>(`/api/proposals/${id}`)

@@ -57,6 +57,11 @@ def reported_shortages(conn):
     return {(r["ro_id"], r["part_id"]) for r in conn.execute("SELECT ro_id, part_id FROM reported_shortages")}
 
 
+def shortage_reviews(conn):
+    return {(r["ro_id"], r["part_id"]): r["review_reason"] for r in
+            conn.execute("SELECT ro_id, part_id, review_reason FROM reported_shortages WHERE review_reason IS NOT NULL")}
+
+
 def parts_blocked(conn):
     requests = {(r["ro_id"], r["part_id"]): r["state"] for r in conn.execute("SELECT ro_id, part_id, state FROM sourced")}
     return {key for key, state in requests.items() if state != "received"} | {
@@ -120,6 +125,7 @@ def day(conn):
     unreceived = {ro for (ro, _), r in sourced.items() if r["state"] != "received"}  # ordered, and nobody has said it is here
     shortfalls = peg(conn, now)
     reported = reported_shortages(conn)
+    reviews = shortage_reviews(conn)
     needs = {}
     for r in conn.execute("SELECT * FROM ro_parts ORDER BY part_id"):
         key = (r["ro_id"], r["part_id"])
@@ -129,7 +135,7 @@ def day(conn):
             "on_hand_home": stock.get((home["id"], r["part_id"]), 0),
             "sourced_from": src["source_name"] if src else None, "arrives_min": src["arrives_min"] if src else None,
             "reported_missing": key in reported and (src is None or src["state"] != "received"),
-            "shortfall": shortfalls.get(key)})
+            "parts_review": reviews.get(key) == "", "shortfall": shortfalls.get(key)})
     assign = {r["ro_id"]: r for r in conn.execute("SELECT * FROM assignments")}
     shots = {}  # the photos taken of each job, oldest first (spec 140); the pictures themselves are asked for one by one
     for r in conn.execute("SELECT id, ro_id, at_min, by_name FROM photos ORDER BY rowid"):

@@ -7,7 +7,7 @@ only: nothing here changes the day.
 """
 import json
 
-from . import db, notices, precheck, repo
+from . import db, notices, precheck, repo, sourcing
 from .repo import clock
 
 NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician
@@ -91,6 +91,23 @@ def now(conn, role="manager", me=None):
                                     f"{o['id']} starts {clock(f['start_min'])} and no safe source can get the {name} there in time. Plan it now.",
                                     start_min=f["start_min"]))
 
+    parts_review = []
+    vendor = sourcing.primary_vendor(conn)
+    for (ro_id, part_id), reason in repo.shortage_reviews(conn).items():
+        if (ro_id, part_id) == open_key:
+            continue
+        order = orders[ro_id]
+        part = next(p for p in order["parts"] if p["part_id"] == part_id)
+        if part.get("request") and part["request"]["state"] == "received":
+            continue
+        if reason:
+            fresh.append(_item("reported", order, part_id, part["name"], reason + " It needs a plan."))
+        else:
+            quote = (f"Confirm the price and delivery time with {vendor['name']}."
+                     if vendor else "There is no local vendor configured.")
+            parts_review.append(_item("review_shortage", order, part_id, part["name"], quote, cost=vendor["surcharge"] if vendor else None,
+                                      lead_minutes=vendor["lead_minutes"] if vendor else None))
+
     manager = []
     if proposal:
         p = json.loads(proposal["payload"])
@@ -168,7 +185,7 @@ def now(conn, role="manager", me=None):
             elif r["state"] == "requested":
                 confirm.append(_item("confirm", o, p["part_id"], p["name"],
                                      f"Get {r['source_name']} to confirm the {name} for {o['id']}, due {clock(r['arrives_min'])}.", **extra))
-    parts = cancels + sorted(chase, key=lambda i: i["arrives_min"])
+    parts = parts_review + cancels + sorted(chase, key=lambda i: i["arrives_min"])
     if check["fixable_without_replan"]:
         n, cost = check["fixable_without_replan"], check["fix_cost"]
         parts.append(_item("order_ahead", None, None, None,
@@ -179,16 +196,16 @@ def now(conn, role="manager", me=None):
     deciding = manager[0] if proposal else None
     if role == "technician":
         own = lambda items: [i for i in items if i["technician"] == me]
-        return {"now_min": t, "journey": _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me),
+        return {"now_min": t, "journey": _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_review, me),
                 "todo": {"technician": own(seen_first + report), "manager": [], "parts": []}, "later": own(report), "unseen": own(seen_first)}
-    journey = _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan)
+    journey = _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_review)
     if role == "parts":
         return {"now_min": t, "journey": journey, "todo": {"technician": [], "manager": [], "parts": parts}, "later": [], "unseen": []}
     return {"now_min": t, "journey": journey,
             "todo": {"technician": seen_first + report, "manager": manager, "parts": parts}, "later": report, "unseen": seen_first}
 
 
-def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me=None):
+def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_review, me=None):
     """Where one stalled job is between the three roles (spec 122 rule 10, spec 127 rules 3 to 5).
     `technician` names whose job it is when it is a technician's turn, so only that technician is told it is theirs.
     With `me`, a technician is asking: only their own jobs count, and the words speak to them (spec 138 rule 7)."""
@@ -197,7 +214,7 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me=Non
                 "technician": technician, "says": says}
     if me is not None:
         theirs = lambda items: [i for i in items if i["technician"] == me]
-        fresh, report, to_plan = theirs(fresh), theirs(report), theirs(to_plan)
+        fresh, report, to_plan, parts_review = theirs(fresh), theirs(report), theirs(to_plan), theirs(parts_review)
         if deciding and deciding["technician"] != me:
             proposal = deciding = None
     if proposal:
@@ -210,6 +227,9 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, me=Non
         whose = "Your" if me else f"{i['technician']}'s"
         return at(2, "manager", i, f"{whose} job {i['ro_id']} is short of the {_lower(i['part_name'])}. "
                                    "It was reported, and the service manager makes a plan.")
+    if parts_review:
+        i = parts_review[0]
+        return at(3, "parts", i, f"The parts counter is checking the local vendor for {i['ro_id']}’s {_lower(i['part_name'])}.")
     last = _last_decided(conn, orders, me)
     if last:
         o, p = last

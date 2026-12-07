@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, Precheck, Proposal, SupplierRef } from '../types'
-import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, noticeDone, orderPrecheck, receiveDelivery, replanLate, reportShortage, seen, wayBackText } from '../api'
+import { answerRequest, checkLate, clock, confirmLate, getDay, getPrecheck, getProposal, noticeDone, orderPrecheck, receiveDelivery, replanLate, reportShortage, reviewShortage, seen, wayBackText } from '../api'
 import { IntakePanel } from '../IntakePanel'
 import { OrderPanel } from '../OrderPanel'
 import { PrecheckPanel } from '../PrecheckPanel'
@@ -69,6 +69,11 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
   })
   /** The request with the old source has been cancelled (spec 141 rule 6). */
   const cancelled = (noticeId: number) => run(async () => { await noticeDone(noticeId); setNotice('Recorded: the old request is cancelled.') })
+  const review = (roId: string, partId: string, answer: Parameters<typeof reviewShortage>[2], quote?: Parameters<typeof reviewShortage>[3]) => run(async () => {
+    const result = await reviewShortage(roId, partId, answer, quote)
+    setDay(result.day)
+    setNotice(result.ordered ? `Recorded the confirmed vendor order for ${roId}.` : `Sent to the service manager. ${result.reason}`)
+  })
   const orderAhead = () => run(async () => { const r = await orderPrecheck(); setDay(r.day); setCheck(r.precheck); setNotice('Parts ordered ahead. The schedule did not change.') })
 
   const paused = pending ? `${pending.ro_id}’s ${pending.part_name.toLowerCase()} is with the service manager. A new time or another source for a different part can be sent once that is decided.` : null
@@ -98,6 +103,22 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
           {todo.map((i, n) => i.kind === 'order_ahead' ? (
             <TodoCard key="order-ahead" first={n === 0} tag={TAG.order_ahead} tone="ok" title={`${i.count} ${i.count === 1 ? 'part' : 'parts'} for later jobs`} text={i.text}>
               <button type="button" className="primary" disabled={busy} onClick={() => void orderAhead()}>Order {i.count === 1 ? 'it' : `all ${i.count}`} (${Math.round(i.cost ?? 0)})</button>
+            </TodoCard>
+          ) : i.kind === 'review_shortage' ? (
+            <TodoCard key={`review-${i.ro_id}-${i.part_id}`} first={n === 0} tag="Check the local vendor" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>
+              {i.lead_minutes != null && (
+                <form className="supplier-quote" onSubmit={(event) => {
+                  event.preventDefault()
+                  const quote = new FormData(event.currentTarget)
+                  void review(i.ro_id!, i.part_id!, 'confirmed', { cost: Number(quote.get('cost')), lead_minutes: Number(quote.get('lead_minutes')) })
+                }}>
+                  <label>Quoted price ($)<input name="cost" type="number" min={0} max={100000} step="0.01" defaultValue={i.cost ?? undefined} required disabled={busy} /></label>
+                  <label>Delivery in minutes<input name="lead_minutes" type="number" min={0} max={900} defaultValue={i.lead_minutes} required disabled={busy} /></label>
+                  <button type="submit" className="primary" disabled={busy}>Confirm quote and order</button>
+                </form>
+              )}
+              <button type="button" className="ghost" disabled={busy} onClick={() => void review(i.ro_id!, i.part_id!, 'cannot_supply')}>Cannot supply</button>
+              <button type="button" className="ghost" disabled={busy} onClick={() => void review(i.ro_id!, i.part_id!, 'different_quote')}>Ask the manager</button>
             </TodoCard>
           ) : i.kind === 'cancel_order' ? (
             <TodoCard key={`cancel-${i.notice_id}`} first={n === 0} tag={TAG.cancel_order} tone="warn" title={i.title ?? i.ro_id ?? ''} text={i.text}>

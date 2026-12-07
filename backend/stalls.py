@@ -17,6 +17,7 @@ OPTIONS = [
     ("fewest_moves", "Fewest jobs moved", ("moves", "late", "tard", "cost", "shift", "hold")),
 ]
 SOLVE_SECONDS = 4.0
+VENDOR_REFUSAL = "The local vendor cannot supply the part."
 MARGIN_STEP, MARGIN_STEPS = 15, 16  # the lateness margin is searched in 15-minute steps, up to 4 hours
 
 
@@ -201,7 +202,7 @@ def _add_same_source_wait(options, shop, jobs, prev, now, stall, pinned, in_prog
         )
 
 
-def _store(conn, now, payload):
+def _store(conn, now, payload, *, commit=True):
     covered = (payload["ro_id"], payload["part_id"])
     pending = repo.parts_blocked(conn) - {covered}
     for option in payload["options"]:
@@ -225,7 +226,8 @@ def _store(conn, now, payload):
                  (proposal_id, now, version, payload["ro_id"], payload["part_id"], json.dumps(payload)))
     if payload["kind"] == "late_part":
         _keep_said(conn, now, payload)
-    conn.commit()
+    if commit:
+        conn.commit()
     return get(conn, proposal_id)
 
 
@@ -244,7 +246,7 @@ def _forget_said(conn, ro_id, part_id):
     conn.execute("DELETE FROM source_said WHERE ro_id = ? AND part_id = ?", (ro_id, part_id))
 
 
-def record_shortage(conn, ro_id, part_id, by=None):
+def record_shortage(conn, ro_id, part_id, by=None, *, parts_first=False):
     """Save an observed shortage independently of any draft. Return whether it was new. `by` is the name of the person reporting it."""
     pair = (ro_id, part_id)
     if conn.execute("SELECT 1 FROM reported_shortages WHERE ro_id = ? AND part_id = ?", pair).fetchone():
@@ -265,9 +267,9 @@ def record_shortage(conn, ro_id, part_id, by=None):
         raise StallError(409, f"{part_id} has already been received for {ro_id}.")
     with conn:
         inserted = conn.execute("""
-            INSERT INTO reported_shortages (ro_id, part_id) VALUES (?, ?)
+            INSERT INTO reported_shortages (ro_id, part_id, review_reason) VALUES (?, ?, ?)
             ON CONFLICT (ro_id, part_id) DO NOTHING
-        """, pair)
+        """, (*pair, "" if parts_first else None))
         if inserted.rowcount == 1:  # the day's log keeps the report, with whose job it is (spec 134 rule 7)
             told = conn.execute("""SELECT a.tech_id, COALESCE(p.name, ?) AS part FROM assignments a
                                    LEFT JOIN parts p ON p.id = ? WHERE a.ro_id = ?""", (part_id, part_id, ro_id)).fetchone()
@@ -276,8 +278,9 @@ def record_shortage(conn, ro_id, part_id, by=None):
     return inserted.rowcount == 1
 
 
-def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
+def propose(conn, ro_id, part_id, force_source=None, force_bay=None, *, parts_quote=None):
     """A part is missing. Work out the sources and plan options, store them, and return them."""
+    parts_review = parts_quote is not None
     now = db.get_meta(conn, "now_min", 0)
     order = conn.execute("SELECT * FROM repair_orders WHERE id = ?", (ro_id,)).fetchone()
     if order is None:
@@ -299,7 +302,16 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
     if ordered and (waiting or current.start >= now) and not reported:
         raise StallError(409, f"{part['name']} is already on its way for {ro_id}.")
 
+    review = repo.shortage_reviews(conn).get((ro_id, part_id))
+    if review == "" and not parts_review:
+        raise StallError(409, "The parts counter is checking the local vendor for this shortage.")
     cands = sourcing.candidates(conn, part_id, need["qty"])
+    for candidate in cands:
+        if candidate["id"] == "vendor":
+            if review == VENDOR_REFUSAL:
+                candidate["available"] = False
+            if parts_review:
+                candidate["cost"], candidate["eta_min"] = parts_quote
     usable = [c for c in cands if c["available"]]
     if force_source and force_source not in {c["id"] for c in usable}:
         raise StallError(422, "That source does not have the part.")
@@ -308,13 +320,32 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
         raise StallError(422, "This car cannot be rolled out." if in_progress else "This car has not been taken apart, so there is nothing to roll out.")
     prev, pins, blks, done = _resume_context(conn, ro_id, now, plan, pinned, blocks, restart=not in_progress and current.start < now)
     stall = Stall(ro_id, part["name"], sources, done)
-    bay = "hold" if waiting else force_bay if in_progress and force_bay else "auto"
-    options = _solve(conn, shop, jobs, plan, prev, now, stall, pins, blks, force_source, bay=bay, bay_chosen_by_manager=bay != "auto")
+    bay = "hold" if waiting or (parts_review and in_progress) else force_bay if in_progress and force_bay else "auto"
+    options = _solve(conn, shop, jobs, plan, prev, now, stall, pins, blks, force_source,
+                     only=OPTIONS[:1] if parts_review else None, margins=not parts_review,
+                     bay=bay, bay_chosen_by_manager=bay != "auto")
+    if parts_review:
+        option = options[0]
+        for job in jobs:
+            before = plan.assign[job.id]
+            after = option["assignments"][job.id]
+            if job.id == ro_id and in_progress:
+                if (after["technician"] != current.tech or after["bay"] != current.bay
+                        or after["end_min"] > min(job.due, policy.CLOSING_MIN)):
+                    return None
+            elif after != _as_dict(before):
+                return None
+        if option["needs_you"]:
+            return None
+        return {"kind": "missing_part", "ro_id": ro_id, "part_id": part_id, "part_name": part["name"],
+                "qty": need["qty"], "now_min": now, "in_progress": in_progress, "retiming_hold": waiting,
+                "current": _as_dict(current), "options": options, "description": order["description"],
+                "no_replan": _no_replan(shop, jobs, prev, now, stall, next(src for src in sources if src.id == force_source), pins, in_progress)}
     cheapest = min((s for s in sources if s.safe), key=lambda s: (s.cost, s.eta))
     engine_pick = _explain_sources(conn, shop, jobs, plan, prev, now, stall, pins, blks, cands, options, force_source, bay)
     _add_way_back(conn, options, part_id, need["qty"], now)
     _add_same_source_wait(options, shop, jobs, prev, now, stall, pins, in_progress)
-    conn.execute("INSERT OR IGNORE INTO reported_shortages VALUES (?, ?)", (ro_id, part_id))
+    conn.execute("INSERT OR IGNORE INTO reported_shortages (ro_id, part_id) VALUES (?, ?)", (ro_id, part_id))
     # When somebody reported it, if anybody did: a plan made ahead of a report does not say it was reported (spec 147 rule 6).
     told = next((r["at_min"] for r in conn.execute("SELECT at_min, detail FROM audit_log WHERE kind = 'shortage_reported' ORDER BY id DESC")
                  if (lambda d: d.get("ro_id") == ro_id and d.get("part") == part["name"])(json.loads(r["detail"]))), None)
@@ -328,6 +359,44 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None):
         "current": _as_dict(current), "sources": cands, "options": options,
         "no_replan": _no_replan(shop, jobs, prev, now, stall, cheapest, pins, in_progress),
     })
+
+
+def review_shortage(conn, ro_id, part_id, answer, by, *, cost=None, lead_minutes=None):
+    """Check the vendor quote against the live day, or leave the shortage with the manager."""
+    key = (ro_id, part_id)
+    report = conn.execute("SELECT review_reason FROM reported_shortages WHERE ro_id = ? AND part_id = ?", key).fetchone()
+    if report is None or report["review_reason"] != "":
+        raise StallError(409, "This shortage is no longer waiting for the parts counter.")
+    vendor = sourcing.primary_vendor(conn)
+    if vendor is not None:
+        cost = vendor["surcharge"] if cost is None else cost
+        lead_minutes = vendor["lead_minutes"] if lead_minutes is None else lead_minutes
+    if answer == "cannot_supply":
+        reason = VENDOR_REFUSAL
+    elif answer == "different_quote":
+        reason = "The local vendor gave a different price or delivery time."
+    elif vendor is None:
+        reason = "There is no local vendor configured."
+    elif cost > policy.SPEND_LIMIT:
+        reason = f"The local vendor costs more than the ${policy.SPEND_LIMIT} spending limit."
+    elif conn.execute("SELECT 1 FROM sourced WHERE ro_id = ? AND part_id = ?", key).fetchone():
+        reason = "The part already has a supplier request that needs review."
+    else:
+        if repo.day(conn)["open_proposal_id"]:
+            raise StallError(409, "Finish the open plan before confirming this order.")
+        try:
+            plan = propose(conn, *key, force_source=vendor["id"], parts_quote=(cost, lead_minutes))
+        except StallError as error:
+            if error.status != 409:
+                raise
+            plan = None
+        if plan:
+            saved = _store(conn, plan["now_min"], plan, commit=False)
+            approve(conn, saved["id"], plan["options"][0]["key"], saved["plan_version"], ro_id, by, decided_by="parts")
+            return {"ordered": True}
+        reason = "The vendor delivery would require a schedule change or risk a customer promise."
+    conn.execute("UPDATE reported_shortages SET review_reason = ? WHERE ro_id = ? AND part_id = ?", (reason, *key))
+    return {"ordered": False, "reason": reason}
 
 
 def _add_way_back(conn, options, part_id, qty, now, moved_from=None):
@@ -699,7 +768,7 @@ def words_for(conn, proposal_id, option_key):
     return written
 
 
-def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, by=None):
+def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, by=None, *, decided_by="manager"):
     """Make one option the live plan, and record what was decided, and by whom."""
     try:
         p = get(conn, proposal_id)
@@ -746,6 +815,8 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
         claims.cancel(conn, ro_id, p["part_id"], p["qty"], give_back=not said_no)
         claims.place(conn, ro_id, p["part_id"], p["qty"], opt["source_id"], opt["source_name"], opt["arrives_min"], opt["cost"], now,
                      moved_from=p["old_source_id"] if late else None)
+        if decided_by == "parts":
+            conn.execute("UPDATE sourced SET state = 'confirmed' WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))
     # The words that were on the card when the manager approved, or the fixed wording if the card never asked (spec 103 rule 8).
     # Jobs still blocked by another missing part are already left out of the customer messages (unresolved_parts, set in _store).
     said = (p.get("words") or {}).get(option_key) or words.fixed(p, opt)
@@ -755,7 +826,7 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
               "jobs_moved": [c["ro_id"] for c in opt["changes"]],
               "bay_blocked_min": opt["bay_blocked_min"], "bay_decision": opt.get("bay_decision"), "bay_note": opt.get("bay_note"),
               "proven_best": opt["proven_best"],
-              "needed_a_person_because": opt.get("needs_you", []), "decided_by": "manager", **_by(by),
+              "needed_a_person_because": opt.get("needs_you", []), "decided_by": decided_by, **_by(by),
               "reason": said["reason"], "reason_by": said["reason_by"],
               "customer_messages": messages, "messages_written_by": words.written_by(messages)}
     wait = p.get("no_replan")

@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS segments (id INTEGER PRIMARY KEY AUTOINCREMENT, ro_id
   start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, tech_id TEXT, bay_id TEXT NOT NULL);
 -- A part that has been ordered. state: 'requested', then 'confirmed' by the source, then 'received' here.
 -- requested_min: when it was ordered. moved_from: the source this request was moved away from, which is not offered as its backup.
-CREATE TABLE IF NOT EXISTS reported_shortages (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, PRIMARY KEY (ro_id, part_id));
+CREATE TABLE IF NOT EXISTS reported_shortages (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, review_reason TEXT, PRIMARY KEY (ro_id, part_id));
 CREATE TABLE IF NOT EXISTS sourced (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL,
   arrives_min INTEGER NOT NULL, cost REAL NOT NULL, state TEXT NOT NULL DEFAULT 'requested', requested_min INTEGER NOT NULL DEFAULT 0,
   moved_from TEXT, PRIMARY KEY (ro_id, part_id));
@@ -88,6 +88,8 @@ def connect(path=None):
                 conn.execute("UPDATE sourced SET request_id = ? WHERE rowid = ?", (identity.hex, row["rowid"]))
         if "customer" not in columns("repair_orders"):  # a day saved before the people had names (spec 129)
             conn.execute("ALTER TABLE repair_orders ADD COLUMN customer TEXT NOT NULL DEFAULT ''")
+        if "review_reason" not in columns("reported_shortages"):
+            conn.execute("ALTER TABLE reported_shortages ADD COLUMN review_reason TEXT")
         from .people import fill
 
         fill(conn)
