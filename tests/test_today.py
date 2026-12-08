@@ -97,7 +97,7 @@ def test_a_stalled_car_holds_its_bay():
     t = today()
     bay = next(b for b in t["bays"] if b["name"] == "Bay 7")
     assert (bay["state"], bay["ro_id"], bay["technician"], bay["until_min"]) == ("waiting_for_part", "RO-1013", "Pooja", chosen["stalled_job"]["start_min"])
-    assert t["work"]["waiting_for_part"] == 1 and sum(t["work"].values()) == 40
+    assert t["work"]["waiting_for_part"] == 2 and sum(t["work"].values()) == 40  # RO-1007 has no tensioner either (spec 152)
 
 
 def test_parts_on_the_way():

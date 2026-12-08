@@ -59,6 +59,10 @@ def start(conn, order, now, by=None):
         raise MarkError(409, f"{ro} starts at {clock(order['start_min'])}. It cannot be started before then.")
     if order["status"] == "waiting_for_part" or order["short_of_parts"] or order["parts_blocked"]:
         raise MarkError(409, f"{ro} is waiting for a part. Report it missing, or start once it is here.")
+    open_job = conn.execute("SELECT m.ro_id FROM job_marks m JOIN assignments a ON a.ro_id = m.ro_id WHERE m.done_min IS NULL AND a.tech_id = ?",
+                            (order["technician"],)).fetchone()
+    if open_job:  # one job at a time: the one under way is finished first (spec 152 rule 4)
+        raise MarkError(409, f"{open_job['ro_id']} is still under way. Mark it done before starting {ro}.")
     conn.execute("INSERT INTO job_marks (ro_id, started_min, started_by) VALUES (?, ?, ?)", (ro, now, by))
     _log(conn, now, "job_started", order, by)
     # A plan drafted before this that moves the job is no longer one to approve (rule 8): it is drafted again.

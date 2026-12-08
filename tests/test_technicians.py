@@ -112,13 +112,13 @@ def test_free_time_is_what_is_left():
 def test_a_stalled_technician():
     post("/api/reset")
     post("/api/clock", {"now_min": 180})  # 11:00: Pooja has RO-1013 taken apart in Bay 7
-    assert one("Pooja")["state"] == "working"
+    assert one("Pooja")["state"] == "waiting_for_part", "no kit on any shelf: she is not working on it (spec 152)"
     post("/api/shortages", GASKET)
     t = technicians()
     pooja = one("Pooja", t)
     assert pooja["state"] == "waiting_for_part" and pooja["current"]["ro_id"] == "RO-1013"
     assert next(b for b in pooja["blocks"] if b["ro_id"] == "RO-1013")["kind"] == "waiting_for_part"
-    assert t["counts"]["waiting_for_part"] == 1 and sum(t["counts"].values()) == 10
+    assert t["counts"]["waiting_for_part"] == 2 and sum(t["counts"].values()) == 10
 
     chosen = approve(post("/api/stalls", GASKET))  # the plan holds the car in its bay until the part is here
     rest = chosen["stalled_job"]
@@ -129,7 +129,7 @@ def test_a_stalled_technician():
     assert pooja["state"] == "free", "a car waiting in its bay takes no technician's time"
     goes_on = next(b for b in one(rest["technician"], t)["blocks"] if b["ro_id"] == "RO-1013" and b["kind"] == "to_come")
     assert (goes_on["start_min"], goes_on["end_min"]) == (rest["start_min"], rest["end_min"])
-    assert t["counts"]["waiting_for_part"] == 0
+    assert t["counts"]["waiting_for_part"] == 1  # Meera, on RO-1007 with no tensioner (spec 152)
     for x in t["technicians"]:
         assert all(a["end_min"] <= b["start_min"] for a, b in zip(x["blocks"], x["blocks"][1:])), x["id"]
         assert x["booked_min"] == sum(b["end_min"] - b["start_min"] for b in x["blocks"])

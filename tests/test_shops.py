@@ -213,7 +213,8 @@ def test_lakesides_day_is_sound():
         skill, bay_kinds = ask[by_name[o["description"]]]
         assert skill in skills[o["technician"]] and kinds[o["bay"]] in bay_kinds, o["id"]
         assert 0 <= o["start_min"] < o["end_min"] <= 600 and o["customer"]
-    assert day["summary"]["promises_at_risk"] == 0 and {o["status"] for o in day["orders"]} == {"done", "in_progress", "scheduled"}
+    # RO-2006 was due to start at 09:30 with no belt tensioner on any shelf: it waits, and can no longer make 12:15 (spec 152).
+    assert day["summary"]["promises_at_risk"] == 1 and {o["id"] for o in day["orders"] if o["status"] == "waiting_for_part"} == {"RO-2006"}
     job = next(o for o in day["orders"] if o["id"] == "RO-2014")
     assert job["status"] == "scheduled" and job["start_min"] > day["now_min"], "the stall is still ahead"
     assert next(p for p in get("/api/stock", L_PARTS)["parts"] if p["part_id"] == "WTR-GSK")["on_hand"] == 0

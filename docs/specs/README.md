@@ -67,6 +67,7 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [149 The front door](149-the-front-door.md) | Built | manual |
 | [150 Parts counter first for technician shortages](150-parts-first.md) | Built | `tests/test_parts_first.py` |
 | [151 Lending risk over the restock day, and "your part is here"](151-lending-risk-and-part-here.md) | Built | `tests/test_lending.py` |
+| [152 The clock does not do the work](152-the-clock-does-not-do-the-work.md) | Built | `tests/test_clock.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

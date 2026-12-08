@@ -128,6 +128,9 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
             <>
               <p className="eyebrow alert">{reading.refused ? 'Not a note about a job' : 'Could not read this note'}</p>
               <p>{reading.why_unclear}</p>
+              {info?.sends_notes_out && reading.read_by === 'rules' && !reading.refused && (
+                <p className="muted small">The AI reader did not answer, so the built-in rules read this note. Trying again in a moment may read it better.</p>
+              )}
               {reading.refused ? (
                 <>
                   <p className="muted small">Nothing was reported and nothing was sent.</p>
@@ -137,7 +140,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                 </>
               ) : onNote ? (
                 <>
-                  <p className="muted small">Nothing was reported. Add the repair order number and try again, or send your words to the service manager as they are.</p>
+                  <p className="muted small">Nothing was reported. Say it another way, or send your words to the service manager as they are.</p>
                   <div className="actions">
                     <button type="button" className="ghost" disabled={busy} onClick={() => { setReading(null); voice.stop() }}>Close</button>
                     <button type="button" className="primary" disabled={busy || text.trim().length === 0} onClick={async () => {
@@ -151,7 +154,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
                     }}>Send to the service manager</button>
                   </div>
                 </>
-              ) : <p className="muted small">{help ?? 'Nothing was opened. Pick the job on the board, or add the repair order number and try again.'}</p>}
+              ) : <p className="muted small">{help ?? 'Nothing was opened. Pick the job on the board, or say it another way.'}</p>}
             </>
           ) : (
             <>

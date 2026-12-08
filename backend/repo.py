@@ -89,9 +89,9 @@ def peg(conn, now, planned=None, covered=None, left=None):
                            WHERE a.end_min > ? ORDER BY a.start_min, p.ro_id, p.part_id""", (db.get_meta(conn, "stock_counted_min", 0),)).fetchall()
     # An order added during the day comes after every order that was planned before it, whenever it runs (spec 142 rule 3).
     added = {r["ro_id"]: n for n, r in enumerate(conn.execute("SELECT ro_id FROM added_orders ORDER BY rowid"), 1)}
-    said = marks.of_day(conn)  # a job is finished when somebody said so; unmarked, when its planned time has passed (spec 139)
-    finished = {r["ro_id"] for r in conn.execute("SELECT ro_id FROM assignments WHERE end_min <= ?", (now,)) if r["ro_id"] not in said}
-    finished |= {ro for ro, m in said.items() if m["done_min"] is not None}
+    said = marks.of_day(conn)  # a job is finished when somebody said so (spec 139)
+    # A job whose planned time has passed is not finished if it never had its part: that one stays short (spec 152 rule 1).
+    finished = {ro for ro, m in said.items() if m["done_min"] is not None}
     if planned is not None or added:
         start = lambda r: planned[r["ro_id"]]["start_min"] if planned is not None else r["start_min"]
         rows = sorted(rows, key=lambda r: (added.get(r["ro_id"], 0), start(r), r["ro_id"], r["part_id"]))
@@ -151,14 +151,21 @@ def day(conn):
             "start_min": a["start_min"] if a else None, "end_min": a["end_min"] if a else None,
             "technician": a["tech_id"] if a else None, "bay": a["bay_id"] if a else None,
             # A job cannot get past its start without an ordered part that never arrived (spec 118 rule 3).
+            # Nor without a part that is on no shelf and that nobody ordered: the clock passing does not do the work (spec 152 rule 1).
             "status": ("waiting_for_part" if (r["id"] in stalled and now < a["start_min"]) or (
-                now >= a["start_min"] and (r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], []))))
+                now >= a["start_min"] and (r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], [])))) or (
+                now > a["start_min"] and any(p["shortfall"] for p in needs.get(r["id"], [])))
                        else status_of(a["start_min"], a["end_min"], now)) if a else "unplanned",
             "late": bool(a and a["end_min"] > r["promise_min"]),
+            "stuck_since_min": None,
             "short_of_parts": any(p["shortfall"] or p["reported_missing"] for p in needs.get(r["id"], [])),
             "parts_blocked": r["id"] in unreceived or any(p["reported_missing"] for p in needs.get(r["id"], [])),
             "photos": shots.get(r["id"], []),
         })
+    for o in orders:  # a job still waiting after its planned start cannot finish when planned: the whole job is still to do (spec 152 rule 2)
+        if o["status"] == "waiting_for_part" and o["start_min"] is not None and now >= o["start_min"] and o["id"] not in stalled:
+            o["stuck_since_min"] = o["start_min"]
+            o["late"] = o["late"] or now + (o["end_min"] - o["start_min"]) > o["promise_min"]
     marks.apply(orders, marks.of_day(conn), now)  # what people said about a job comes before what the clock assumes (spec 139)
     requests = claims.of_day(conn, now, orders)
     for o in orders:

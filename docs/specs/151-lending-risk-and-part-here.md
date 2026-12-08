@@ -66,5 +66,6 @@ replacement task and its tick, the technician's card and what replaces it, the r
 
 ## Where it stands
 
-Checked locally in the browser on 8 Dec 2026 as all three roles. Not yet checked on the live
-site.
+Checked locally in the browser on 8 Dec 2026 as all three roles. Checked on the live site the
+same day through its API: North recommended at 11:10 for $15, the replacement task, "Your part
+is here", and the move up to 10:30. The live screens themselves were not clicked through.

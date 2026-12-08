@@ -292,7 +292,7 @@ def test_a_job_starting_this_minute_has_not_started():
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     assert p["in_progress"] is False and all(o["bay_blocked_min"] == 0 for o in p["options"]), "caught before the car is taken apart: no bay is blocked"
     day = at_eleven()
-    assert _order(day, "RO-1013")["status"] == "in_progress"
+    assert _order(day, "RO-1013")["status"] == "waiting_for_part", "past its start with no kit on any shelf: it waits (spec 152)"
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     assert p["in_progress"] is True and p["options"][0]["bay_blocked_min"] > 0
 

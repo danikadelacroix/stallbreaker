@@ -182,7 +182,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
 
       {page === 'orders' && <>
       <IntakePanel busy={busy} label="What did the source say? Paste or type the reply." placeholder="For example: north confirmed the tensioner"
-        help="Nothing was recorded. Add the repair order number and try again."
+        help="Nothing was recorded. Say it another way, or use the buttons on the order."
         yes={{ cannot_supply: 'Yes, send to the service manager', late_part: 'Yes, check the plan', missing_part: 'Yes, send to the service manager' }}
         onAnswer={(ro, part, what, ref) => { setSelectedId(ro); return answer(ro, part, what, ref) }}
         onLate={(ro, part, at, ref) => { if (paused) { setError(paused); return false } return late(ro, part, at, ref) }}
