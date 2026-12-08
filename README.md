@@ -18,7 +18,7 @@ day, kept in private storage; a redeploy was shown to read a saved day back inta
 
 ![The service manager's screen: what needs a decision, the recommended plan next to what happens if nobody re-plans, and its preview on the board](docs/stall-flow.jpg)
 
-![The technician's view after the manager approved a plan: new bay, new time, and when the part arrives](docs/technician.jpg)
+![The technician's view after the manager approved a plan: the new time, the bay, and when the part arrives](docs/technician.jpg)
 
 ## What the app does
 
@@ -52,7 +52,8 @@ stores, a vendor and an OEM depot) on a schedule board.
   part an earlier order was counting on; the next plan takes it into account.
 - **Today.** The service manager's first page: promises on time, at risk and late, jobs
   waiting for a part, parts on the way, every bay as it is right now, and each promise to watch
-  with the reason in one line.
+  with the reason in one line. A job with no part does not count as worked on because the
+  clock moved: it waits, and its promise turns late once it can no longer be met (spec 152).
 - **What re-planning saved.** Once a plan is approved, Today and Activity show what the day's
   plans kept against waiting for the part each time: promises kept, late minutes avoided and
   what the parts cost.
@@ -118,7 +119,7 @@ stores, a vendor and an OEM depot) on a schedule board.
 - **Nothing is lost on refresh.** Every change is saved, including a stall that is still
   waiting for a decision.
 
-![The parts counter: an ordered part with no answer yet, every order's state, and the parts check](docs/parts-check.jpg)
+![The parts counter: parts to order ahead, an order to get confirmed, a lent part to replace, and every order's state](docs/parts-check.jpg)
 
 ## Run the app
 

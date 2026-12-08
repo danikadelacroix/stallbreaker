@@ -39,4 +39,6 @@ on the board by itself; the service manager re-plans it.
 
 ## Where it stands
 
-Checked on the seeded day by moving the clock to 11:20 and 16:15 on 8 Dec 2026.
+Checked on the seeded day by moving the clock to 11:20 and 16:15 on 8 Dec 2026, locally and on
+the live site. Lakeside's seeded day now opens with RO-2006 waiting and its promise late: it
+was due at 09:30 with no belt tensioner on any shelf.
