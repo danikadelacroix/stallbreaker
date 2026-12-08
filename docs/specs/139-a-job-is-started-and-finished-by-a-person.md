@@ -1,6 +1,6 @@
 # 139 A job is started and finished by a person
 
-**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 116, 132, 136, 138 · **Code:** `backend/marks.py`, `backend/repo.py`, `backend/today.py`, `backend/technicians.py`, `frontend/src/roles/TechnicianView.tsx`
+**Status:** Built · **Owner:** anjalirajputgithub · **Depends on:** 116, 132, 136, 138 · **Code:** `backend/marks.py`, `backend/repo.py`, `backend/today.py`, `backend/technicians.py`, `frontend/src/roles/TechnicianView.tsx`
 
 ## Why
 
@@ -19,6 +19,8 @@ could report a missing part and nothing else.
 2. A job can be started from its planned start time, not before, and only when it is not waiting
    for a part: every part it needs is on the shelf or has been received. A job that cannot be
    started yet is refused (409) with the reason.
+   If a concurrent save wins, reload the day and validate the start again. The technician can
+   switch demo roles or sign out once the pending action has finished.
 3. Done needs a start. It can come before the planned end or after it.
 
 **What it changes**
@@ -63,6 +65,7 @@ the job or the service manager only (403 otherwise). Each order in the day gains
 | A5 | Rule 6: with no marks every job follows the plan | `test_unmarked_jobs_follow_the_plan` |
 | A6 | Rule 8: a job started in the minute it was planned for is fixed for the next plan | `test_a_started_job_is_not_moved_by_a_new_plan` |
 | A7 | Rule 4: a customer whose job was finished early is ready from that minute | `test_a_finished_job_makes_the_car_ready` |
+| A8 | Rule 1: the start is saved once when another worker saves a day revision first | `test_start_is_saved_when_another_worker_saves_first` |
 | M1 | Rules 9, 10: Start and Done as Pooja at 375 px, and "running over" as the service manager at 1440 px | manual |
 | B1 | The frontend builds | `npm run build` in CI |
 

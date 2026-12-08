@@ -1,6 +1,6 @@
 # 145 The technician's day: take it back, say more, see it all
 
-**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 125, 138, 139, 140, 143 · **Code:** `backend/marks.py`, `backend/notices.py`, `backend/app.py`, `frontend/src/roles/TechnicianView.tsx`, `frontend/src/DayStrip.tsx`, `frontend/src/DemoClock.tsx`
+**Status:** Built · **Owner:** anjalirajputgithub · **Depends on:** 125, 138, 139, 140, 143 · **Code:** `backend/marks.py`, `backend/notices.py`, `backend/app.py`, `frontend/src/roles/TechnicianView.tsx`, `frontend/src/DayStrip.tsx`, `frontend/src/DemoClock.tsx`
 
 ## Why
 
@@ -32,7 +32,9 @@ the shape of the day.
 7. Each reaches the service manager, and only the service manager, as an item to mark seen. It
    names the technician and the job. "I need help" is listed before the others, and all four
    before plain notes.
-8. Sending the same thing again for the same job replaces the one not yet seen.
+8. Sending the same thing again for the same job replaces the one not yet seen. The sender can
+   undo a flag within five shop minutes while it is waiting to be seen. The withdrawal is kept
+   in Activity and the flag leaves the manager’s waiting list.
 9. The line of words is checked as a note is (spec 143). A job that is not the technician's, or
    is done, is refused.
 10. None of the four changes the plan or a promise. They tell a person, who decides.
@@ -48,7 +50,8 @@ the shape of the day.
 `POST /api/jobs/{ro}/start/undo` and `POST /api/jobs/{ro}/done/undo` answer `{day}`.
 `POST /api/notices/{id}/undo` answers `{ok}`.
 `POST /api/notes/flag` with `{ro_id, what: "help" | "over" | "more_work" | "customer_ok", minutes?, text?}`
-answers `{notice_id}`. The log gains `job_start_undone`, `job_done_undone` and `flag_sent`.
+answers `{notice_id}`. `POST /api/notes/flag/{id}/undo` answers `{ok}` for the sender.
+The log gains `job_start_undone`, `job_done_undone`, `flag_sent` and `flag_withdrawn`.
 In `GET /api/roles` the service manager's list carries items of kind `flag` with `what`.
 
 ## Acceptance checks
@@ -63,6 +66,7 @@ In `GET /api/roles` the service manager's list carries items of kind `flag` with
 | A6 | Rules 6, 7: each of the four reaches only the service manager, names who and which job, in the order of rule 7 | `test_each_flag_reaches_the_service_manager` |
 | A7 | Rule 8: the same flag again replaces the one not yet seen | `test_the_same_flag_again_replaces_the_first` |
 | A8 | Rules 9, 10: someone else's job, a done job, a bad kind and hostile words are refused, and a flag moves no job | `test_a_bad_flag_is_refused` |
+| A9 | Rule 8: only the sender can take back an unseen flag within five minutes | `test_only_the_sender_can_withdraw_an_unseen_flag`, `test_seen_replaced_and_expired_flags_cannot_be_withdrawn` |
 | M1 | Rules 1, 4, 5, 6, 11 on screen at 375 px as a technician and 1440 px as the service manager | manual |
 | B1 | The frontend builds | `npm run build` in CI |
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './roles.css'
 import type { Day, FlagKind, Order, PartNeed, SupplierRef } from '../types'
-import { addPhoto, answerRequest, clock, finishJob, getDay, getIntakeInfo, noticeDone, noticeUndo, reportShortage, seen as lastSeen, sendFlag, sendNote, span, startJob, undoFinish, undoStart } from '../api'
+import { addPhoto, answerRequest, clock, finishJob, getDay, getIntakeInfo, noticeDone, noticeUndo, reportShortage, seen as lastSeen, sendFlag, sendNote, span, startJob, undoFinish, undoFlag, undoStart } from '../api'
 import { useSession } from '../session'
 import { IntakePanel } from '../IntakePanel'
 import { JobPhotos } from '../Photos'
@@ -103,8 +103,11 @@ export function TechnicianView() {
   })
   /** One of the four things said with one tap (spec 145 rule 6). */
   const flag = (roId: string, what: FlagKind, more?: { minutes?: number; text?: string }) => run(async () => {
-    await sendFlag(roId, what, more)
-    setNotice(`Sent to the service manager: ${what === 'help' ? SAID.help : SAID[what].toLowerCase()}${what === 'over' && more?.minutes ? ` by about ${span(more.minutes)}` : ''}, ${roId}.`)
+    const { notice_id } = await sendFlag(roId, what, more)
+    setNotice(`Sent to the service manager: ${what === 'help' ? SAID.help : SAID[what].toLowerCase()}${what === 'over' && more?.minutes ? ` by about ${span(more.minutes)}` : ''}, ${roId}.`, async () => {
+      await undoFlag(notice_id)
+      setNotice(`Update for ${roId} taken back.`)
+    })
   })
   /** A photo goes with the job, for the service manager and the parts counter to see (spec 140 rule 5). */
   const photo = (roId: string, image: string) => run(async () => { setDay(await addPhoto(roId, image)); setNotice(`Photo added to ${roId}. The service manager can see it.`) })
@@ -194,7 +197,7 @@ export function TechnicianView() {
   )
 
   return (
-    <Shell role="technician" day={day} now={roles.now} me={me} title="My jobs" panel={panel} tracker>
+    <Shell role="technician" day={day} now={roles.now} me={me} title="My jobs" panel={panel} tracker saving={busy}>
       <div className="tech">
         {error && <p className="error" role="alert">{error}</p>}
         {notice && (

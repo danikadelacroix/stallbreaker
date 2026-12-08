@@ -30,7 +30,7 @@ def _why(order, state):
     if state == "late" and order.get("stuck_since_min") is not None and order["end_min"] <= order["promise_min"]:
         missing = next((p for p in order["parts"] if p["shortfall"] or p["reported_missing"] or (p["request"] and p["request"]["state"] != "received")), None)
         what = f"the {_lower(missing['name'])}" if missing else "a part"
-        return f"Waiting for {what} since {repo.clock(order['stuck_since_min'])}. It can no longer be ready by {repo.clock(order['promise_min'])}."
+        return f"Waiting for {what} since its planned start at {repo.clock(order['stuck_since_min'])}. Promised ready at {repo.clock(order['promise_min'])}."
     if state == "late":
         return f"Planned finish {repo.clock(order['end_min'])}, promised {repo.clock(order['promise_min'])}."
     for p in order["parts"]:

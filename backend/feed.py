@@ -69,6 +69,8 @@ def _line(role, technician, kind, d, owner, my_jobs, me=None):
         return "note", d.get("ro_id"), f"Note from {d['by']}{about}: {d['text']}", "schedule"
     if kind == "flag_sent" and role == "manager":  # one of four things said about a job with one tap (spec 145)
         return "flag", d["ro_id"], d["text"], "schedule"
+    if kind == "flag_withdrawn" and role == "manager":
+        return kind, d["ro_id"], f"{d['by']} withdrew a technician update for {d['ro_id']}.", "activity"
     if kind == "photo_added" and role == "manager":
         return "photo", d["ro_id"], f"{d['by']} added a photo to {d['ro_id']}.", "schedule"
     if kind == "order_added":  # a repair order added during the day (spec 142 rule 10)

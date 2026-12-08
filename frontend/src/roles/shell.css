@@ -81,7 +81,8 @@
 .pop-who b { font-size: 15px; }
 .pop-who small { font-size: 12.5px; color: var(--slate); }
 .pop-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; background: transparent; border: none; border-radius: 8px; color: var(--ink); text-align: left; font-size: 14px; }
-.pop-item:hover { background: var(--bg); }
+.pop-item:hover:not(:disabled) { background: var(--bg); }
+.pop-item:disabled, .person:disabled { opacity: 0.6; cursor: progress; }
 .pop-h-next { margin-top: 14px; }
 .pop-item.out { margin-top: 8px; padding-top: 11px; border-top: 1px solid var(--tint); border-radius: 0 0 8px 8px; font-weight: 600; color: var(--slate); }
 .pop-item.out:hover { color: var(--ink); }

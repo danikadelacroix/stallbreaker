@@ -145,7 +145,10 @@ export function TodayPage() {
                       <li key={d.ro_id}>
                         <span className="td-time mono">{clock(d.promise_min)}</span>
                         <span className="td-main"><b>{d.ro_id} · {d.customer}</b><small>{d.vehicle} · {d.description}</small></span>
-                        <span className={`badge ${PROMISE[d.state].tone}`}>{d.state === 'late' && d.end_min !== null ? `Late, ${clock(d.end_min)}` : PROMISE[d.state].label}</span>
+                        <span className={`badge ${PROMISE[d.state].tone}`}>
+                          {d.state === 'late' && d.end_min !== null && d.end_min > d.promise_min
+                            ? `Late · planned finish ${clock(d.end_min)}` : PROMISE[d.state].label}
+                        </span>
                       </li>
                     ))}
                   </ul>

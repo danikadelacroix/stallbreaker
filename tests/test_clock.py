@@ -21,7 +21,7 @@ def test_a_job_with_no_part_waits_when_its_time_comes():
     assert status["RO-1013"] == status["RO-1007"] == "waiting_for_part"
     assert status["RO-1017"] == "scheduled", "its time has not come"
     watched = {w["ro_id"]: w for w in today["watch"]}
-    assert watched["RO-1013"]["state"] == "late" and "since 10:30" in watched["RO-1013"]["why"] and "14:00" in watched["RO-1013"]["why"]
+    assert watched["RO-1013"]["state"] == "late" and "planned start at 10:30" in watched["RO-1013"]["why"] and "14:00" in watched["RO-1013"]["why"]
 
 
 def test_at_the_end_of_the_day_nothing_without_a_part_is_done():
