@@ -143,6 +143,20 @@ def flag(conn, now, sender, name, order, what, minutes=None, text=""):
     return made.lastrowid
 
 
+def withdraw_flag(conn, row, now, by):
+    """Close an unseen flag and record its withdrawal. Does not commit."""
+    if row["closed_because"] == "withdrawn":
+        return False
+    if row["done_min"] is not None or row["closed_because"] is not None:
+        raise ValueError("That update has already been seen or replaced.")
+    if now - row["created_min"] > UNDO_MIN:
+        raise ValueError(f"An update can be taken back for {UNDO_MIN} minutes after it was sent.")
+    conn.execute("UPDATE notices SET closed_because = 'withdrawn' WHERE id = ?", (row["id"],))
+    conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'flag_withdrawn', ?)",
+                 (now, json.dumps({"ro_id": row["ro_id"], "by": by, "what": row["written_by"]})))
+    return True
+
+
 def undo(conn, notice_id, now):
     """Open again a notice that was marked by mistake (spec 145 rule 4). Raises LookupError for one that does not exist and
     ValueError, with the reason, for one that cannot be opened again. Does not commit."""

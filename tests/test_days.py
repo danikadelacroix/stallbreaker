@@ -324,3 +324,33 @@ def test_a_device_that_is_behind_cannot_change_the_day(store, clock):
     assert version(seen) == v2 and seen.json()["now_min"] == 180, "nothing was lost, and the device now sees the newer day"
     again = client.post("/api/clock", json={"now_min": 240}, headers=visitor(day, v2, shared=True))
     assert again.status_code == 200 and version(again) == v2 + 1
+
+
+def test_start_is_saved_when_another_worker_saves_first(store, monkeypatch):
+    day = "ab" * 16
+    tab = visitor(day, 1)
+    assert version(client.post("/api/reset", headers=visitor(day, 0))) == 1
+    base = days.snapshot(day)
+    winner = client.post("/api/notes/flag", headers={**tab, "X-Role": "technician", "X-Person": "Riya"},
+                         json={"ro_id": "RO-1014", "what": "help"})
+    assert winner.status_code == 200, winner.text
+    winning_key = days._key(day, 2)
+    winning_snapshot = store.blobs.pop(winning_key)
+    days.restore(day, base)
+    put = store.put
+
+    def race(key, data):
+        if key == winning_key:
+            put(key, winning_snapshot)
+        put(key, data)
+
+    monkeypatch.setattr(store, "put", race)
+    started = client.post("/api/jobs/RO-1014/start", headers={**tab, "X-Role": "technician", "X-Person": "Riya"})
+    assert started.status_code == 200, started.text
+    assert version(started) == 3
+    days.forget_local()
+    manager = visitor(day, 3)
+    orders = client.get("/api/day", headers=manager).json()["orders"]
+    assert next(o for o in orders if o["id"] == "RO-1014")["started_min"] == 150
+    log = client.get("/api/log", headers=manager).json()
+    assert [e["kind"] for e in log[:2]] == ["job_started", "flag_sent"]

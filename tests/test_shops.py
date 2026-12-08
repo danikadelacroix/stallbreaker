@@ -215,6 +215,9 @@ def test_lakesides_day_is_sound():
         assert 0 <= o["start_min"] < o["end_min"] <= 600 and o["customer"]
     # RO-2006 was due to start at 09:30 with no belt tensioner on any shelf: it waits, and can no longer make 12:15 (spec 152).
     assert day["summary"]["promises_at_risk"] == 1 and {o["id"] for o in day["orders"] if o["status"] == "waiting_for_part"} == {"RO-2006"}
+    late = next(o for o in get("/api/today", L_MANAGER)["watch"] if o["ro_id"] == "RO-2006")
+    assert late["state"] == "late" and late["promise_min"] == 255
+    assert late["why"] == "Waiting for the belt tensioner since its planned start at 09:30. Promised ready at 12:15."
     job = next(o for o in day["orders"] if o["id"] == "RO-2014")
     assert job["status"] == "scheduled" and job["start_min"] > day["now_min"], "the stall is still ahead"
     assert next(p for p in get("/api/stock", L_PARTS)["parts"] if p["part_id"] == "WTR-GSK")["on_hand"] == 0

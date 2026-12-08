@@ -206,3 +206,34 @@ def test_a_bad_flag_is_refused():
     assert (get("/api/day"), get("/api/log"), get("/api/roles")) == kept, "a refused flag keeps nothing"
     flag("RO-1014", "over", riya, minutes=60)
     assert get("/api/day") == kept[0], "a flag moves no job and changes no promise"
+
+
+def test_only_the_sender_can_withdraw_an_unseen_flag():
+    fresh()
+    riya = tech("Riya")
+    sent = flag("RO-1014", "help", riya)["notice_id"]
+    path = f"/api/notes/flag/{sent}/undo"
+    for who in (tech("Pooja"), MANAGER, PARTS):
+        post(path, who, status=403)
+    assert [item["notice_id"] for item in flags()] == [sent]
+    clock(155)
+    post(path, riya)
+    post(path, riya)  # a repeated request is harmless
+    assert not flags()
+    top = get("/api/log")[0]
+    assert top["kind"] == "flag_withdrawn" and top["detail"]["ro_id"] == "RO-1014"
+    assert sum(e["kind"] == "flag_withdrawn" for e in get("/api/log")) == 1
+    assert get("/api/feed")["items"][0]["kind"] == "flag_withdrawn"
+
+
+def test_seen_replaced_and_expired_flags_cannot_be_withdrawn():
+    fresh()
+    riya = tech("Riya")
+    replaced = flag("RO-1014", "help", riya)["notice_id"]
+    seen = flag("RO-1014", "help", riya)["notice_id"]
+    post(f"/api/notices/{seen}/done", MANAGER)
+    expired = flag("RO-1014", "more_work", riya)["notice_id"]
+    clock(156)
+    for notice_id in (replaced, seen, expired):
+        post(f"/api/notes/flag/{notice_id}/undo", riya, status=409)
+    assert [item["notice_id"] for item in flags()] == [expired]

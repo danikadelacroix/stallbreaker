@@ -142,6 +142,13 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
               </li>
             )
           }
+          if (e.kind === 'flag_withdrawn') {
+            return (
+              <li key={e.id} id={`log-${e.id}`} tabIndex={-1}>
+                <p><time>{clock(e.at_min)}</time> <strong>{String(d.ro_id)}</strong>: {String(d.by)} withdrew a technician update.</p>
+              </li>
+            )
+          }
           if (e.kind === 'note_sent') {
             return (
               <li key={e.id} id={`log-${e.id}`} tabIndex={-1}>

@@ -42,11 +42,12 @@ interface Props {
   panel?: ReactNode
   /** Show the stalled job's tracker above the work (spec 130 rule 17). */
   tracker?: boolean
+  saving?: boolean
   children: ReactNode
 }
 
 /** The frame around every signed-in page: the sidebar of pages, the top bar, and the work (spec 130 rules 5 to 11). */
-export function Shell({ role, day, now, title, me, demo, panel, tracker = false, children }: Props) {
+export function Shell({ role, day, now, title, me, demo, panel, tracker = false, saving = false, children }: Props) {
   const path = usePath()
   useEffect(() => focusFeedTarget(path), [path])
   const session = useSession()
@@ -122,10 +123,10 @@ export function Shell({ role, day, now, title, me, demo, panel, tracker = false,
             <h1>{title}</h1>
           </div>
           <div className="top-tools">
-            <DemoMenu day={day} who={who}>{demo}</DemoMenu>
+            <DemoMenu day={day} who={who} saving={saving}>{demo}</DemoMenu>
             <Bell key={`${role}-${who.technician ?? ''}`} role={role} technician={who.technician} waiting={waiting} to={todoPage(role)} />
             <ThemeToggle />
-            <PersonMenu day={day} who={who} />
+            <PersonMenu day={day} who={who} saving={saving} />
           </div>
         </header>
         <div className={`page ${panel ? 'with-panel' : ''}`}>
@@ -156,7 +157,7 @@ function usePop() {
 }
 
 /** The demo tag: the shop's clock, and the things only a demo has (spec 130 rule 10). */
-function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: ReactNode }) {
+function DemoMenu({ day, who, saving, children }: { day: Day; who: Person; saving: boolean; children?: ReactNode }) {
   const pop = usePop()
   // Seeing the day as somebody else is a thing only a demo has, so it sits here and not in the person's own menu (spec 149 rule 3).
   const others = mainPeople(day).filter((p) => !(p.role === who.role && p.technician === who.technician))
@@ -173,8 +174,9 @@ function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: Re
         <p className="pop-text">The shop and its data are simulated.</p>
         {children}
         <p className="pop-h pop-h-next">See the day as</p>
+        {saving && <p className="pop-text" role="status">Saving your update…</p>}
         {others.map((p) => (
-          <button type="button" className="pop-item" key={`${p.role}-${p.technician ?? ''}`} onClick={() => as(p)}>
+          <button type="button" className="pop-item" key={`${p.role}-${p.technician ?? ''}`} disabled={saving} onClick={() => as(p)}>
             <span className="avatar small">{initials(p.name)}</span><span className="person-text"><b>{p.name}</b><small>{p.title}</small></span>
           </button>
         ))}
@@ -187,7 +189,7 @@ function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: Re
 const FEED_PAGE: Record<FeedItem['page'], string> = { today: '/app/today', schedule: '/app/schedule', activity: '/app/activity', jobs: '/app/jobs', parts: '/app/parts' }
 const NEWS: Record<string, string> = {
   morning_plan: 'Plan ready', shortage_reported: 'Reported missing', parts_ordered_ahead: 'Ordered ahead', plan_approved: 'Plan approved',
-  order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time', order_added: 'New repair order', flag: 'From a technician', note: 'Note',
+  order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time', order_added: 'New repair order', flag: 'From a technician', flag_withdrawn: 'Update withdrawn', note: 'Note',
 }
 
 /** What a person did themself is in their list, and is not counted as news to them. */
@@ -267,7 +269,7 @@ function Bell({ role, technician, waiting, to }: { role: Role; technician?: stri
 }
 
 /** Who is signed in, with a way to another shop or out (spec 130 rule 9, spec 149 rules 3, 4). */
-function PersonMenu({ day, who }: { day: Day; who: Person }) {
+function PersonMenu({ day, who, saving }: { day: Day; who: Person; saving: boolean }) {
   const pop = usePop()
   const [shops, setShops] = useState<ShopInfo[]>([])
   useEffect(() => { getShops().then(setShops).catch(() => { /* with no list, signing out still reaches the other shop */ }) }, [])
@@ -276,7 +278,7 @@ function PersonMenu({ day, who }: { day: Day; who: Person }) {
   const toShop = (id: string) => { signOut(); setShop(id); go('/') }
   return (
     <div className="pop-wrap" ref={pop.ref}>
-      <button type="button" className="person" aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+      <button type="button" className="person" aria-haspopup="menu" aria-expanded={pop.open} disabled={saving} onClick={() => pop.setOpen(!pop.open)}>
         <span className="avatar">{initials(who.name)}</span>
         <span className="person-text"><b>{who.name}</b><small>{who.title}</small></span>
         <Icon name="chevron" size={16} />
@@ -285,11 +287,11 @@ function PersonMenu({ day, who }: { day: Day; who: Person }) {
         <div className="pop pop-person" role="menu">
           <p className="pop-who"><b>{who.name}</b><small>{who.title} · {day.store.name}</small></p>
           {shops.filter((x) => x.id !== here).map((x) => (
-            <button type="button" role="menuitem" className="pop-item out" key={x.id} onClick={() => toShop(x.id)}>
+            <button type="button" role="menuitem" className="pop-item out" key={x.id} disabled={saving} onClick={() => toShop(x.id)}>
               <Icon name="arrow" size={18} /><span>Go to {x.name}</span>
             </button>
           ))}
-          <button type="button" role="menuitem" className="pop-item out" onClick={() => { signOut(); go('/') }}>
+          <button type="button" role="menuitem" className="pop-item out" disabled={saving} onClick={() => { signOut(); go('/') }}>
             <Icon name="signout" size={18} /><span>Sign out</span>
           </button>
         </div>

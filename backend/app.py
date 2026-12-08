@@ -26,7 +26,7 @@ REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/requests/receive", "/api/la
 STAND_ALONE = ("/api/jobs/", "/api/notes", "/api/photos")
 PHOTO_READ = "/read"  # reading a photo answers a question and changes nothing
 SHORTAGE_PATH = "/api/shortages"
-SHORTAGE_SAVE_ATTEMPTS = 3
+SAVE_ATTEMPTS = 3
 DAY_CONFLICT = "The day changed while you were doing that. Look again, then repeat it if it still applies."
 DAY_UNAVAILABLE = "The day could not be saved or loaded just now. Nothing was changed. Try again."
 
@@ -97,14 +97,14 @@ async def _in_shop(request, call_next, shop):
 async def _serve_day(request, call_next, day, known):
     if os.environ.get("VERCEL") == "1" and days.store is None:
         return JSONResponse({"detail": "Hosted demo storage is unavailable."}, status_code=503)
-    if request.method == "POST" and request.url.path == SHORTAGE_PATH:
-        # This endpoint can replay its validated input after a competing snapshot write.
+    path = request.url.path
+    if request.method == "POST" and (path == SHORTAGE_PATH or (path.startswith("/api/jobs/") and path.endswith("/start"))):
+        # These endpoints can replay their validated input after a competing snapshot write.
         request.state.known_day_version = known
         request.state.look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None  # spec 123 rule 1
         return await call_next(request)
     version = None
     before = None
-    path = request.url.path
     # With no model set up, a plan's words are worked out from the plan each time and nothing is saved (spec 103 rule 9).
     just_words = path.endswith("/words") and llm.reader() is None
     read_only = path in READ_ONLY_POSTS or (path.startswith("/api/photos/") and path.endswith(PHOTO_READ))
@@ -303,42 +303,52 @@ def report_stall(body: StallReport):
     return _guard(lambda: stalls.propose(conn(), body.ro_id, body.part_id, body.force_source, body.force_bay))
 
 
-@app.post(SHORTAGE_PATH)
-@one_at_a_time
-def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.ANYONE):
-    """Acknowledge an observed shortage once it is saved, without drafting a plan. Anyone on the floor may report one."""
+def _save_observation(request, apply):
+    """Apply an observation again if a different worker saves a newer copy first."""
     day = days.current.get()
     if day is None:
-        _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c), parts_first=c.role == "technician"))
-        return body
+        return apply()[1]
 
-    version = None
+    version = epoch = None
     try:
-        for _ in range(SHORTAGE_SAVE_ATTEMPTS):
+        for _ in range(SAVE_ATTEMPTS):
             version = days.catch_up(day, request.state.known_day_version, request.state.look)
+            current_epoch = db.get_meta(conn(), "epoch", 0)
+            if epoch is not None and epoch != current_epoch:
+                break  # the old observation does not belong to the reset day
+            epoch = current_epoch
             before = days.snapshot(day)
-            if not _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c), parts_first=c.role == "technician")):
-                break
             try:
-                version = days.saved(day, version)
+                changed, result = apply()
+                if changed:
+                    version = days.saved(day, version)
             except days.StoreConflict:
                 days.restore(day, before)
                 continue
             except Exception:
                 days.restore(day, before)
                 raise
-            break
-        else:
-            raise days.StoreConflict(day)
+            return JSONResponse(result, headers={"X-Day-Version": str(version)})
+        raise days.StoreConflict(day)
     except HTTPException:
         raise
     except days.StoreConflict:
         headers = {"X-Day-Version": str(version)} if version is not None else None
         raise HTTPException(409, DAY_CONFLICT, headers=headers)
     except Exception:
-        logger.exception("Shortage report could not be saved")
+        logger.exception("Day observation could not be saved")
         raise HTTPException(503, DAY_UNAVAILABLE)
-    return JSONResponse(body.model_dump(), headers={"X-Day-Version": str(version)})
+
+
+@app.post(SHORTAGE_PATH)
+@one_at_a_time
+def report_shortage(body: ShortageReport, request: Request, c: who.Caller = who.ANYONE):
+    """Acknowledge an observed shortage once it is saved, without drafting a plan. Anyone on the floor may report one."""
+    def apply():
+        changed = _guard(lambda: stalls.record_shortage(conn(), body.ro_id, body.part_id, who.name(conn(), c), parts_first=c.role == "technician"))
+        return changed, body.model_dump()
+
+    return _save_observation(request, apply)
 
 
 @app.post("/api/shortages/review")
@@ -519,6 +529,25 @@ def send_flag(body: Flag, c: who.Caller = who.only("technician")):
         return {"notice_id": made}
 
 
+@app.post("/api/notes/flag/{notice_id}/undo")
+@one_at_a_time
+def undo_flag(notice_id: int, request: Request, c: who.Caller = who.only("technician")):
+    """Take back an unseen flag, as the technician who sent it."""
+    with conn() as day_conn:
+        by = who.name(day_conn, c)
+        row = day_conn.execute("SELECT * FROM notices WHERE id = ? AND kind = ?", (notice_id, notices.FLAG)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="There is no such technician update.")
+        if row["who"] != c.person:
+            who.refuse("Only the technician who sent this update can take it back.")
+        try:
+            changed = notices.withdraw_flag(day_conn, row, db.get_meta(day_conn, "now_min", 0), by)
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        request.state.unchanged = not changed
+        return {"ok": True}
+
+
 @app.post("/api/notes")
 @one_at_a_time
 def send_note(body: PlainNote, c: who.Caller = who.only("technician")):
@@ -589,7 +618,7 @@ def read_photo(photo_id: str = PHOTO_ID, c: who.Caller = who.ANYONE):
         raise HTTPException(status_code=e.status, detail=e.message)
 
 
-def _mark(say, ro_id, request, c):
+def _apply_mark(say, ro_id, c):
     """Keep that a job was started or finished, said by its technician or the service manager (spec 139 rule 1)."""
     with conn() as day_conn:
         by = who.name(day_conn, c)
@@ -603,8 +632,13 @@ def _mark(say, ro_id, request, c):
             changed = say(day_conn, order, day["now_min"], by)
         except marks.MarkError as e:
             raise HTTPException(status_code=e.status, detail=e.message)
-        request.state.unchanged = not changed
-        return {"day": who.day_for(c, repo.day(day_conn))}
+        return changed, {"day": who.day_for(c, repo.day(day_conn))}
+
+
+def _mark(say, ro_id, request, c):
+    changed, result = _apply_mark(say, ro_id, c)
+    request.state.unchanged = not changed
+    return result
 
 
 RO_ID = Path(pattern=r"^RO-\d{1,6}$")
@@ -615,7 +649,7 @@ FLOOR = who.only("manager", "technician")  # the two who know whether a job is u
 @one_at_a_time
 def start_job(request: Request, ro_id: str = RO_ID, c: who.Caller = FLOOR):
     """The job has been started."""
-    return _mark(marks.start, ro_id, request, c)
+    return _save_observation(request, lambda: _apply_mark(marks.start, ro_id, c))
 
 
 @app.post("/api/jobs/{ro_id}/done")

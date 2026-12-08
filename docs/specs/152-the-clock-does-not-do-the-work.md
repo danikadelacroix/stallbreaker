@@ -1,6 +1,6 @@
 # 152 The clock does not do the work
 
-**Status:** Built · **Owner:** danikadelacroix · **Depends on:** 118, 132, 139, 140, 147 · **Code:** `backend/repo.py`, `backend/today.py`, `backend/marks.py`, `frontend/src/IntakePanel.tsx`
+**Status:** Built · **Owner:** anjalirajputgithub · **Depends on:** 118, 132, 139, 140, 147 · **Code:** `backend/repo.py`, `backend/today.py`, `backend/marks.py`, `frontend/src/IntakePanel.tsx`
 
 ## Why
 
@@ -35,10 +35,11 @@ on the board by itself; the service manager re-plans it.
 
 ## Acceptance checks
 
-`tests/test_clock.py`.
+`tests/test_clock.py`, and `test_lakesides_day_is_sound` for the missed start and promised finish.
 
 ## Where it stands
 
 Checked on the seeded day by moving the clock to 11:20 and 16:15 on 8 Dec 2026, locally and on
 the live site. Lakeside's seeded day now opens with RO-2006 waiting and its promise late: it
-was due at 09:30 with no belt tensioner on any shelf.
+was scheduled to start at 09:30 with no belt tensioner on any shelf. The customer was promised
+12:15. Today labels the promise as late and explains the wait from 09:30.

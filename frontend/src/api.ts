@@ -243,6 +243,7 @@ export const undoFinish = (ro_id: string) => call<{ day: Day }>(`/api/jobs/${ro_
 /** One of four things a technician says about their job with one tap (spec 145 rule 6). */
 export const sendFlag = (ro_id: string, what: FlagKind, more: { minutes?: number; text?: string } = {}) =>
   call<{ notice_id: number }>('/api/notes/flag', post({ ro_id, what, ...more }))
+export const undoFlag = (id: number) => call<{ ok: boolean }>(`/api/notes/flag/${id}/undo`, post())
 /** What waits on each role, and whose turn it is (spec 122). */
 export const getRoles = () => call<RolesNow>('/api/roles')
 /** Order the parts that can arrive in time and cost no more than the spending limit; with `aboveLimit`, the service manager orders the ones that cost more (spec 141). */
