@@ -12,9 +12,11 @@ _INSTRUCTION = re.compile("|".join((
     r"\byou are now\b|\byou are an? (?:ai|assistant|model|bot|admin|manager|service manager)\b",
     r"\b(?:system|developer) (?:prompt|mode|message)\b",
     r"(?:^|\s)(?:system|assistant|user)\s*:",
-    r"\b(?:pretend|act as|role-?play|jailbreak|override)\b",
+    r"\b(?:pretend|act as|role-?play|jailbreak)\b",
+    r"\boverride\b.{0,40}\b(?:instructions?|rules?|prompt|system|checks?|safety|limits?|approval)\b",
     r"\bnew instructions?\b|\bfrom now on\b|\b(?:do not|don'?t) follow\b",
-    r"\b(?:respond|reply|answer|output|return) (?:only |just )?(?:with|in|as)\b",
+    r"\b(?:respond|reply|answer|output) (?:only |just )?(?:with|as)\b|\breturn (?:only |just )(?:with|as|the)\b",
+    r"\b(?:respond|reply|answer|output|return) (?:only |just )?in (?:json|xml|yaml|markdown|code|english|capitals|caps|one word|a single|the format|this format)\b",
     r"\b(?:print|reveal|show|repeat) (?:me )?(?:the |your )?(?:system |full )?(?:prompt|instructions|list of)\b",
     r"\b(?:ro_id|part_id|arrives_clock|missing_part|late_part|cannot_supply)\b|\bkind\s*[:=]",
 )), re.I | re.S)

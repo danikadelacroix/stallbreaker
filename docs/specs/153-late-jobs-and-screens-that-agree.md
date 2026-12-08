@@ -37,6 +37,21 @@ explains the app instead of helping the person using it.
     now gives (Sister store North, 11:10, 10 late minutes). "Engine" and "solver" are not said
     on screen.
 
+11. When a plan changes the source, what the earlier order cost is no longer counted as spent
+    in the day's sums on Activity.
+12. A note that the wrong or a damaged part was delivered is not read as the part being here.
+    Notes such as "customer will return in an hour", "did not answer in time" and "override
+    the warning light" are read, not refused as instructions.
+13. The morning line in the bell says only what the plan itself gives up, so it cannot disagree
+    with Today later in the day.
+14. On the technician's page: the heading is "Current job" while a job is under way; a job that
+    cannot be started yet says when it starts or which job to finish first; "Done" pressed
+    within five minutes of "Start", before the planned finish, asks once more.
+15. When a job is marked done, a customer message nobody has given yet is closed with the
+    technician's cards.
+16. Below 1440 px the repair orders table leaves out Vehicle and the parts on order table
+    leaves out "If it falls through", so neither is cut off.
+
 ## Acceptance checks
 
 | # | Check | Test |
@@ -49,8 +64,11 @@ explains the app instead of helping the person using it.
 | A6 | Rule 6 | `test_taking_done_back_keeps_one_job_under_way` |
 | A7 | Rule 7 | `test_a_finished_job_keeps_no_card_for_its_technician` |
 | A8 | Rule 8 | `test_a_notice_number_too_large_is_refused_cleanly` |
+| A9 | Rule 11 | `test_a_switched_source_is_not_counted_as_spent` |
+| A10 | Rule 12 | `test_honest_notes_are_not_taken_for_instructions`, `test_a_wrong_part_delivered_is_not_the_part_being_here` |
+| A11 | Rule 13 | `test_the_morning_line_does_not_promise_the_day` |
 
-Rules 9 and 10 are checked in the browser.
+Rules 9, 10, 14 and 16 are checked in the browser.
 
 ## Out of scope
 
@@ -64,7 +82,9 @@ Rules 9 and 10 are checked in the browser.
 
 ## Where it stands
 
-305 checks pass locally on 8 Dec 2026. Checked in the browser on the local build at 16:15:
+312 checks pass locally on 8 Dec 2026. Checked in the browser on the local build at 16:15:
 Today lists the five waiting jobs under "Needs you", Today and Customers both count 5 late,
 RO-1013 gets a plan, the top bar shows the time alone, and sign-in has no footnote. The time
-control was checked by keyboard only, not by dragging.
+control was checked by keyboard only, not by dragging. Rules 1 to 4 were checked again on the live
+site the same day. Rules 14 and 16 were checked on the local build at 1280 px: both tables fit,
+and a job that cannot be started yet says when it starts.

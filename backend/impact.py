@@ -22,6 +22,10 @@ def run(conn):
         cost = d.get("cost") or 0
         # A plan that keeps the source already ordered from spends nothing more (rule 2).
         extra = 0 if r["kind"] == "part_late_replanned" else cost - wait["cost"] if wait.get("cost") is not None else 0
+        if r["kind"] == "source_switched":  # the order with the earlier source was cancelled, so its cost is not spent (spec 153 rule 11)
+            for e in each:
+                if (e["ro_id"], e["part"]) == (d["ro_id"], d["part"]):
+                    e["cost"] = e["extra_cost"] = 0
         each.append({"log_id": r["id"], "at_min": r["at_min"], "ro_id": d["ro_id"], "part": d["part"], "source": d["source"],
                      "cost": cost, "extra_cost": extra,
                      "promises_kept": wait["missed_promises"] - d["missed_promises"],

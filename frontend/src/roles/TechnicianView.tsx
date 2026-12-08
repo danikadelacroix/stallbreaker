@@ -59,6 +59,8 @@ export function TechnicianView() {
   const me = useSession()?.technician ?? ''  // who the technician is comes from signing in (spec 130 rule 15)
   const roles = useRoles()
   const [busy, setBusy] = useState(false)
+  // "Done" within a few minutes of "Start" is asked once more: it is nearly always a slip (spec 153 rule 14).
+  const [sure, setSure] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNoticeText] = useState<string | null>(null)
   /** How to take back the last thing said, while it can be (spec 145 rules 1, 4). */
@@ -134,6 +136,7 @@ export function TechnicianView() {
     // A job can be started from its planned time, once every part is here (spec 139 rule 2).
     const canStart = o.started_min === null && o.status !== 'done' && o.start_min !== null && day.now_min >= o.start_min && !o.short_of_parts && !o.parts_blocked
     const under = o.started_min !== null && o.done_min === null
+    const busyWith = mine.find((x) => x.id !== o.id && x.started_min !== null && x.done_min === null)
     const badge = waiting ? 'Waiting for a decision' : under && o.over_min > 0 ? 'Running over' : canStart ? 'Ready to start' : STATUS[o.status]
     return (
       <li key={o.id} data-feed-job={o.id} tabIndex={-1} className={`job ${o.status}`}>
@@ -149,9 +152,18 @@ export function TechnicianView() {
           <div className="job-go">
             {canStart
               ? <button type="button" className="primary job-big" disabled={busy} onClick={() => void start(o.id)}>Start job</button>
-              : <button type="button" className="primary job-big" disabled={busy || stopped} onClick={() => void finish(o.id)}>Done</button>}
+              : sure === o.id
+                ? <span className="job-sure" role="group" aria-label="Finished already?">
+                    <button type="button" className="primary" disabled={busy} onClick={() => { setSure(null); void finish(o.id) }}>Yes, it is done</button>
+                    <button type="button" className="ghost" onClick={() => setSure(null)}>Not yet</button>
+                  </span>
+                : <button type="button" className="primary job-big" disabled={busy || stopped}
+                    onClick={() => (o.started_min !== null && day.now_min - o.started_min < 5 && o.end_min !== null && day.now_min < o.end_min ? setSure(o.id) : void finish(o.id))}>Done</button>}
             {under && <span className={`job-go-note ${o.over_min > 0 ? 'over' : ''}`}>Started {clock(o.started_min!)}{o.over_min > 0 ? ` · ${span(o.over_min)} past the planned finish` : ''}</span>}
           </div>
+        )}
+        {next && !canStart && !under && o.status !== 'done' && !stopped && o.start_min !== null && (
+          <p className="muted small">{day.now_min < o.start_min ? `Starts ${clock(o.start_min)}` : busyWith ? `Finish ${busyWith.id} first` : ''}</p>
         )}
         {o.late && !o.short_of_parts && !o.parts_blocked && <p className="job-late">This job will finish after its promise time.</p>}
         {o.parts.length > 0 && (
@@ -210,7 +222,7 @@ export function TechnicianView() {
         <DayStrip orders={mine} now={day.now_min} />
 
         <div className="tech-next">
-          <h2 className="role-h">{open.length ? 'Next job' : 'Jobs'}</h2>
+          <h2 className="role-h">{!open.length ? 'Jobs' : open[0].started_min !== null && open[0].done_min === null ? 'Current job' : 'Next job'}</h2>
           {open.length === 0 && <p className="muted">No open jobs today.</p>}
           {open.length > 0 && <ul className="jobs">{jobCard(open[0], true)}</ul>}
         </div>

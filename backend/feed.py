@@ -33,8 +33,9 @@ def _morning(role, d, my_jobs):
         return "morning_plan", None, f"Today's plan is ready: {_many(d['orders'], 'repair order')}.", "parts"
     missed = d.get("missed_promises") or 0
     # What the plan holds, not how the day will go: a job still short of a part is planned on time too (spec 147 rule 5).
-    kept = "each planned to finish by its promise" if not missed else f"{_many(missed, 'promise')} missed in the plan"
-    return "morning_plan", None, f"Today's plan is ready: {_many(d['orders'], 'repair order')}, {kept}.", "today"
+    # Only what the plan itself gives up is said: how the day goes is on Today, and the two must not disagree (spec 153 rule 13).
+    kept = f", {_many(missed, 'promise')} missed in the plan" if missed else ""
+    return "morning_plan", None, f"Today's plan is ready: {_many(d['orders'], 'repair order')}{kept}.", "today"
 
 
 def _decision(role, kind, d):

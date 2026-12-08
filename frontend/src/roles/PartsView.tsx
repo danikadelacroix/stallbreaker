@@ -197,7 +197,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
         </div>
         {rows.length === 0 ? <p className="muted">Nothing on order.</p> : (
           <div className="table-scroll">
-            <table className="orders-table">
+            <table className="orders-table po-table">
               <thead><tr><th scope="col"><span className="visually-hidden">In this delivery</span></th><th scope="col">Job</th><th scope="col">For</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>
               <tbody>
                 {rows.map(({ o, p, r }) => (

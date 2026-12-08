@@ -117,7 +117,8 @@
 .search { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; flex: 0 1 330px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--slate); }
 .search:focus-within { border-color: var(--ink); }
 .search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
-.ro-table { min-width: 940px; }
+.ro-table { min-width: 800px; }
+@media (max-width: 1440px) { .ro-table th:nth-child(3), .ro-table td:nth-child(3) { display: none; } }
 .ro-table th, .ro-table td { vertical-align: middle; white-space: nowrap; }
 .ro-table tbody tr { cursor: pointer; }
 .ro-table tbody tr:hover { background: var(--bg); }

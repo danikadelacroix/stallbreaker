@@ -206,8 +206,8 @@ def close_restock(conn, ro_id):
 
 def job_done(conn, ro_id):
     """The job is finished: a new time or "your part is here" nobody ticked says nothing any more (spec 153 rule 7). Does not commit."""
-    conn.execute(f"UPDATE notices SET closed_because = 'replaced' WHERE kind IN (?, ?) AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL",
-                 (TECHNICIAN, PART_HERE, ro_id))
+    conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind IN (?, ?, ?) AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL",
+                 (TECHNICIAN, PART_HERE, CUSTOMER, ro_id))
 
 
 def waiting(conn):

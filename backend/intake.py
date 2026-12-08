@@ -57,6 +57,8 @@ _ARRIVES = re.compile(r"\b(?:comes?|coming|arriv\w+|due|now|expected|be here|get
 # A source's reply about a part already ordered (spec 114). A later time wins, then cannot supply, here, confirmed.
 _CANNOT = re.compile(r"\b(?:can'?t|cannot|unable to|won'?t be able to)\s+(?:\w+\s+){0,2}?(?:get|supply|send|find|source|deliver|ship)\b"
                      r"|\bnone left\b|\bno stock\b|\bout of stock\b|\bsold out\b|\b(?:don'?t|doesn'?t) have\b|\bnot coming\b|\bcancell?ed\b")
+# A delivery of the wrong or a damaged part is not the part being here (spec 153 rule 12).
+_WRONG_ONE = re.compile(r"\b(?:wrong|incorrect|not the right|damaged|broken|cracked|bent)\b")
 _HERE = re.compile(r"\b(?:arrived|is here|are here|here now|came in|come in|dropped off|delivered|received|showed up|turned up|got (?:it|them))\b")
 _CONFIRMED = re.compile(r"\b(?:confirm(?:ed|s)?|ok'?d|okayed|on (?:the|its|their) way|shipped|dispatched|on the (?:\d{1,2}[:.]\d{2} )?shuttle|booked)\b")
 _DENIED = re.compile(r"\b(?:not|no|hasn'?t|haven'?t|didn'?t|isn'?t|wasn'?t|aren'?t|yet to|still waiting|waiting (?:on|for))\b")
@@ -285,7 +287,7 @@ def _named_source(note):
 
 def _read_reply(conn, note, text, orders, now):
     """Read a note as a source's reply about an ordered part (spec 114). None when it is not one."""
-    says = "cannot_supply" if _CANNOT.search(note) else "received" if _HERE.search(note) else "confirmed" if _CONFIRMED.search(note) else None
+    says = "cannot_supply" if _CANNOT.search(note) else "received" if _HERE.search(note) and not _WRONG_ONE.search(note) else "confirmed" if _CONFIRMED.search(note) else None
     if says is None or says != "cannot_supply" and _DENIED.search(note):
         return None  # "not here yet", "hasn't confirmed": no reply to record
     cands, why = _order_candidates(note, orders)
