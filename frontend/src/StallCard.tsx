@@ -119,12 +119,22 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
     </details>
   )
   if (!hero) {
+    // The same source as the recommended plan: say only what differs, so the two cards do not read as one plan twice (spec 151 rule 8).
+    const top = p.options[0]
+    const same = top.source_id === o.source_id && top.arrives_min === o.arrives_min
+    const versus = (mine: number, theirs: number, one: string, many: string) => mine === theirs ? null : `${mine} ${mine === 1 ? one : many}, not ${theirs}`
+    const differs = [versus(o.missed_promises, top.missed_promises, 'promise missed', 'promises missed'), versus(o.late_minutes, top.late_minutes, 'late minute', 'late minutes'),
+      versus(o.jobs_moved, top.jobs_moved, 'job moved', 'jobs moved'), o.bay_blocked_min === top.bay_blocked_min ? null : `bay blocked ${span(o.bay_blocked_min)}, not ${span(top.bay_blocked_min)}`]
+      .filter((d): d is string => d !== null)
     return (
       <article className={`plan alt ${chosen ? 'chosen' : ''}`}>
         <header><p className="plan-kicker">Another plan · {title}</p>{proven}</header>
-        <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>
+        {same ? <p className="plan-source">Same part, same source <span>· only the schedule differs</span></p>
+          : <p className="plan-source">{o.source_name} <span>· arrives {clock(o.arrives_min)} · {price}</span></p>}
         <p className="plan-inline">
-          <span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}
+          {same ? (differs.length ? differs.map((d, i) => <span key={d}>{i > 0 && ' · '}{d}</span>) : 'The same day as the recommended plan.') : (
+            <><span className={o.missed_promises ? 'bad' : 'good'}>{o.missed_promises} {promises(o.missed_promises)}</span> · {o.late_minutes} late min · {o.jobs_moved} {o.jobs_moved === 1 ? 'job' : 'jobs'} moved · bay blocked {span(o.bay_blocked_min)}</>
+          )}
         </p>
         {needs}
         {buttons}
@@ -148,7 +158,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
       {needs}
       {quicker && (
         <p className="plan-quicker" role="note">
-          {quicker.name} could have it by {clock(p.now_min + quicker.eta_min)} with {quicker.outcome!.missed_promises === 0 ? 'no promise missed' : `${quicker.outcome!.missed_promises} ${promises(quicker.outcome!.missed_promises)}`}, but lending it is a risk for them. It is under the sources below.
+          {quicker.name} could have it by {clock(p.now_min + quicker.eta_min)} with {quicker.outcome!.missed_promises === 0 ? 'no promise missed' : `${quicker.outcome!.missed_promises} ${promises(quicker.outcome!.missed_promises)}`}, but lending it would leave that store at risk of running short. It is under the sources below.
         </p>
       )}
       {buttons}
@@ -222,7 +232,7 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
           <div className="table-scroll">
             <table>
               <thead>
-                <tr><th scope="col">Source</th><th scope="col">Stock</th><th scope="col">Arrives</th><th scope="col">Cost</th><th scope="col">Shortage risk</th><th scope="col">Best day with this source</th>{showSlack && <th scope="col">Part can be late by</th>}<th scope="col"><span className="visually-hidden">Choose</span></th></tr>
+                <tr><th scope="col">Source</th><th scope="col">Stock</th><th scope="col">Arrives</th><th scope="col">Cost</th><th scope="col" title="The chance the lending store runs short itself before its replacement arrives.">Risk to the lender</th><th scope="col">Best day with this source</th>{showSlack && <th scope="col">Part can be late by</th>}<th scope="col"><span className="visually-hidden">Choose</span></th></tr>
               </thead>
               <tbody>
                 {p.sources.map((s) => {
@@ -235,12 +245,11 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
                         {!picked && s.id === p.engine_source_id && <span className="badge ok">Recommended</span>}
                         {s.available && !s.safe && <span className="badge warn">Risky to lend</span>}
                       </th>
-                      <td>{s.id === p.old_source_id ? (s.available ? 'ordered' : gone) : s.on_hand === null ? 'supplier' : s.available ? `${s.on_hand} on hand` : 'none to spare'}</td>
+                      <td>{s.id === p.old_source_id ? (s.available ? 'ordered' : gone) : s.on_hand === null ? 'orders it in' : s.available ? `${s.on_hand} on hand` : 'none to spare'}</td>
                       <td>{s.available ? clock(p.now_min + s.eta_min) : '—'}</td>
                       <td>{s.available ? money(s.cost) : '—'}</td>
                       <td title={s.risk_basis ?? undefined}>
-                        {s.available ? pctText(s.risk) : '—'}
-                        {s.available && s.risk_basis && s.kind === 'sister_store' && <small>{s.risk_basis}</small>}
+                        {!s.available ? '—' : s.kind === 'sister_store' ? <span className="risk-num" tabIndex={0}>{pctText(s.risk)}</span> : 'none'}
                       </td>
                       {(
                         <>

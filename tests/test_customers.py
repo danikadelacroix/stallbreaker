@@ -15,6 +15,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 
 def post(path, body=None):
@@ -88,7 +89,7 @@ def test_the_car_follows_the_job():
 
 def test_a_late_car_is_to_tell():
     post("/api/reset")
-    chosen = approve(post("/api/stalls", GASKET))
+    chosen = approve(post("/api/stalls", VENDOR))
     late = next(o for o in chosen["late_orders"] if o["ro_id"] == "RO-1013")
     asked = next(i for i in get("/api/roles")["todo"]["manager"] if i["kind"] == "tell_customer")
     c = customers()
@@ -104,7 +105,7 @@ def test_a_late_car_is_to_tell():
 
 def test_told_is_told_everywhere():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     notice = row("RO-1013")["message"]["notice_id"]
     post(f"/api/notices/{notice}/done")
     c = customers()
@@ -117,7 +118,7 @@ def test_told_is_told_everywhere():
 def test_the_order_of_the_list():
     post("/api/reset")
     assert in_order(customers()["customers"])
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     rows = customers()["customers"]
     assert in_order(rows) and rows[0]["ro_id"] == "RO-1013"
     post(f"/api/notices/{rows[0]['message']['notice_id']}/done")
@@ -128,5 +129,5 @@ def test_the_order_of_the_list():
 
 def test_customers_changes_nothing():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     assert unchanged_by(customers)

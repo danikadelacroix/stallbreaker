@@ -18,6 +18,7 @@ from test_intake import StandIn, scored  # noqa: E402
 client = TestClient(app_module.app)  # each request says who is asking (spec 138)
 MANAGER, PARTS = {"X-Role": "manager"}, {"X-Role": "parts"}
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}  # the Explorer in Bay 7, due to start at 10:30 with no gasket kit
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 
 def tech(name):
@@ -56,7 +57,7 @@ def kit_ordered(at=150):
     """The gasket kit for RO-1013 is missing and the first plan is approved: the kit is on its way, and the job waits for it."""
     post("/api/reset")
     clock(at)
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     chosen = proposal["options"][0]
     post(f"/api/proposals/{proposal['id']}/approve", {"option": chosen["key"], "plan_version": proposal["plan_version"], "ro_id": "RO-1013"})
     return chosen

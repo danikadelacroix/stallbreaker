@@ -14,6 +14,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 # On the fresh day the recommended plan for RO-1013 moves it from Bay 7 at 10:30 to Bay 4 at 11:30 (Pooja), moves
 # RO-1024 from Bay 4 to Bay 7 at 11:20 (Diya), and makes RO-1013's customer late: ready 14:30, promised 14:00.
@@ -56,7 +57,7 @@ def decisions():
 
 def test_an_approved_plan_tells_the_technicians_it_moves():
     post("/api/reset")
-    chosen = approve(post("/api/stalls", GASKET))
+    chosen = approve(post("/api/stalls", VENDOR))
     r = now()
     pooja, diya = told(r, "Pooja"), told(r, "Diya")
     assert [i["ro_id"] for i in pooja] == ["RO-1013"] and [i["ro_id"] for i in diya] == ["RO-1024"]
@@ -71,7 +72,7 @@ def test_an_approved_plan_tells_the_technicians_it_moves():
 
 def test_got_it_marks_a_notice_seen():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     post("/api/clock", {"now_min": 165})
     notice = told(now(), "Pooja")[0]
     post(f"/api/notices/{notice['notice_id']}/done", who="Pooja")
@@ -85,7 +86,7 @@ def test_got_it_marks_a_notice_seen():
 
 def test_the_customer_is_the_managers_to_tell():
     post("/api/reset")
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     card = post(f"/api/proposals/{proposal['id']}/words", {"option": proposal["options"][0]["key"]})
     approve(proposal)
     tell = to_tell(now())
@@ -99,7 +100,7 @@ def test_the_customer_is_the_managers_to_tell():
 
 def test_the_manager_and_the_log_see_who_knows():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     r = now()
     assert {(i["technician"], i["ro_id"]) for i in r["unseen"]} == {("Pooja", "RO-1013"), ("Diya", "RO-1024")}
     assert all(i["kind"] != "plan_changed" for i in r["todo"]["manager"]), "a technician's notice is not the manager's work"
@@ -111,7 +112,7 @@ def test_the_manager_and_the_log_see_who_knows():
 
 def test_a_newer_plan_replaces_what_was_not_seen():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     first = now()
     post(f"/api/notices/{told(first, 'Diya')[0]['notice_id']}/done", who="Diya")  # Diya saw hers; Pooja and the customer did not
     again = post("/api/late/replan", {**GASKET, "arrives_min": 300})   # the vendor now says 13:00
@@ -145,7 +146,7 @@ def test_a_job_that_changes_hands_tells_both():
 
 def test_notices_are_cleared_by_a_reset_and_reading_changes_nothing():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     before = (client.get("/api/day").json(), client.get("/api/log").json(), now())
     for _ in range(3):
         now()

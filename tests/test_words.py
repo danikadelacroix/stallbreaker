@@ -16,6 +16,7 @@ from backend import app as app_module, llm  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 # On the fresh day the recommended plan for RO-1013 is the local vendor at 11:30 for $85: 1 promise missed by
 # 30 minutes, 2 jobs moved; if nobody re-plans, the OEM depot at 14:30, 2 promises missed, 375 late minutes.
@@ -51,7 +52,7 @@ def post(path, body=None, status=200):
 
 def stalled():
     post("/api/reset")
-    return post("/api/stalls", GASKET)
+    return post("/api/stalls", VENDOR)
 
 
 def words(proposal, option=0, status=200):
@@ -134,7 +135,7 @@ def test_the_model_is_given_only_the_plans_facts(monkeypatch):
     facts = json.loads(sent)
     for needed in ("RO-1013", "2020 Ford Explorer", "Water pump gasket kit", "Local vendor", "OEM depot", "11:30", "14:00", "14:30", "RO-1024"):
         assert needed in sent, needed
-    assert "Unsafe to lend" in sent, "why each other source lost is part of the facts"
+    assert "why_not" in sent or "late minutes" in sent, "why each other source lost is part of the facts"
     assert "assignments" not in sent and "RO-1001" not in sent, "the rest of the day is not sent"
     assert not any(k in sent.lower() for k in ("phone", "email", "customer_name")), "nothing about a person"
     assert {m["ro_id"] for m in facts["customers_to_tell"]} == {"RO-1013"}

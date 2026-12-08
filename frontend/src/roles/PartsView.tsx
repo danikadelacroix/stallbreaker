@@ -80,6 +80,14 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
       setNotice('The cancellation task is open again.')
     })
   })
+  /** The replacement for a part a sister store lent has been ordered (spec 151 rule 4). */
+  const restocked = (noticeId: number) => run(async () => {
+    await noticeDone(noticeId)
+    setNotice('Recorded: the replacement is ordered.', async () => {
+      await noticeUndo(noticeId)
+      setNotice('The replacement task is open again.')
+    })
+  })
   const review = (roId: string, partId: string, answer: Parameters<typeof reviewShortage>[2], quote?: Parameters<typeof reviewShortage>[3]) => run(async () => {
     const result = await reviewShortage(roId, partId, answer, quote)
     setDay(result.day)
@@ -134,6 +142,10 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
           ) : i.kind === 'cancel_order' ? (
             <TodoCard key={`cancel-${i.notice_id}`} first={n === 0} tag={TAG.cancel_order} tone="warn" title={i.title ?? i.ro_id ?? ''} text={i.text}>
               <button type="button" className="primary" disabled={busy} onClick={() => void cancelled(i.notice_id!)}>Cancelled</button>
+            </TodoCard>
+          ) : i.kind === 'restock' ? (
+            <TodoCard key={`restock-${i.notice_id}`} first={n === 0} tag="Replace the lent part" tone="calm" title={i.title ?? i.ro_id ?? ''} text={i.text}>
+              <button type="button" className="primary" disabled={busy} onClick={() => void restocked(i.notice_id!)}>Ordered</button>
             </TodoCard>
           ) : i.kind === 'with_manager' ? (
             <TodoCard key={`handed-${i.ro_id}-${i.part_id}`} first={n === 0} tag="With the service manager" tone="calm" title={`${i.ro_id} · ${i.part_name}`} text={i.text}>

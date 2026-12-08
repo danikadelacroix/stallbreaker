@@ -17,6 +17,7 @@ from backend.repo import clock  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 
 def post(path, body=None):
@@ -55,7 +56,7 @@ def test_a_fresh_report_needs_a_plan_and_a_dismissed_one_says_so():
     items = now()["todo"]["manager"]
     assert [(i["kind"], i["ro_id"]) for i in items] == [("reported", "RO-1013")]
     assert "needs a plan" in items[0]["text"] and "dismissed" not in items[0]["text"]
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     post(f"/api/proposals/{proposal['id']}/dismiss")
     items = now()["todo"]["manager"]
     assert [(i["kind"], i["ro_id"]) for i in items] == [("redecide", "RO-1013")]
@@ -71,7 +72,7 @@ def test_the_strip_stays_on_the_reported_stall():
     r = now()
     assert where(r) == (2, "manager", "RO-1013", "WTR-GSK"), "a report waiting for a plan comes before Meera's stall"
     assert r["journey"]["technician"] is None
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     post("/api/requests/answer", {**GASKET, "answer": "received"})
     r = now()
     assert where(r) == (1, "technician", "RO-1007", "TMG-TNS")
@@ -80,7 +81,7 @@ def test_the_strip_stays_on_the_reported_stall():
 
 def test_the_manager_reads_what_the_source_said():
     post("/api/reset")
-    chosen = approve(post("/api/stalls", GASKET))
+    chosen = approve(post("/api/stalls", VENDOR))
     source = chosen["source_name"]
     said = {}
     for news in ({"cannot_supply": True}, {}, {"arrives_min": chosen["arrives_min"] + 120}):
@@ -97,7 +98,7 @@ def test_the_manager_reads_what_the_source_said():
 
 def test_a_late_part_retimes_and_tells_who_it_moves():
     post("/api/reset")
-    chosen = approve(post("/api/stalls", GASKET))
+    chosen = approve(post("/api/stalls", VENDOR))
     for i in now()["todo"]["technician"] + now()["todo"]["manager"]:
         if i.get("notice_id"):  # each notice is marked by the person it is for (spec 138)
             who = {"X-Role": "technician", "X-Person": i["technician"]} if i["kind"] == "plan_changed" else None
@@ -131,7 +132,7 @@ def test_a_model_message_has_no_long_dashes(monkeypatch):
 
     monkeypatch.setattr(llm, "reader", lambda: StandIn())
     post("/api/reset")
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     w = post(f"/api/proposals/{proposal['id']}/words", {"option": proposal["options"][0]["key"]})
     text = w["messages"][0]["text"]
     assert w["messages"][0]["written_by"] == "model: stand-in"

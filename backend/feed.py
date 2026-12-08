@@ -111,7 +111,7 @@ def read(conn, role, technician=None):
     if role == "technician":
         if technician is None or conn.execute("SELECT 1 FROM technicians WHERE id = ?", (technician,)).fetchone() is None:
             raise LookupError(technician)
-        for n in conn.execute("SELECT * FROM notices WHERE kind = ? AND who = ? ORDER BY id", (notices.TECHNICIAN, technician)):
+        for n in conn.execute("SELECT * FROM notices WHERE kind = ? AND who = ? ORDER BY id", (notices.TECHNICIAN, technician)):  # not part_here: the log line says it
             changes.setdefault(n["log_id"], []).append(n)
     my_jobs = sum(tech == technician for tech in owner.values())
     lead = conn.execute("SELECT name FROM staff WHERE role = ?", (role,)).fetchone()

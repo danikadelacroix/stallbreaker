@@ -81,11 +81,12 @@ stores, a vendor and an OEM depot) on a schedule board.
   Every job that will run short is listed, with whether a safe source can deliver before the
   job starts. One button orders those parts without touching the schedule.
 - **Report a part missing.** Pick any open job and mark one of its parts missing. The app
-  lists every source with its stock, arrival time, cost and shortage risk, and marks a
-  sister store as unsafe when lending would leave it short.
+  lists every source with its stock, arrival time, cost and the risk to a store that lends,
+  and marks a sister store as risky when it is likely to need the part itself before its
+  replacement arrives. A store that lends gets its replacement ordered by the parts counter.
 - **Why not the other sources.** For every source the app shows what the day would look
   like with it (a real re-plan, not an estimate) and one sentence on why the engine did not
-  choose it: unsafe to lend, more promises missed, more waiting, or higher cost.
+  choose it: risky to lend, more promises missed, more waiting, or higher cost.
 - **How late the part can be.** Every plan and every source says how late the part can
   arrive before another customer's promise is lost, so a cheap source with no slack is
   visible next to a dearer one with hours of it.
@@ -97,7 +98,7 @@ stores, a vendor and an OEM depot) on a schedule board.
   whether it stays in its bay or is rolled out to free it, and why. You can ask for the
   other way and see what it costs.
 - **Says why it needs you.** Each plan lists what it trades off (a missed promise, a moved
-  job, a cost above the spending limit, a source that is unsafe to lend from) or says that
+  job, a cost above the spending limit, a source that is risky to lend from) or says that
   nothing is traded off.
 - **Approve once.** The approved plan becomes the live schedule. The decision goes into a
   log with a draft message for any customer whose promise time is missed.
@@ -163,10 +164,12 @@ exactly-one alternative, no-overlap).
 **Shortage risk** (`backend/risk.py`)
 
 Each part is tied to one real series from the Monash Car Parts dataset: 51 months of
-monthly sales of one car part. The risk of lending is the share of those months in which
-demand was higher than what the lending store would have left. A store above 30% is marked
-unsafe and is not chosen unless a manager forces it. This is a simple frequency that anyone
-can check, not a forecast model.
+monthly sales of one car part. A store that lends is not short for a month: its replacement
+is ordered the same day and is back the next working day. So the risk of lending is the
+chance that the lending store is asked for more than it has left during that one day. For
+each past month the units sold are spread over 26 working days, and the risk is the average
+over the months. A store above 10% is marked risky and is not chosen unless a manager forces
+it. This is a simple frequency that anyone can check, not a forecast model.
 
 **Where a language model is used** (`backend/llm.py`, `backend/intake.py`, `backend/words.py`, `backend/photos.py`)
 

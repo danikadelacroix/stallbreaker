@@ -15,6 +15,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 
 def post(path, body=None):
@@ -89,7 +90,7 @@ def test_a_report_reaches_the_manager_and_the_counter():
 def test_an_approved_plan_reaches_the_people_it_changes():
     post("/api/reset")
     post("/api/shortages", GASKET)
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     order = items(PARTS)[0]
     assert (order["kind"], order["ro_id"], order["page"]) == ("order_placed", "RO-1013", "parts")
     assert "Local vendor" in order["text"] and "11:30" in order["text"] and "water pump gasket kit" in order["text"]
@@ -102,7 +103,7 @@ def test_an_approved_plan_reaches_the_people_it_changes():
 
 def test_a_part_arriving_is_told():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     post("/api/requests/answer", {**GASKET, "answer": "confirmed"})
     assert items(MANAGER)[0]["kind"] == "part_confirmed" and kinds(POOJA)[0] == "plan_changed"
     post("/api/requests/answer", {**GASKET, "answer": "received"})
@@ -115,7 +116,7 @@ def test_a_part_arriving_is_told():
 def test_newest_first_with_a_page():
     post("/api/reset")
     post("/api/shortages", GASKET)
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     post("/api/precheck/order")
     post("/api/requests/answer", {**GASKET, "answer": "received"})
     assert kinds(MANAGER) == ["part_received", "parts_ordered_ahead", "plan_approved", "shortage_reported", "morning_plan"]

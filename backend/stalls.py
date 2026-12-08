@@ -68,7 +68,7 @@ def _why_not(source, outcome, best):
     """One sentence on why the engine did not choose this source: the first goal it loses on,
     in the engine's own goal order."""
     if not source["safe"]:
-        return f"Unsafe to lend: {source['risk_basis']}."
+        return f"Risky to lend: {source['risk_basis']}."
     more = outcome["missed_promises"] - best["missed_promises"]
     if more > 0:
         return f"{more} more promise{'s' if more > 1 else ''} missed."
@@ -582,6 +582,10 @@ def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
                           (now, json.dumps({"ro_id": ro_id, "part": part, "source": src["source_name"], "answer": what, "arrives_min": src["arrives_min"], **_by(by)})))
     if moved:
         _tell_after_receipt(conn, logged.lastrowid, now, ro_id, part, moved)
+    elif (what == "received" and not any(rid == ro_id for rid, _ in repo.parts_blocked(conn))
+          and conn.execute("SELECT 1 FROM audit_log WHERE kind IN ('stall_resolved', 'part_late_replanned', 'source_switched') AND detail LIKE ?",
+                           (f'%"ro_id": "{ro_id}"%',)).fetchone()):  # a part ordered ahead of its job was never a stall: no notice
+        notices.part_here(conn, logged.lastrowid, now, ro_id, part)  # the job kept its time: its technician hears the part is in (spec 151)
     db.bump_plan_version(conn)
     if what == "received" and not moved:  # in before its job was due: the job may be able to go sooner (spec 146 rule 7)
         conn.execute("INSERT OR REPLACE INTO early_offers (ro_id, part, came_min, plan_version, payload) VALUES (?, ?, ?, 0, '{}')", (ro_id, part, now))
@@ -841,6 +845,8 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
     kind = "stall_resolved" if not late else "part_late_replanned" if kept else "source_switched"
     logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
     notices.after_approval(conn, logged.lastrowid, now, p, opt, said)  # the technicians it moves, and the customers to tell (spec 125)
+    if not kept and conn.execute("SELECT 1 FROM stores WHERE id = ? AND is_home = 0", (opt["source_id"],)).fetchone():
+        notices.restock(conn, logged.lastrowid, now, ro_id, p["part_name"], opt["source_name"])  # the lender is made whole (spec 151)
     if late and not kept:  # the request with the old source is the parts counter's to cancel (spec 141 rule 6)
         notices.cancel_old(conn, logged.lastrowid, now, ro_id, p["part_name"], p["old_source_name"], opt["source_name"])
     conn.execute("DELETE FROM reported_shortages WHERE ro_id = ? AND part_id = ?", (ro_id, p["part_id"]))

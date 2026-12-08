@@ -135,11 +135,11 @@ def now(conn, role="manager", me=None):
                                  request={"request_id": r["request_id"], "revision": r["revision"]}, why=news["why"],
                                  arrives_min=news["arrives_min"] if ahead else None))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
-    seen_first, to_tell, said, cancels, flagged = [], [], [], [], []
+    seen_first, to_tell, said, cancels, flagged, restocks = [], [], [], [], [], []
     for n in notices.waiting(conn):
         item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
                 "title": n["title"], "text": n["text"], "notice_id": n["id"]}
-        if n["kind"] == notices.TECHNICIAN:
+        if n["kind"] in (notices.TECHNICIAN, notices.PART_HERE):
             seen_first.append(item)
         elif n["kind"] == notices.NOTE:  # a technician's own words, for the manager to see (spec 140)
             said.append({**item, "ro_id": n["ro_id"] or None})
@@ -147,6 +147,8 @@ def now(conn, role="manager", me=None):
             flagged.append({**item, "what": n["written_by"]})
         elif n["kind"] == notices.CANCEL:  # the old request, for the parts counter to cancel (spec 141)
             cancels.append(item)
+        elif n["kind"] == notices.RESTOCK:  # a lent part to replace: after what today's jobs wait on (spec 151 rule 4)
+            restocks.append(item)
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
@@ -191,7 +193,7 @@ def now(conn, role="manager", me=None):
         parts.append(_item("order_ahead", None, None, None,
                            f"{n} {'part' if n == 1 else 'parts'} can be ordered now and arrive before {'its job starts' if n == 1 else 'their jobs start'}: ${cost:.0f} in all.",
                            count=n, cost=cost))
-    parts += sorted(confirm, key=lambda i: i["arrives_min"]) + handed
+    parts += sorted(confirm, key=lambda i: i["arrives_min"]) + handed + restocks
 
     deciding = manager[0] if proposal else None
     if role == "technician":
@@ -211,7 +213,7 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_
     With `me`, a technician is asking: only their own jobs count, and the words speak to them (spec 138 rule 7)."""
     def at(step, owner, i, says, technician=None):
         return {"step": step, "owner": owner, "ro_id": i["ro_id"], "part_id": i["part_id"], "part_name": i["part_name"],
-                "technician": technician, "says": says}
+                "technician": technician, "says": says, "starts_min": None}
     if me is not None:
         theirs = lambda items: [i for i in items if i["technician"] == me]
         fresh, report, to_plan, parts_review = theirs(fresh), theirs(report), theirs(to_plan), theirs(parts_review)
@@ -261,9 +263,11 @@ def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_
         working = o["status"] != "done" and o["start_min"] is not None
         works = "You work" if me else f"{o['technician']} works"
         where = f"{works} on {o['id']} {clock(o['start_min'])} to {clock(o['end_min'])} in {o['bay']}." if working else f"{o['id']} is done."
-        return at(4, "technician", {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]},
-                  f"The {_lower(p['name'])} is here. {where}", o["technician"] if working else None)
-    return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None, "technician": None,
+        # Back to work is true once the job can go on: not while its start is still ahead (spec 151 rule 6).
+        ahead = working and o["status"] != "in_progress" and o["start_min"] > t
+        return {**at(4, "technician", {"ro_id": o["id"], "part_id": p["part_id"], "part_name": p["name"]},
+                     f"The {_lower(p['name'])} is here. {where}", o["technician"] if working else None), "starts_min": o["start_min"] if ahead else None}
+    return {"step": None, "owner": None, "ro_id": None, "part_id": None, "part_name": None, "technician": None, "starts_min": None,
             "says": "None of your jobs is stalled." if me else "Nothing is stalled. Every job has its parts or a plan."}
 
 

@@ -11,10 +11,13 @@ interface Props {
   /** Jobs that a previewed plan would move. */
   moved?: Set<string>
   preview?: string | null
+  /** Every plan on offer, to switch the preview without scrolling back to the cards (spec 151 rule 9). */
+  plans?: { key: string; title: string; shown: boolean }[]
+  onPlan?: (key: string) => void
 }
 
 /** The schedule board: one row per bay, one bar per repair order, time running left to right. */
-export function Board({ day, orders, segments, selectedId, onSelect, moved, preview }: Props) {
+export function Board({ day, orders, segments, selectedId, onSelect, moved, preview, plans = [], onPlan }: Props) {
   const H = day.horizon_min
   const pct = (min: number) => `${(Math.min(min, H) / H) * 100}%`
   const ticks = Array.from({ length: H / 60 + 1 }, (_, i) => i * 60)
@@ -24,7 +27,16 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
 
   return (
     <section className={`board ${preview ? 'previewing' : ''}`} aria-label="Schedule board">
-      {preview && <p className="preview-note" role="status">Preview: <strong>{preview}</strong>. Nothing changes until a plan is approved.</p>}
+      {preview && (
+        <div className="preview-note" role="status">
+          <p>Preview: <strong>{preview}</strong>. Nothing changes until a plan is approved.</p>
+          {plans.length > 1 && onPlan && (
+            <div className="preview-switch" role="group" aria-label="Plan shown on the board">
+              {plans.map((o) => <button key={o.key} type="button" aria-pressed={o.shown} onClick={() => onPlan(o.key)}>{o.title}</button>)}
+            </div>
+          )}
+        </div>
+      )}
       <div className="board-scroll">
         <div className="board-grid">
           <div className="axis">

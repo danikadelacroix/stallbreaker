@@ -68,9 +68,9 @@ export function LogPanel({ entries }: { entries: LogEntry[] }) {
                     <strong>Who knows:</strong>{' '}
                     {(e.notices ?? []).map((n, i) => (
                       <span key={i} className={n.done_min !== null ? 'yes' : n.closed_because ? 'old' : 'no'}>
-                        {n.kind === 'tell_customer' ? `customer of ${n.ro_id}` : n.kind === 'cancel_order' ? 'old request' : `${n.who} (${n.ro_id})`}{' '}
-                        {n.done_min !== null ? `${n.kind === 'tell_customer' ? 'told' : n.kind === 'cancel_order' ? 'cancelled' : 'saw it'} ${clock(n.done_min)}`
-                          : n.closed_because ? 'replaced by a newer plan' : n.kind === 'tell_customer' ? 'not told yet' : n.kind === 'cancel_order' ? 'not cancelled yet' : 'has not seen it yet'}
+                        {n.kind === 'tell_customer' ? `customer of ${n.ro_id}` : n.kind === 'cancel_order' ? 'old request' : n.kind === 'restock' ? 'replacement for the lender' : `${n.who} (${n.ro_id})`}{' '}
+                        {n.done_min !== null ? `${n.kind === 'tell_customer' ? 'told' : n.kind === 'cancel_order' ? 'cancelled' : n.kind === 'restock' ? 'ordered' : 'saw it'} ${clock(n.done_min)}`
+                          : n.closed_because ? 'replaced by a newer plan' : n.kind === 'tell_customer' ? 'not told yet' : n.kind === 'cancel_order' ? 'not cancelled yet' : n.kind === 'restock' ? 'not ordered yet' : 'has not seen it yet'}
                       </span>
                     ))}
                   </p>

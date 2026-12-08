@@ -16,6 +16,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 
 
 def post(path, body=None):
@@ -66,7 +67,7 @@ def test_nothing_to_show_in_the_morning():
 
 def test_one_plan():
     post("/api/reset")
-    p = post("/api/stalls", GASKET)
+    p = post("/api/stalls", VENDOR)
     chosen = approve(p)
     s = saved()
     assert (s["plans"], s["measured"]) == (1, 1)
@@ -86,7 +87,7 @@ def test_one_plan():
 
 def test_two_plans_add_up():
     post("/api/reset")
-    p1 = post("/api/stalls", GASKET)
+    p1 = post("/api/stalls", VENDOR)
     first = against(p1, approve(p1))
     p2 = post("/api/stalls", TENSIONER)
     second = against(p2, approve(p2))
@@ -100,7 +101,7 @@ def test_two_plans_add_up():
 
 def test_an_older_plan_is_not_measured():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     conn = app_module.conn()  # put the log entry back to how plans were logged before this spec
     row = conn.execute("SELECT id, detail FROM audit_log WHERE kind = 'stall_resolved'").fetchone()
     detail = json.loads(row["detail"])
@@ -119,5 +120,5 @@ def test_ordering_ahead_is_not_a_plan():
 
 def test_impact_changes_nothing():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     assert unchanged_by(saved)

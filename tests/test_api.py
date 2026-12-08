@@ -68,10 +68,10 @@ def test_stall_on_a_job_in_progress_offers_sources_and_a_checked_plan():
     p = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
     assert p["status"] == "open" and p["in_progress"] is True
     by = {s["id"]: s for s in p["sources"]}
-    assert by["north"]["safe"] is False and by["east"]["safe"] is True, "North would be left with none; East has plenty"
-    assert by["north"]["risk"] > 0.3 > by["east"]["risk"]
+    assert by["north"]["safe"] and by["east"]["safe"], "North lends its last one for a day; East has plenty (spec 151)"
+    assert 0.10 >= by["north"]["risk"] > by["east"]["risk"] == 0
     best = p["options"][0]
-    assert best["proven_best"] and best["source_id"] != "north", "an unsafe store is never chosen unless forced"
+    assert best["proven_best"] and by[best["source_id"]]["safe"], "a risky store is never chosen unless forced"
     assert best["missed_promises"] <= p["no_replan"]["missed_promises"]
     assert best["late_minutes"] < p["no_replan"]["late_minutes"]
     assert best["stalled_job"]["start_min"] >= best["arrives_min"], "work resumes only after the part arrives"
@@ -236,7 +236,7 @@ def test_every_source_says_what_the_day_would_look_like():
             if s["safe"]:
                 assert _rank(o) >= _rank(best), "no safe source may beat the one the engine chose"
     by = {s["id"]: s for s in p["sources"]}
-    assert "unsafe" in by["north"]["why_not"].lower()
+    assert by["north"]["safe"] and "left until its replacement" in by["north"]["risk_basis"]  # spec 151
     # the reason names the first goal the source loses on
     depot = by["oem"]
     if depot["outcome"]["missed_promises"] > best["missed_promises"]:
@@ -246,9 +246,9 @@ def test_every_source_says_what_the_day_would_look_like():
 def test_forcing_a_source_still_names_the_engines_pick():
     client.post("/api/reset")
     free = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK"}).json()
-    forced = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK", "force_source": "north"}).json()
-    assert forced["options"][0]["source_id"] == "north"
-    assert forced["engine_source_id"] == free["engine_source_id"] != "north"
+    forced = client.post("/api/stalls", json={"ro_id": "RO-1013", "part_id": "WTR-GSK", "force_source": "east"}).json()
+    assert forced["options"][0]["source_id"] == "east"
+    assert forced["engine_source_id"] == free["engine_source_id"] != "east"
 
 
 def test_a_proposal_comes_back_within_five_seconds():

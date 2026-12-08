@@ -15,6 +15,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app, headers={"X-Role": "manager"})  # the service manager, unless a request says who else (spec 138)
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 TENSIONER = {"ro_id": "RO-1007", "part_id": "TMG-TNS"}
 
 
@@ -60,7 +61,7 @@ def test_the_fresh_day_starts_with_the_technicians():
 
 def test_a_report_hands_the_turn_to_the_manager():
     post("/api/reset")
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     r = now()
     assert where(r) == (2, "manager", "RO-1013", "WTR-GSK")
     assert [(i["kind"], i["ro_id"], i["proposal_id"]) for i in r["todo"]["manager"]] == [("decide", "RO-1013", proposal["id"])]
@@ -69,7 +70,7 @@ def test_a_report_hands_the_turn_to_the_manager():
 
 def test_an_approved_plan_hands_the_turn_to_the_parts_counter():
     post("/api/reset")
-    chosen = approve(post("/api/stalls", GASKET))
+    chosen = approve(post("/api/stalls", VENDOR))
     r = now()
     assert where(r) == (3, "parts", "RO-1013", "WTR-GSK")
     assert chosen["source_name"] in r["journey"]["says"]
@@ -80,7 +81,7 @@ def test_an_approved_plan_hands_the_turn_to_the_parts_counter():
 
 def test_the_strip_moves_on_when_the_part_is_here():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     post("/api/requests/answer", {**GASKET, "answer": "received"})
     r = now()
     assert where(r) == (1, "technician", "RO-1007", "TMG-TNS"), "the next stall nobody has reported"
@@ -107,7 +108,7 @@ def test_a_part_to_chase_comes_first():
 
 def test_a_dismissed_decision_stays_with_the_manager():
     post("/api/reset")
-    proposal = post("/api/stalls", GASKET)
+    proposal = post("/api/stalls", VENDOR)
     post(f"/api/proposals/{proposal['id']}/dismiss")
     r = now()
     assert [(i["kind"], i["ro_id"]) for i in r["todo"]["manager"]] == [("redecide", "RO-1013")]
@@ -129,7 +130,7 @@ def test_the_30_minute_line_between_technician_and_manager(monkeypatch):
 
 def test_reading_what_waits_changes_nothing():
     post("/api/reset")
-    approve(post("/api/stalls", GASKET))
+    approve(post("/api/stalls", VENDOR))
     before = (client.get("/api/day").json(), client.get("/api/log").json(), client.get("/api/precheck").json())
     for _ in range(3):
         now()

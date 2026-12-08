@@ -14,6 +14,7 @@ from backend import app as app_module  # noqa: E402
 
 client = TestClient(app_module.app)  # says nothing about who is asking: each request below does
 GASKET = {"ro_id": "RO-1013", "part_id": "WTR-GSK"}
+VENDOR = {**GASKET, "force_source": "vendor"}  # these tests walk the local vendor plan, which moves two jobs (spec 151 made North the pick)
 MANAGER, PARTS = {"X-Role": "manager"}, {"X-Role": "parts"}
 
 
@@ -42,7 +43,7 @@ def post(path, who, body=None, status=200):
 def approved():
     """A fresh day with the recommended plan for RO-1013 approved by the manager. Returns the plan that was on the card."""
     post("/api/reset", MANAGER)
-    proposal = post("/api/stalls", MANAGER, GASKET)
+    proposal = post("/api/stalls", MANAGER, VENDOR)
     chosen = proposal["options"][0]
     post(f"/api/proposals/{proposal['id']}/approve", MANAGER, {"option": chosen["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]})
     return chosen
@@ -77,11 +78,11 @@ def test_nobody_gets_in_without_saying_who_they_are():
 
 def test_a_technician_cannot_do_the_managers_work():
     post("/api/reset", MANAGER)
-    proposal = post("/api/stalls", MANAGER, GASKET)
+    proposal = post("/api/stalls", MANAGER, VENDOR)
     before = get("/api/day", MANAGER)
     approval = {"option": proposal["options"][0]["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]}
     for path, body in ((f"/api/proposals/{proposal['id']}/approve", approval), (f"/api/proposals/{proposal['id']}/dismiss", None),
-                       (f"/api/proposals/{proposal['id']}/words", {"option": approval["option"]}), ("/api/stalls", GASKET),
+                       (f"/api/proposals/{proposal['id']}/words", {"option": approval["option"]}), ("/api/stalls", VENDOR),
                        ("/api/clock", {"now_min": 300}), ("/api/reset", None), ("/api/precheck/order", None)):
         post(path, POOJA, body, status=403)
     for path in ("/api/log", "/api/today", "/api/customers", "/api/technicians", "/api/stock", "/api/precheck", f"/api/proposals/{proposal['id']}"):
@@ -91,10 +92,10 @@ def test_a_technician_cannot_do_the_managers_work():
 
 def test_the_parts_counter_cannot_decide():
     post("/api/reset", MANAGER)
-    proposal = post("/api/stalls", MANAGER, GASKET)
+    proposal = post("/api/stalls", MANAGER, VENDOR)
     approval = {"option": proposal["options"][0]["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]}
     for path, body in ((f"/api/proposals/{proposal['id']}/approve", approval), (f"/api/proposals/{proposal['id']}/dismiss", None),
-                       ("/api/stalls", GASKET), ("/api/clock", {"now_min": 300}), ("/api/reset", None)):
+                       ("/api/stalls", VENDOR), ("/api/clock", {"now_min": 300}), ("/api/reset", None)):
         post(path, PARTS, body, status=403)
     for path in ("/api/log", "/api/today", "/api/customers", "/api/technicians"):
         get(path, PARTS, status=403)
@@ -122,7 +123,7 @@ def test_a_technician_is_sent_only_their_own_jobs():
 
 def test_a_technician_is_told_only_about_their_own_stall():
     post("/api/reset", MANAGER)
-    post("/api/stalls", MANAGER, GASKET)
+    post("/api/stalls", MANAGER, VENDOR)
     pooja, meera = get("/api/roles", POOJA), get("/api/roles", MEERA)
     assert pooja["journey"]["ro_id"] == "RO-1013" and pooja["journey"]["says"].startswith("Your job RO-1013")
     assert meera["journey"]["ro_id"] != "RO-1013" and "RO-1013" not in json.dumps(meera)
@@ -203,7 +204,7 @@ def test_the_log_names_who_did_it():
     post("/api/reset", MANAGER)
     post("/api/shortages", POOJA, GASKET)
     post("/api/shortages/review", PARTS, {**GASKET, "answer": "different_quote"})
-    proposal = post("/api/stalls", MANAGER, GASKET)
+    proposal = post("/api/stalls", MANAGER, VENDOR)
     chosen = proposal["options"][0]
     post(f"/api/proposals/{proposal['id']}/approve", MANAGER, {"option": chosen["key"], "plan_version": proposal["plan_version"], "ro_id": proposal["ro_id"]})
     post("/api/requests/answer", PARTS, {**request_of("RO-1013", "WTR-GSK"), "answer": "received"})

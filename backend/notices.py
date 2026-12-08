@@ -13,7 +13,9 @@ TECHNICIAN, CUSTOMER = "plan_changed", "tell_customer"
 NOTE = "note"  # a technician's own words for the service manager (spec 140)
 CANCEL = "cancel_order"  # the request with a source a plan moved away from, for the parts counter to cancel (spec 141)
 FLAG = "flag"  # one of four things a technician says about a job with one tap (spec 145)
-FOR = {TECHNICIAN: "technician", CUSTOMER: "manager", NOTE: "manager", CANCEL: "parts", FLAG: "manager"}  # whose each kind of notice is to mark
+PART_HERE = "part_here"  # the part a job waited on is in: its technician is told when they can start (spec 151)
+RESTOCK = "restock"  # a sister store lent a part: its replacement is the parts counter's to order (spec 151)
+FOR = {TECHNICIAN: "technician", CUSTOMER: "manager", NOTE: "manager", CANCEL: "parts", FLAG: "manager", RESTOCK: "parts", PART_HERE: "technician"}  # whose each kind of notice is to mark
 FLAGS = ("help", "customer_ok", "more_work", "over")  # in the order the service manager is shown them
 OVER_MINUTES = (15, 30, 60)
 UNDO_MIN = 5  # how long a notice marked by mistake can be opened again (spec 145 rule 4)
@@ -65,6 +67,9 @@ def _replace_open(conn, kind, ro_id, who):
     """A newer plan for the same job: what was not seen, or not told, is closed and the newest takes its place (rule 8)."""
     conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind = ? AND ro_id = ? AND who IS ? AND done_min IS NULL AND closed_because IS NULL",
                  (kind, ro_id, who))
+    if kind == TECHNICIAN:  # a new time for the job says everything "your part is here" said
+        conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind = ? AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL",
+                     (PART_HERE, ro_id))
 
 
 def after_approval(conn, log_id, now, p, opt, said):
@@ -156,6 +161,28 @@ def cancel_old(conn, log_id, now, ro_id, part_name, old_source, new_source):
     conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, NULL, ?, ?)",
                  (now, log_id, CANCEL, ro_id, f"{ro_id} · {part_name}",
                   f"Cancel the request with {old_source}: the {_lower(part_name)} for {ro_id} now comes from {new_source}."))
+
+
+def part_here(conn, log_id, now, ro_id, part_name):
+    """The part came in and the job kept its time: its technician is told, with when they can start (spec 151). Does not commit."""
+    job = conn.execute("SELECT a.start_min, a.tech_id, b.name AS bay FROM assignments a JOIN bays b ON b.id = a.bay_id WHERE a.ro_id = ?", (ro_id,)).fetchone()
+    if job is None:
+        return
+    when = (f"It starts at {clock(job['start_min'])} in {job['bay']}, unless the service manager moves it up." if job["start_min"] > now
+            else f"You can work on it now in {job['bay']}.")
+    # One card, not two: a "your plan changed" not yet seen for this job is covered by this, which says the time and the bay.
+    conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind IN (?, ?) AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL",
+                 (TECHNICIAN, PART_HERE, ro_id))
+    conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (now, log_id, PART_HERE, ro_id, job["tech_id"], f"{ro_id} · {part_name}", f"The {_lower(part_name)} for {ro_id} is here. {when}"))
+
+
+def restock(conn, log_id, now, ro_id, part_name, store_name):
+    """A sister store lent a part: the lending risk counts on its replacement being ordered the same day (spec 151).
+    Ordering it waits on the parts counter. Does not commit."""
+    conn.execute("INSERT INTO notices (created_min, log_id, kind, ro_id, who, title, text) VALUES (?, ?, ?, ?, NULL, ?, ?)",
+                 (now, log_id, RESTOCK, ro_id, f"{store_name} · {part_name}",
+                  f"Order a replacement {_lower(part_name)} for {store_name}: it lent one for {ro_id}."))
 
 
 def waiting(conn):

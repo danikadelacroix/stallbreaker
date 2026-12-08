@@ -18,8 +18,8 @@ plan costs in missed promises, approves once, and the day is re-planned.
 
 3. Every sister store and supplier is listed with stock, arrival time (`eta_min`), cost and shortage risk. A sister store without enough stock is listed as unavailable.
 4. Sister store cost is a $15 transfer fee. Supplier cost is its surcharge.
-5. Shortage risk of a lending store = share of the part's 51 real months in which demand was more than the store would have left. `risk_basis` says it in words, for example "demand was above 0 in 36 of 51 past months".
-6. A store above 30% risk is unsafe. Suppliers have zero risk.
+5. Shortage risk of a lending store: first the share of the part's 51 real months in which demand was more than the store would have left; since spec 151, the chance the store needs the part during the one working day until its replacement arrives. `risk_basis` says it in words.
+6. A store above the limit (30% at first, 10% since spec 151) is risky to lend from. Suppliers have zero risk.
 
 **Plans**
 

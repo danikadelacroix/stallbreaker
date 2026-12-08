@@ -7,7 +7,7 @@ the job needs a re-plan, which is the stall flow.
 """
 import json
 
-from . import claims, db, policy, repo, sourcing
+from . import claims, db, notices, policy, repo, sourcing
 
 
 def _best_in_time(conn, part_id, qty, now, start_min):
@@ -54,7 +54,7 @@ def order_fixes(conn, by=None, above_limit=False):
     limit; with `above_limit`, the ones that cost more instead (the service manager's to order, spec 141 rule 7). The
     schedule is not touched. Each order is re-checked against live stock, because one order can use up what another relied on."""
     now = db.get_meta(conn, "now_min", 0)
-    placed = []
+    placed, lent = [], []
     for f in run(conn)["flagged"]:
         if not f["fix"] or f["fix"]["over_limit"] != above_limit:
             continue
@@ -64,9 +64,13 @@ def order_fixes(conn, by=None, above_limit=False):
         claims.place(conn, f["ro_id"], f["part_id"], f["qty"], best["id"], best["name"], now + best["eta_min"], best["cost"], now)
         placed.append({"ro_id": f["ro_id"], "part": f["part_name"], "source": best["name"], "arrives_min": now + best["eta_min"],
                        "job_starts_min": f["start_min"], "cost": best["cost"]})
+        if best["kind"] == "sister_store":
+            lent.append(placed[-1])
     if placed:
-        conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'parts_ordered_ahead', ?)",
-                     (now, json.dumps({"orders": placed, "total_cost": sum(p["cost"] for p in placed), **({"by": by} if by else {})})))
+        logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'parts_ordered_ahead', ?)",
+                              (now, json.dumps({"orders": placed, "total_cost": sum(p["cost"] for p in placed), **({"by": by} if by else {})})))
+        for order in lent:  # each lender's replacement is the parts counter's to order (spec 151)
+            notices.restock(conn, logged.lastrowid, now, order["ro_id"], order["part"], order["source"])
     if placed:
         db.bump_plan_version(conn)  # stock and release times changed: older proposals are stale
     return placed

@@ -15,16 +15,17 @@ def candidates(conn, part_id, qty):
                  "on_hand": on_hand, "available": on_hand >= qty, "risk": None, "risk_basis": None, "safe": True}
         if entry["available"]:
             left = on_hand - qty
-            r, over, total = risk.shortage_risk(part["series_id"], left)
+            r, monthly, total = risk.shortage_risk(part["series_id"], left)
             if r is None:
                 entry.update(safe=False, risk_basis="no demand history for this part, so lending cannot be judged")
             else:
-                entry.update(risk=round(r, 3), safe=r <= risk.RISK_LIMIT,
-                             risk_basis=f"demand was above {left} in {over} of {total} past months")
+                entry.update(risk=max(0.0, round(r, 3)), safe=r <= risk.RISK_LIMIT,
+                             risk_basis=(f"{store['name']} would have {left} left until its replacement lands the next working day. "
+                                         f"It sells about {monthly:.1f} a month, going by {total} months of sales"))
         out.append(entry)
     for sup in conn.execute("SELECT * FROM suppliers ORDER BY lead_minutes"):
         out.append({"id": sup["id"], "name": sup["name"], "kind": sup["kind"], "eta_min": sup["lead_minutes"], "cost": sup["surcharge"],
-                    "on_hand": None, "available": True, "risk": 0.0, "risk_basis": "an outside supplier, so no store is left short", "safe": True})
+                    "on_hand": None, "available": True, "risk": 0.0, "risk_basis": "An outside supplier, so no store is left short", "safe": True})
     return out
 
 

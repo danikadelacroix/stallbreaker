@@ -252,7 +252,8 @@ export default function App({ page = 'schedule' }: { page?: 'schedule' | 'orders
           />
         )}
         <Board day={day} orders={view.orders} segments={view.segments} selectedId={selectedId} onSelect={openJob}
-          moved={view.moved} preview={proposal && option ? option.title : null} />
+          moved={view.moved} preview={proposal && option ? option.title : null}
+          plans={proposal && option ? proposal.options.map((o) => ({ key: o.key, title: o.title, shown: o.key === option.key })) : []} onPlan={setPreviewKey} />
       </div>}
       {panelOpen && selected && (
         <div className="drawer" role="dialog" aria-label={`Repair order ${selected.id}`}>

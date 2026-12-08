@@ -168,7 +168,11 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* ---- board additions ---- */
 .board.previewing { border-color: var(--accent); }
-.preview-note { background: var(--ok-bg); color: var(--ok-ink); border-radius: 8px; padding: 6px 10px; font-size: 13px; margin-bottom: 10px; }
+.preview-note { background: var(--ok-bg); color: var(--ok-ink); border-radius: 8px; padding: 6px 10px; font-size: 13px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.preview-note p { margin: 0; }
+.preview-switch { display: inline-flex; border: 1px solid var(--accent); border-radius: 8px; overflow: hidden; }
+.preview-switch button { border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.preview-switch button[aria-pressed='true'] { background: var(--accent); color: #fff; }
 .hold { position: absolute; top: 5px; height: 32px; border-radius: 6px; border: 2px dashed var(--red); color: var(--bad-ink); font-size: 11px; font-style: italic;
   display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap;
   background: repeating-linear-gradient(135deg, var(--bad-bg-2), var(--bad-bg-2) 6px, var(--bad-bg) 6px, var(--bad-bg) 12px); }

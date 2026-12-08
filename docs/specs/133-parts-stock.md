@@ -21,8 +21,7 @@ every plan and shown nowhere outside a plan.
    way. Otherwise it is **Enough**. The page agrees with the parts check: the same jobs are short.
 4. Short parts come first, then parts on order, then the rest by name.
 5. For each sister store the row says how many it holds and whether lending one is safe, by the
-   rule plans already use (107): the share of past months in which demand was above what the store
-   would have left. A store with none to lend says so.
+   rule plans already use (107, and 151 for how the risk is measured). A store with none to lend says so.
 6. A row opens to show the jobs that need the part today: the order, when it starts, and whether
    its part is on the shelf, short, reported missing, on order or received. Beside them it says
    for each sister store whether lending one is safe, with the reason, and what the part costs.

@@ -25,6 +25,12 @@
 /* technician */
 .tech { max-width: 780px; display: flex; flex-direction: column; }
 .tech > * { margin-bottom: 16px; }
+/* With nothing waiting, the list on the left is gone: the page takes the room, the note box beside the jobs. */
+@media (min-width: 1100px) {
+  .page:not(.with-panel) .tech { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); column-gap: 20px; max-width: none; align-items: start; }
+  .page:not(.with-panel) .tech > * { grid-column: 1; min-width: 0; }
+  .page:not(.with-panel) .tech > .tech-note { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: calc(var(--bar-h) + 16px); }
+}
 .jobs { display: grid; gap: 12px; }
 .job { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--bar-scheduled); border-radius: 10px; padding: 14px 16px; }
 .job.in_progress { border-left-color: var(--bar-busy); }

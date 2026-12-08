@@ -195,7 +195,7 @@ export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
   lead_minutes?: number | null
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage' | 'part_here' | 'restock'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
@@ -218,6 +218,8 @@ export interface Journey {
   step: 1 | 2 | 3 | 4 | null; owner: RoleId | null; ro_id: string | null; part_id: string | null; part_name: string | null; says: string
   /** Whose job it is, when it is a technician's turn (spec 127 rule 5). */
   technician: string | null
+  /** The part is here but the job's start is still ahead: when it starts (spec 151 rule 6). */
+  starts_min?: number | null
 }
 
 export interface RolesNow {
@@ -227,7 +229,7 @@ export interface RolesNow {
 }
 
 /** What an approved plan asked of one person, and whether it happened (spec 125). */
-export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'flag'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
+export interface NoticeStatus { kind: 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'flag' | 'part_here' | 'restock'; ro_id: string; who: string | null; done_min: number | null; closed_because: string | null }
 
 /** Why a plan, and a draft message for each customer it makes late (spec 103). Written by a model or as fixed wording. */
 export interface PlanWords {

@@ -303,14 +303,15 @@ const STEPS = ['Report', 'Approve plan', 'Part arrives', 'Back to work']
 /** Where the stalled job stands between report and back to work, and whether it is this person's turn (spec 130 rule 17). */
 function StallTracker({ journey, role, me, stopped = false }: { journey: Journey; role: Role; me?: string; /** The job has stopped for the part: only then is it called stalled (spec 147 rule 5). */ stopped?: boolean }) {
   const step = journey.step ?? 4
-  const back = step === 4  // the part is here and the job is back on
+  const ahead = step === 4 && journey.starts_min != null  // the part is here, the job's start is still ahead (spec 151 rule 6)
+  const back = step === 4 && !ahead  // the part is here and the job is back on
   // A technician's step is only the turn of the technician whose job it is (spec 127 rule 5).
   const mine = journey.owner === role && !(role === 'technician' && !!me && !!journey.technician && journey.technician !== me)
   return (
     <section className={`tracker ${back ? 'back' : ''}`} aria-label="The stalled job" title={journey.says}>
       <div className="tracker-head">
-        <p><span className="tracker-tag">{back ? 'Back on track' : stopped ? 'Stalled job' : step === 3 ? 'Part on its way' : 'Short of a part'}</span><strong>{journey.ro_id} · {journey.part_name}</strong></p>
-        {mine && !back && <span className="tracker-you">Your turn</span>}
+        <p><span className="tracker-tag">{back ? 'Back on track' : ahead ? `Part is here · starts ${clock(journey.starts_min!)}` : stopped ? 'Stalled job' : step === 3 ? 'Part on its way' : 'Short of a part'}</span><strong>{journey.ro_id} · {journey.part_name}</strong></p>
+        {mine && !back && !ahead && <span className="tracker-you">Your turn</span>}
       </div>
       <ol className="tracker-steps">
         {STEPS.map((label, i) => {
