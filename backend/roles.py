@@ -70,7 +70,7 @@ def now(conn, role="manager", me=None):
     open_key = (proposal["ro_id"], proposal["part_id"]) if proposal else None
 
     # Shortages no source can fix in time: the technician's to report if the car is with them, otherwise the manager's to plan.
-    report, plan_ahead, redecide, fresh = [], [], [], []
+    report, plan_ahead, redecide, fresh, stuck = [], [], [], [], []
     for f in check["flagged"]:
         key, o = (f["ro_id"], f["part_id"]), orders[f["ro_id"]]
         if f["fix"] or key == open_key:
@@ -86,6 +86,10 @@ def now(conn, role="manager", me=None):
             report.append(_item("report", o, f["part_id"], f["part_name"],
                                 f"{o['id']} {_lower(o['description'])} {when} {clock(f['start_min'])} and the {name} is not on the shelf.",
                                 start_min=f["start_min"]))
+            if f["start_min"] < t:  # its start has passed and nobody reported it: the service manager is not left waiting for a report (spec 153 rule 3)
+                stuck.append(_item("waiting", o, f["part_id"], f["part_name"],
+                                   f"{o['id']} has waited for the {name} since {clock(f['start_min'])}, and none is ordered. It needs a plan.",
+                                   start_min=f["start_min"]))
         else:
             plan_ahead.append(_item("plan_ahead", o, f["part_id"], f["part_name"],
                                     f"{o['id']} starts {clock(f['start_min'])} and no safe source can get the {name} there in time. Plan it now.",
@@ -152,7 +156,7 @@ def now(conn, role="manager", me=None):
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += _came_early(conn, orders) + to_tell + fresh + to_plan
+    manager += _came_early(conn, orders) + to_tell + fresh + stuck + to_plan
     if check["over_limit"]:  # parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7)
         n, cost, limit = check["over_limit"], check["over_limit_cost"], check["spend_limit"]
         manager.append(_item("approve_spend", None, None, None,
@@ -204,7 +208,8 @@ def now(conn, role="manager", me=None):
     if role == "parts":
         return {"now_min": t, "journey": journey, "todo": {"technician": [], "manager": [], "parts": parts}, "later": [], "unseen": []}
     return {"now_min": t, "journey": journey,
-            "todo": {"technician": seen_first + report, "manager": manager, "parts": parts}, "later": report, "unseen": seen_first}
+            "todo": {"technician": seen_first + report, "manager": manager, "parts": parts},
+            "later": [i for i in report if i["start_min"] >= t], "unseen": seen_first}
 
 
 def _journey(conn, orders, t, proposal, deciding, fresh, report, to_plan, parts_review, me=None):

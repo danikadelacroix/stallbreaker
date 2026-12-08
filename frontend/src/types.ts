@@ -195,7 +195,7 @@ export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
   lead_minutes?: number | null
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage' | 'part_here' | 'restock'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage' | 'part_here' | 'restock' | 'waiting'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string

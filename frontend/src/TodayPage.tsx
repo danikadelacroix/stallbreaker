@@ -74,7 +74,7 @@ export function TodayPage() {
           <li className={`td-kpi ${p.at_risk ? 'warn' : ''}`}>
             <span className="td-kpi-label">At risk</span>
             <strong className="td-kpi-num">{p.at_risk}</strong>
-            <span className="td-kpi-sub">{p.at_risk ? 'Short of a part, or a part to chase' : 'Every part is here or on its way'}</span>
+            <span className="td-kpi-sub">{p.at_risk ? 'Short of a part, or a part to chase' : w.waiting_for_part ? 'The jobs waiting are already late' : 'Every part is here or on its way'}</span>
           </li>
           <li className={`td-kpi ${w.waiting_for_part ? 'hot' : ''}`}>
             <span className="td-kpi-label">Waiting for a part</span>

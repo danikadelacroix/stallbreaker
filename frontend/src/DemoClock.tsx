@@ -11,11 +11,15 @@ export function DemoClock({ day, busy, locked, onClock, onReset }: {
 }) {
   // Reset clears the whole day, so it asks once more first (spec 145 rule 5). The question stays until it is answered (spec 147 rule 7).
   const [asking, setAsking] = useState(false)
+  // The handle moves freely and the time is sent once, when it is let go (spec 153 rule 9).
+  const [drag, setDrag] = useState<number | null>(null)
+  const shown = drag ?? day.now_min
+  const commit = () => { if (drag !== null && drag !== day.now_min) onClock(drag); setDrag(null) }
   return (
     <div className="clock">
-      <label htmlFor="clock">Time of day <strong className="mono">{clock(day.now_min)}</strong></label>
-      <input id="clock" type="range" min={0} max={day.horizon_min} step={15} value={day.now_min} disabled={busy || locked}
-        onChange={(e) => onClock(Number(e.target.value))} />
+      <label htmlFor="clock">Time of day <strong className="mono">{clock(shown)}</strong></label>
+      <input id="clock" type="range" min={0} max={day.horizon_min} step={15} value={shown} disabled={busy || locked}
+        onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       {asking ? (
         <span className="clock-ask" role="group" aria-label="Clear today and start again?">
           <span>Clear today and start again?</span>

@@ -185,6 +185,17 @@ def restock(conn, log_id, now, ro_id, part_name, store_name):
                   f"Order a replacement {_lower(part_name)} for {store_name}: it lent one for {ro_id}."))
 
 
+def close_restock(conn, ro_id):
+    """The plan no longer takes the part from the store that was to lend it. Does not commit."""
+    conn.execute("UPDATE notices SET closed_because = 'replaced' WHERE kind = ? AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL", (RESTOCK, ro_id))
+
+
+def job_done(conn, ro_id):
+    """The job is finished: a new time or "your part is here" nobody ticked says nothing any more (spec 153 rule 7). Does not commit."""
+    conn.execute(f"UPDATE notices SET closed_because = 'replaced' WHERE kind IN (?, ?) AND ro_id = ? AND done_min IS NULL AND closed_because IS NULL",
+                 (TECHNICIAN, PART_HERE, ro_id))
+
+
 def waiting(conn):
     """Every notice still waiting on someone, oldest first."""
     return [dict(r) for r in conn.execute("SELECT * FROM notices WHERE done_min IS NULL AND closed_because IS NULL ORDER BY id")]

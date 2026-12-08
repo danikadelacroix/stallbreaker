@@ -261,7 +261,9 @@ def record_shortage(conn, ro_id, part_id, by=None, *, parts_first=False):
     """, pair).fetchone()
     if need is None:
         raise StallError(409, f"{ro_id} has no scheduled work using {part_id}.")
-    if need["end_min"] <= db.get_meta(conn, "now_min", 0) and not any(rid == ro_id for rid, _ in repo.parts_blocked(conn)):
+    now = db.get_meta(conn, "now_min", 0)
+    # A job past its planned end that never had this part is still to do (spec 152 rule 1), so it can be reported (spec 153 rule 1).
+    if need["end_min"] <= now and pair not in repo.peg(conn, now) and not any(rid == ro_id for rid, _ in repo.parts_blocked(conn)):
         raise StallError(409, f"{ro_id} is already finished.")
     if need["state"] == "received":
         raise StallError(409, f"{part_id} has already been received for {ro_id}.")
@@ -290,10 +292,14 @@ def propose(conn, ro_id, part_id, force_source=None, force_bay=None, *, parts_qu
     if need is None or part is None:
         raise StallError(409, f"{ro_id} does not use part {part_id}.")
     shop, jobs, plan, pinned, blocks = repo.load_engine(conn, replacing=(ro_id, part_id))
+    # A job its technician started is pinned only to keep it where it is. Once a part of it is missing it is
+    # planned like any job under way, whoever says so first (spec 153 rule 2).
+    if ro_id in pinned and not conn.execute("SELECT 1 FROM segments WHERE ro_id = ? AND kind = 'hold'", (ro_id,)).fetchone():
+        pinned = pinned - {ro_id}
     waiting = ro_id in pinned
     current = plan.assign[ro_id]
     reported = (ro_id, part_id) in repo.reported_shortages(conn)
-    if current.end <= now and not (waiting or reported):
+    if current.end <= now and not (waiting or reported or (ro_id, part_id) in repo.peg(conn, now)):
         raise StallError(409, f"{ro_id} is already finished.")
     ordered = conn.execute("SELECT state FROM sourced WHERE ro_id = ? AND part_id = ?", (ro_id, part_id)).fetchone()
     in_progress = waiting or (not ordered and current.start < now < current.end)
@@ -845,6 +851,8 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
     kind = "stall_resolved" if not late else "part_late_replanned" if kept else "source_switched"
     logged = conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, ?, ?)", (now, kind, json.dumps(detail)))
     notices.after_approval(conn, logged.lastrowid, now, p, opt, said)  # the technicians it moves, and the customers to tell (spec 125)
+    if not kept:  # the store asked before lends nothing now, so there is nothing of its to replace (spec 153 rule 5)
+        notices.close_restock(conn, ro_id)
     if not kept and conn.execute("SELECT 1 FROM stores WHERE id = ? AND is_home = 0", (opt["source_id"],)).fetchone():
         notices.restock(conn, logged.lastrowid, now, ro_id, p["part_name"], opt["source_name"])  # the lender is made whole (spec 151)
     if late and not kept:  # the request with the old source is the parts counter's to cancel (spec 141 rule 6)

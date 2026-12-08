@@ -110,6 +110,10 @@ def undone(conn, order, now, by=None):
         raise MarkError(409, f"{ro} is not marked done. There is nothing to take back.")
     if now - order["done_min"] > UNDO_MIN:
         raise MarkError(409, f"{ro} was marked done at {clock(order['done_min'])}. A mark can be taken back for {UNDO_MIN} minutes.")
+    other = conn.execute("SELECT m.ro_id FROM job_marks m JOIN assignments a ON a.ro_id = m.ro_id WHERE m.done_min IS NULL AND m.ro_id != ? AND a.tech_id = ?",
+                         (ro, order["technician"])).fetchone()
+    if other:  # one job at a time holds here too (spec 153 rule 6)
+        raise MarkError(409, f"{other['ro_id']} is under way now. Take its start back before opening {ro} again.")
     conn.execute("UPDATE job_marks SET done_min = NULL, done_by = NULL WHERE ro_id = ?", (ro,))
     _log(conn, now, "job_done_undone", order, by, done_min=order["done_min"])
     return True

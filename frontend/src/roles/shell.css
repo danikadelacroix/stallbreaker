@@ -39,9 +39,9 @@
 .top-sep { color: var(--line); font-size: 16px; }
 .topbar h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-tools { display: flex; align-items: center; gap: 8px; flex: none; }
-.demo-tag { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 9px 0 11px; border-radius: 999px; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); font-size: 12.5px; font-weight: 700; }
+.demo-tag { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 9px 0 11px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: inherit; font-size: 12.5px; font-weight: 700; }
 .demo-tag .mono { font-weight: 600; }
-.demo-tag:hover { border-color: var(--warn-text); }
+.demo-tag:hover { border-color: var(--slate); }
 .bell { position: relative; width: 36px; height: 36px; display: inline-grid; place-items: center; background: transparent; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 0; }
 .bell:hover { border-color: var(--slate); }
 .bell-count { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 600 11.5px/19px var(--font-mono); text-align: center; box-shadow: 0 0 0 2px var(--paper); }
@@ -193,7 +193,6 @@ li.step-current .tracker-mark { border-color: var(--accent); box-shadow: inset 0
   main.work { padding: 14px 14px 32px; }
   .tracker-steps li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; white-space: normal; }
 }
-@media (max-width: 430px) { .topbar .demo-tag .mono { display: none; } }
 
 /* use another device (spec 123) */
 .share-btn { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 6px; background: transparent; color: inherit; border: 1px solid currentColor; opacity: 0.85; }

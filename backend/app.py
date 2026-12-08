@@ -453,7 +453,7 @@ def get_feed(role: Literal["manager", "technician", "parts"] | None = None, tech
 
 @app.post("/api/notices/{notice_id}/done")
 @one_at_a_time
-def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
+def notice_done(notice_id: int = Path(ge=1, le=2**53), c: who.Caller = who.ANYONE):
     """A technician has seen a changed plan, or the manager has told a customer (spec 125). Only the person it is for marks it (spec 138)."""
     who.name(conn(), c)
     row = conn().execute("SELECT kind, who FROM notices WHERE id = ?", (notice_id,)).fetchone()
@@ -468,7 +468,7 @@ def notice_done(notice_id: int, c: who.Caller = who.ANYONE):
 
 @app.post("/api/notices/{notice_id}/undo")
 @one_at_a_time
-def notice_undo(notice_id: int, c: who.Caller = who.ANYONE):
+def notice_undo(notice_id: int = Path(ge=1, le=2**53), c: who.Caller = who.ANYONE):
     """Open again a notice that was marked by mistake, by the person it is for (spec 145 rule 4)."""
     with conn() as day_conn:
         who.name(day_conn, c)
@@ -603,6 +603,8 @@ def _mark(say, ro_id, request, c):
             changed = say(day_conn, order, day["now_min"], by)
         except marks.MarkError as e:
             raise HTTPException(status_code=e.status, detail=e.message)
+        if changed and say is marks.done:
+            notices.job_done(day_conn, ro_id)
         request.state.unchanged = not changed
         return {"day": who.day_for(c, repo.day(day_conn))}
 

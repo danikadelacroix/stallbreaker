@@ -42,7 +42,7 @@ export function ShareDay() {
       </button>
       <dialog ref={box} className="share" aria-labelledby="share-h">
         <h2 id="share-h">Use this day on another device</h2>
-        <p>Scan the code with a phone, or open the link on another laptop, and sign in there as someone else. Both devices work on the same day, and what one does shows on the other within a few seconds.</p>
+        <p>Scan the code or open the link, then sign in there.</p>
         <div className="share-code">
           {code
             ? (
@@ -57,7 +57,7 @@ export function ShareDay() {
           <button type="button" className="ghost" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy the link'}</button>
           <button type="button" className="primary" onClick={() => box.current?.close()}>Done</button>
         </div>
-        <p className="muted small">Anyone with this link can change this demo day, and only this one. It holds only the simulated shop.</p>
+        <p className="muted small">Anyone with this link can change this day.</p>
         <p className="small"><button type="button" className="link" onClick={leave}>Leave this shared day and start a day of my own</button></p>
       </dialog>
     </>

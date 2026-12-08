@@ -163,14 +163,13 @@ function DemoMenu({ day, who, children }: { day: Day; who: Person; children?: Re
   const as = (p: Person) => { pop.setOpen(false); signIn(p.role, p.technician, p.id); go(HOME[p.role]) }
   return (
     <div className="pop-wrap" ref={pop.ref}>
-      <button type="button" className="demo-tag" aria-expanded={pop.open} aria-label={`Demo environment, shop time ${clock(day.now_min)}`}
+      <button type="button" className="demo-tag" aria-expanded={pop.open} aria-label={`Shop time ${clock(day.now_min)}`}
         onClick={() => pop.setOpen(!pop.open)}>
-        <span>Demo</span><span className="mono">{clock(day.now_min)}</span><Icon name="chevron" size={14} />
+        <span className="mono">{clock(day.now_min)}</span><Icon name="chevron" size={14} />
       </button>
       {/* Kept in the page while closed, so the "Use another device" box stays open on its own. */}
       <div className="pop pop-demo" hidden={!pop.open}>
-        <p className="pop-h">Demo environment</p>
-        <p className="pop-text">The shop and its data are simulated.</p>
+        <p className="pop-h">Shop time</p>
         {children}
         <p className="pop-h pop-h-next">See the day as</p>
         {others.map((p) => (

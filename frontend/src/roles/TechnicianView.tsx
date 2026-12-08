@@ -215,7 +215,7 @@ export function TechnicianView() {
         <div className="tech-note">
           <IntakePanel busy={busy} label="What is wrong? Say it or type it." placeholder="For example: 1013 no gasket kit in the bin"
             accept={['missing_part', 'received']} notYours="That sounds like news from a source. Pass it to the parts counter."
-            yes={{ missing_part: 'Yes, send to the service manager', received: 'Yes, it is here' }} speaker={me}
+            yes={{ missing_part: 'Yes, report it', received: 'Yes, it is here' }} speaker={me}
             onMissing={(ro, part) => report(ro, part)} onAnswer={(ro, part, _what, ref) => here(ro, part, ref)}
             onLate={() => false} onCannotSupply={() => false} onNote={note} />
         </div>

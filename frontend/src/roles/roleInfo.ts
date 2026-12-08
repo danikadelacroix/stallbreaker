@@ -57,7 +57,7 @@ export function waitingOn(now: RolesNow | null, role: Role, me = chosenTechnicia
 export const TODO_TAGS: Record<TodoItem['kind'], string> = {
   report: 'Report it', decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead',
   chase: 'Chase the source', order_ahead: 'Order ahead', confirm: 'Get it confirmed', plan_changed: 'Your plan changed', tell_customer: 'Tell the customer', note: 'Note from a technician',
-  cancel_order: 'Cancel the old request', approve_spend: 'Above the spending limit', flag: 'From a technician', move_up: 'Part came early', late_part: 'Needs a new plan', with_manager: 'With the service manager', review_shortage: 'Check the local vendor', part_here: 'Your part is here', restock: 'Replace the lent part',
+  cancel_order: 'Cancel the old request', approve_spend: 'Above the spending limit', flag: 'From a technician', move_up: 'Part came early', late_part: 'Needs a new plan', with_manager: 'With the service manager', review_shortage: 'Check the local vendor', part_here: 'Your part is here', restock: 'Replace the lent part', waiting: 'Waiting for a part',
 }
 /** What one waiting thing is about, in a few words. */
 export const todoHeading = (i: TodoItem): string =>

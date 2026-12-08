@@ -22,7 +22,7 @@ function ProductShot() {
       <div className="shot-main">
         <div className="shot-top">
           <b>Schedule</b>
-          <span className="shot-chip">Demo 10:30</span>
+          <span className="shot-chip">10:30</span>
           <span className="shot-who"><span className="shot-av" />Service manager</span>
         </div>
         <div className="shot-body">
@@ -36,10 +36,10 @@ function ProductShot() {
             <div className="shot-plan">
               <p className="shot-plan-h">Recommended plan</p>
               <dl>
-                <div><dt>Source</dt><dd>Local vendor</dd></div>
-                <div><dt>Arrives</dt><dd>11:30</dd></div>
+                <div><dt>Source</dt><dd>Sister store North</dd></div>
+                <div><dt>Arrives</dt><dd>11:10</dd></div>
                 <div><dt>Promises missed</dt><dd>1</dd></div>
-                <div><dt>Late minutes</dt><dd>30</dd></div>
+                <div><dt>Late minutes</dt><dd>10</dd></div>
               </dl>
               <span className="shot-btn">Approve plan</span>
             </div>
@@ -138,7 +138,6 @@ export function SignIn({ joined = false }: { joined?: boolean }) {
               </details>
             </>
           )}
-          <p className="signin-note">Demo sign-in: the shop and its data are simulated. In a dealership this is the dealer’s own sign-in.</p>
         </div>
       </main>
     </div>

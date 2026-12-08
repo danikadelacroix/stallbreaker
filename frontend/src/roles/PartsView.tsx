@@ -137,7 +137,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
                 </form>
               )}
               <button type="button" className="ghost" disabled={busy} onClick={() => void review(i.ro_id!, i.part_id!, 'cannot_supply')}>Cannot supply</button>
-              <button type="button" className="ghost" disabled={busy} onClick={() => void review(i.ro_id!, i.part_id!, 'different_quote')}>Ask the manager</button>
+              <button type="button" className="ghost" disabled={busy} onClick={() => void review(i.ro_id!, i.part_id!, 'different_quote')}>Ask the service manager</button>
             </TodoCard>
           ) : i.kind === 'cancel_order' ? (
             <TodoCard key={`cancel-${i.notice_id}`} first={n === 0} tag={TAG.cancel_order} tone="warn" title={i.title ?? i.ro_id ?? ''} text={i.text}>
@@ -195,7 +195,7 @@ export function PartsView({ page = 'orders' }: { page?: 'orders' | 'check' }) {
           {check && check.ordered_today > 0 && <span className="po-spend">{check.ordered_today} ordered today · ${Math.round(check.spent_today)}</span>}
           {delivery.length > 0 && <button type="button" className="primary" disabled={busy} onClick={() => void receive()}>Mark {delivery.length === 1 ? 'it' : `${delivery.length}`} as here</button>}
         </div>
-        {rows.length === 0 ? <p className="muted">Nothing is on order yet. Parts ordered ahead or by an approved plan appear here.</p> : (
+        {rows.length === 0 ? <p className="muted">Nothing on order.</p> : (
           <div className="table-scroll">
             <table className="orders-table">
               <thead><tr><th scope="col"><span className="visually-hidden">In this delivery</span></th><th scope="col">Job</th><th scope="col">For</th><th scope="col">Part</th><th scope="col">From</th><th scope="col">Due</th><th scope="col">State</th><th scope="col">Needed by</th><th scope="col">If it falls through</th><th scope="col"><span className="visually-hidden">Open</span></th></tr></thead>

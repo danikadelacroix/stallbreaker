@@ -29,7 +29,7 @@ export function Board({ day, orders, segments, selectedId, onSelect, moved, prev
     <section className={`board ${preview ? 'previewing' : ''}`} aria-label="Schedule board">
       {preview && (
         <div className="preview-note" role="status">
-          <p>Preview: <strong>{preview}</strong>. Nothing changes until a plan is approved.</p>
+          <p>Preview: <strong>{preview}</strong></p>
           {plans.length > 1 && onPlan && (
             <div className="preview-switch" role="group" aria-label="Plan shown on the board">
               {plans.map((o) => <button key={o.key} type="button" aria-pressed={o.shown} onClick={() => onPlan(o.key)}>{o.title}</button>)}

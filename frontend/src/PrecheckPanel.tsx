@@ -17,7 +17,6 @@ export function PrecheckPanel({ check, busy, onOrder, onDecide, canDecide = true
         <div>
           <p className="eyebrow">Parts check · {clock(check.checked_at_min)}</p>
           <h2>{n} {n === 1 ? 'job' : 'jobs'} will be short of a part</h2>
-          <p className="muted">The {check.jobs_checked} open jobs were checked against the shelf, in the order they start.</p>
         </div>
         {check.fixable_without_replan > 0 && (
           <button type="button" className="primary" disabled={busy} onClick={onOrder}>

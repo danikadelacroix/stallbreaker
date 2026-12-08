@@ -24,7 +24,7 @@ interface Props {
   children?: ReactNode
 }
 
-const TAG = { decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', tell_customer: 'Tell the customer' } as const
+const TAG = { decide: 'Decide', reported: 'Reported missing', redecide: 'Still needs a plan', plan_ahead: 'Plan ahead', waiting: 'Waiting for a part', tell_customer: 'Tell the customer' } as const
 const FLAG = { help: 'Needs help', over: 'Running over', more_work: 'More work found', customer_ok: 'Customer’s OK needed' } as const
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 

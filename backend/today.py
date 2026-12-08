@@ -53,7 +53,12 @@ NEAR_MIN = 30  # a job that has started or starts this soon has its car with the
 
 def _whose(order, state, now, fixes):
     """Who has a promise that is at risk, in one line, so a row is never left with no owner (spec 147 rule 5)."""
-    if state != "at_risk" or order["over_min"]:
+    if order["over_min"]:
+        return ""
+    if state == "late":  # late because it waits for a part nobody has planned around: that is the service manager's (spec 153 rule 4)
+        stuck = order.get("stuck_since_min") is not None and order["done_min"] is None
+        return "It needs a plan from you." if stuck and not any(p["request"] for p in order["parts"]) else ""
+    if state != "at_risk":
         return ""
     for p in order["parts"]:
         request = p["request"]
@@ -95,7 +100,9 @@ def _bays(day):
         # A started job running past its planned end is still in its bay (spec 139 rule 5).
         job = next((o for o in planned if o["bay"] == bay["id"] and o["over_min"] > 0), None) or \
             next((o for o in planned if o["bay"] == bay["id"] and o["start_min"] <= now < o["end_min"]
-                  and o["status"] in ("in_progress", "waiting_for_part")), None)
+                  and o["status"] in ("in_progress", "waiting_for_part")), None) or \
+            next((o for o in planned if o["bay"] == bay["id"] and o.get("stuck_since_min") is not None
+                  and o["status"] == "waiting_for_part"), None)  # its time has passed and it is still waiting (spec 153 rule 4)
         if held:
             o = orders[held["ro_id"]]
             state, technician, until = "waiting_for_part", o["technician"], held["end_min"]
@@ -125,7 +132,9 @@ def run(conn):
           "arrives_min": p["request"]["arrives_min"], "state": p["request"]["state"], "chase": p["request"]["chase"]}
          for o in orders for p in o["parts"] if p["request"] and p["request"]["state"] != "received"),
         key=lambda w: (w["arrives_min"], w["ro_id"], w["part_id"]))
-    still_open = sorted((o for o in orders if o["status"] != "done"), key=lambda o: (o["promise_min"], o["id"]))
+    # "Promised next" is what is still ahead: a promise already missed is in the list to watch, not here (spec 153 rule 4).
+    still_open = sorted((o for o in orders if o["status"] != "done" and not (o["late"] and o["promise_min"] < day["now_min"])),
+                        key=lambda o: (o["promise_min"], o["id"]))
     count = lambda status: sum(o["status"] == status for o in orders)
     fixes = {(f["ro_id"], f["part_id"]): f["fix"] for f in precheck.run(conn)["flagged"]}
     to_watch = sorted((o for o in orders if groups[o["id"]] != "on_time"), key=lambda o: (groups[o["id"]] != "late", o["promise_min"], o["id"]))

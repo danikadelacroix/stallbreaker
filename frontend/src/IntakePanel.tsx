@@ -102,7 +102,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
           placeholder={mic.listening ? 'Listening…' : placeholder ?? 'For example: 1013 wp off, gskt kit in bin is for the 2.0 not 2.5t'}
           onChange={(e) => { setText(e.target.value); setReading(null) }} />
         <div className="intake-foot">
-          <p className="muted small">{info?.sends_notes_out && 'Read by AI. Phone numbers, emails and VINs are removed first.'}</p>
+          <p className="muted small">{info?.sends_notes_out && 'Read by AI'}</p>
           <div className="intake-buttons">
             {mic.supported && (
               <button type="button" className={`ghost mic ${mic.listening ? 'on' : ''}`} aria-pressed={mic.listening} disabled={busy || working} onClick={mic.toggle} title="Uses this browser’s own speech service">
@@ -129,7 +129,7 @@ export function IntakePanel({ busy, onMissing, onLate, onAnswer, onCannotSupply,
               <p className="eyebrow alert">{reading.refused ? 'Not a note about a job' : 'Could not read this note'}</p>
               <p>{reading.why_unclear}</p>
               {info?.sends_notes_out && reading.read_by === 'rules' && !reading.refused && (
-                <p className="muted small">The AI reader did not answer, so the built-in rules read this note. Trying again in a moment may read it better.</p>
+                <p className="muted small">Read without AI this time. Try again in a moment for a closer reading.</p>
               )}
               {reading.refused ? (
                 <>

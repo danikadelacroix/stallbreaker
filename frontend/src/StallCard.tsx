@@ -88,7 +88,7 @@ function Plan({ o, proposal: p, title, hero, chosen, busy, words, writing, alrea
   const price = alreadyOrdered ? 'already ordered' : money(o.cost)
   // Every plan the solver finished is the best for its own goal, so saying so on each card says nothing (spec 147 rule 4).
   // Only a plan the solver ran out of time on is marked.
-  const proven = o.proven_best ? null : <span className="badge warn" title="The solver ran out of time before it could rule out a better plan.">Best found in time</span>
+  const proven = o.proven_best ? null : <span className="badge warn" title="A better plan may exist. This is the best one found in the time allowed.">Best found in time</span>
   // A source that would do better for the customer but was passed over as risky is said on the card, not left in a folded table (spec 147 rule 4).
   const quicker = !hero || p.forced_source ? undefined : p.sources.find((s) => s.available && !s.safe && s.id !== o.source_id && !!s.outcome
     && (s.outcome.missed_promises < o.missed_promises || (s.outcome.missed_promises === o.missed_promises && s.outcome.late_minutes < o.late_minutes)))
@@ -221,14 +221,14 @@ export function StallCard({ proposal: p, previewKey, busy: working, onPreview, o
               : i === 0 ? `Recommended · ${o.title === 'Recommended plan' ? 'the best plan found' : o.title.toLowerCase()}` : o.title}
             alreadyOrdered={late && o.source_id === p.old_source_id}
             bayChoice={late || !p.can_roll_out ? null
-              : p.forced_bay ? { label: 'Let the engine decide', onClick: () => onBay(null) }
+              : p.forced_bay ? { label: 'Use the recommended bay', onClick: () => onBay(null) }
               : o.bay_decision === 'hold' ? { label: 'Roll it out anyway', onClick: () => onBay('roll_out') }
               : { label: 'Keep it in the bay', onClick: () => onBay('hold') }}
             onPreview={() => onPreview(o.key)} onApprove={() => onApprove(o.key)} />
         ))}
       </div>
       <details className="compare sources" open={!!p.forced_source || undefined}>
-        <summary>{late ? 'Stay with this source, or change it' : `Compare the ${p.sources.filter((s) => s.available).length} sources`} <span>the best day with each one, and why it was not picked</span></summary>
+        <summary>{late ? 'Stay with this source, or change it' : `Compare the ${p.sources.filter((s) => s.available).length} sources`}</summary>
           <div className="table-scroll">
             <table>
               <thead>

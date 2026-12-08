@@ -168,7 +168,7 @@ export function StockPage() {
             </table>
           </div>
         )}
-        <p className="stk-foot">The shelf was counted at {clock(stock.counted_min)}. Open a part to correct its count.</p>
+        <p className="stk-foot">Counted {clock(stock.counted_min)}</p>
       </section>
     </Shell>
   )

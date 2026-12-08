@@ -1,7 +1,7 @@
 # StallBreaker
 
-A re-planner for a car service shop when a part goes missing mid-repair. The car is half
-dismantled on the lift, so the bay is blocked. StallBreaker decides **where the part comes
+A re-planner for a car service shop when a part goes missing, before a repair starts or in the
+middle of one, when the car is half dismantled and its bay is blocked. StallBreaker decides **where the part comes
 from** and **how the rest of the day is re-planned** in one optimisation, then shows the
 service manager a before/after plan to approve.
 
@@ -15,6 +15,16 @@ Not connected to any dealer system. A language model can be switched on to read 
 a technician or the parts counter; there is no account to make) and the app opens on that person's pages,
 each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
 day, kept in private storage; a redeploy was shown to read a saved day back intact (spec 117).
+
+**Try it in four steps** (about two minutes, on the live site):
+
+1. Sign in as Pooja Rao, a technician, and press **Report it now**: her 10:30 job has no gasket kit.
+2. Open the clock chip in the top bar, pick Jaya Bose under "See the day as", and press
+   **Confirm quote and order**: the vendor's price is over her limit, so it goes to the service manager.
+3. Switch to Leela Nair, open **Schedule** and press **See the plans**: the day is planned again
+   around the part, with each source compared.
+4. Press **Approve this plan**, then look at Pooja's and Jaya's pages again: each has what the
+   plan now asks of them.
 
 ![The service manager's screen: what needs a decision, the recommended plan next to what happens if nobody re-plans, and its preview on the board](docs/stall-flow.jpg)
 
@@ -241,13 +251,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 282 checks: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day, 11 on new times in plain words and a part that comes early, 5 on what one person records reaching the next |
+| `tests/` | 305 checks, among them: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day, 11 on new times in plain words and a part that comes early, 5 on what one person records reaching the next |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 282 checks
+.venv/bin/python -m pytest -q                      # 305 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days
@@ -330,8 +340,8 @@ fewer notes than the rules, so it would not be switched on. The larger one read 
 job, part or time: of its 4 misses, 2 came out as "unclear" and 2 were notes it should have
 left alone. It is the default model, and it reads notes wherever a key is set. A third model,
 Qwen 3.8 27B, returned broken JSON for 19 of the 40 notes even in strict mode, so it has no
-score: a run counts only if every note got an answer. The hosted copy has no key yet and still
-reads notes with the rules.
+score: a run counts only if every note got an answer. The hosted copy has a key on the free plan. When
+that plan's limit is reached it reads notes with the rules until the limit resets.
 
 Fourteen of our notes are replies from a source and fourteen are notes as a speech engine writes
 them ("ten thirteen", "10:13", "break pads"); the outside notes were written before either

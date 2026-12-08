@@ -26,6 +26,9 @@ def run(conn):
         m = said.get(o["id"])
         # Ready when somebody said the job was done (spec 139 rule 4); a job running over is not ready before now.
         ready = o["done_min"] if o["done_min"] is not None else max(o["end_min"], day["now_min"]) if o["over_min"] else o["end_min"]
+        if o.get("stuck_since_min") is not None and o["done_min"] is None:
+            # Still waiting for its part past its planned start: the whole job is still to do from now (spec 152 rule 2), as Today says.
+            ready = max(ready, day["now_min"] + (o["end_min"] - o["start_min"]))
         rows.append({
             "ro_id": o["id"], "customer": o["customer"], "vehicle": o["vehicle"], "description": o["description"],
             "technician": o["technician"], "bay": o["bay"], "start_min": o["start_min"],
