@@ -152,6 +152,8 @@ The hosted demo uses private Vercel Blob storage. Set `BLOB_READ_WRITE_TOKEN` on
 
 ## How it works
 
+![What happens when a part goes missing: the report, the parts counter's check, the plans, the approval and the part's arrival, call by call](docs/sequence-stall-flow.svg)
+
 **The engine** (`shopcore.py`, Google OR-Tools CP-SAT)
 
 - Every repair order needs one technician with the right skill and one bay of the right
