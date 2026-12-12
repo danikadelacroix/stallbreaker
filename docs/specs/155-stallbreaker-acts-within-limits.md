@@ -37,11 +37,12 @@ asks, keeps the board true when work runs over, and leaves every trade-off to a 
    be approved are drawn up again. A thing it tried that came to nothing is not tried again until
    the plan changes.
 7. What StallBreaker carries out on its own (rules 4 and 5) can be undone by the service manager
-   for 5 shop minutes, while nothing else has happened in the day: no log line, notice or plan has
-   been added since. Undoing puts the schedule, the orders, the shelf counts and the plans back as
-   they were, and removes what the action asked of people and its log lines. StallBreaker then
-   leaves those parts to people for the rest of the day. Each undoable action is on the service
-   manager's list with an Undo button until then.
+   for 5 shop minutes, while the orders it placed are still the live ones and not in yet. Undoing
+   cancels those orders (a lending store gets its part back on the count), puts the job back as it
+   stood, and removes what the action asked of people and its log lines. Nothing else in the day
+   is touched. StallBreaker then leaves those parts to people for the rest of the day. Each
+   undoable action is on the service manager's list with an Undo button until then. A plan that
+   answers a source's news is always left to the service manager.
 8. Whatever StallBreaker does is logged with StallBreaker as who did it, and the bell says so.
 9. If StallBreaker fails while acting, what it was doing is dropped and logged as an error; the
    clock and the sources go on.

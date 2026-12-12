@@ -26,7 +26,6 @@ NAME = "StallBreaker"  # who the log says did it
 LEVELS = ("off", "plan", "act")
 UNDO_MIN = 5  # shop minutes an action can be undone for
 SOON_MIN = 30  # a job this close to its start without its part is planned now
-SNAPSHOT = ("assignments", "sourced", "stock", "reported_shortages", "segments", "source_said", "early_offers", "proposals", "repair_orders")
 
 
 def level(conn):
@@ -39,31 +38,43 @@ def set_level(conn, value):
     db.set_meta(conn, "autonomy", value, commit=False)
 
 
-def _marks(conn):
-    """How far the log, the notices and the plans have got: an action can be undone only while nobody has added to them."""
-    one = lambda q: conn.execute(q).fetchone()[0] or 0
-    return {"log": one("SELECT MAX(id) FROM audit_log"), "notices": one("SELECT MAX(id) FROM notices"),
-            "proposals": one("SELECT MAX(id) FROM proposals")}
-
-
-def _snapshot(conn):
-    return {"tables": {t: [dict(r) for r in conn.execute(f"SELECT * FROM {t}")] for t in SNAPSHOT}, "marks": _marks(conn),
-            "open_notices": [r["id"] for r in conn.execute("SELECT id FROM notices WHERE closed_because IS NULL")]}
+def _snapshot(conn, ro=None):
+    """Where the log stands before an action, and, for a plan, how its job stood: what an undo puts back (rule 7)."""
+    jobs = {}
+    if ro is not None:
+        a = conn.execute("SELECT * FROM assignments WHERE ro_id = ?", (ro,)).fetchone()
+        jobs[ro] = {"assignment": dict(a) if a else None,
+                    "segments": [dict(r) for r in conn.execute("SELECT * FROM segments WHERE ro_id = ?", (ro,))],
+                    "reported": [dict(r) for r in conn.execute("SELECT * FROM reported_shortages WHERE ro_id = ?", (ro,))]}
+    return {"log": conn.execute("SELECT COALESCE(MAX(id), 0) FROM audit_log").fetchone()[0], "jobs": jobs}
 
 
 def _record(conn, before, what, keys):
-    """Keep what the day was before an action, so it can be undone (rule 7), and which parts it was about. Does not commit."""
-    before = {**before, "after": _marks(conn), "keys": keys}
+    """Keep what an action did, so it can be undone (rule 7): the orders it placed, its log lines, how its job stood. Does not commit."""
+    log_to = conn.execute("SELECT COALESCE(MAX(id), 0) FROM audit_log").fetchone()[0]
+    placed = {f"{ro}:{part}": conn.execute("SELECT request_id FROM sourced WHERE ro_id = ? AND part_id = ?", (ro, part)).fetchone()["request_id"]
+              for ro, part in keys}
+    done = {"log_from": before["log"], "log_to": log_to, "keys": keys, "placed": placed, "jobs": before["jobs"]}
     conn.execute("INSERT INTO agent_actions (at_min, log_id, what, before, plan_version) VALUES (?, ?, ?, ?, ?)",
-                 (db.get_meta(conn, "now_min", 0), before["after"]["log"], what, json.dumps(before), db.get_meta(conn, "plan_version", 1)))
+                 (db.get_meta(conn, "now_min", 0), log_to, what, json.dumps(done), db.get_meta(conn, "plan_version", 1)))
+
+
+def _still_as_placed(conn, done):
+    """Whether every order the action placed is still the live one for its part, and not in yet."""
+    for key, request_id in done["placed"].items():
+        ro, part = key.split(":")
+        row = conn.execute("SELECT request_id, state FROM sourced WHERE ro_id = ? AND part_id = ?", (ro, part)).fetchone()
+        if row is None or row["request_id"] != request_id or row["state"] == "received":
+            return False
+    return True
 
 
 def undoable(conn):
-    """The actions that can still be undone, newest first: within the window, and nothing has happened since."""
-    now, version, marks = db.get_meta(conn, "now_min", 0), db.get_meta(conn, "plan_version", 1), _marks(conn)
+    """The actions that can still be undone, newest first: within the window, with their orders as they were placed."""
+    now = db.get_meta(conn, "now_min", 0)
     return [{"id": r["id"], "at_min": r["at_min"], "what": r["what"]} for r in conn.execute(
-        "SELECT * FROM agent_actions WHERE undone_min IS NULL AND plan_version = ? AND at_min >= ? ORDER BY id DESC", (version, now - UNDO_MIN))
-        if json.loads(r["before"]).get("after") == marks]
+        "SELECT * FROM agent_actions WHERE undone_min IS NULL AND at_min >= ? ORDER BY id DESC", (now - UNDO_MIN,))
+        if _still_as_placed(conn, json.loads(r["before"]))]
 
 
 def left_alone(conn):
@@ -72,28 +83,39 @@ def left_alone(conn):
 
 
 def undo(conn, action_id, by):
-    """Put the day back as it was before the action (rule 7). Raises ValueError when it cannot be. Does not commit."""
+    """Take back what StallBreaker did on its own (rule 7): cancel the orders it placed, put its job back as it stood, and remove
+    what it asked of people and its log lines. Nothing else in the day is touched. Raises ValueError when it cannot be. Does not commit."""
     row = conn.execute("SELECT * FROM agent_actions WHERE id = ?", (action_id,)).fetchone()
     now = db.get_meta(conn, "now_min", 0)
     if row is None or row["undone_min"] is not None:
         raise ValueError("That has already been undone, or there is no such action.")
-    before = json.loads(row["before"])
-    if now - row["at_min"] > UNDO_MIN or row["plan_version"] != db.get_meta(conn, "plan_version", 1) or before.get("after") != _marks(conn):
-        raise ValueError("Something else has happened in the day since, so this cannot be undone. Plan it again instead.")
-    for table, rows in before["tables"].items():
-        conn.execute(f"DELETE FROM {table}")
-        for r in rows:
-            conn.execute(f"INSERT INTO {table} ({', '.join(r)}) VALUES ({', '.join('?' * len(r))})", tuple(r.values()))
-    marks = before["marks"]
-    conn.execute("DELETE FROM notices WHERE id > ?", (marks["notices"],))  # nothing was added since: these are the action's own
-    conn.execute("DELETE FROM audit_log WHERE id > ?", (marks["log"],))  # its log lines go, so nothing reads it as done
-    if before["open_notices"]:  # what the action closed as replaced is open again
-        conn.execute(f"UPDATE notices SET closed_because = NULL WHERE closed_because = 'replaced' AND id IN ({', '.join('?' * len(before['open_notices']))})",
-                     before["open_notices"])
+    done = json.loads(row["before"])
+    if now - row["at_min"] > UNDO_MIN:
+        raise ValueError(f"It can be undone for {UNDO_MIN} minutes after it was done. Plan it again instead.")
+    if not _still_as_placed(conn, done):
+        raise ValueError("Its order has changed since, or the part is already here. Plan it again instead.")
+    for ro, part in done["keys"]:
+        qty = conn.execute("SELECT qty FROM ro_parts WHERE ro_id = ? AND part_id = ?", (ro, part)).fetchone()["qty"]
+        claims.cancel(conn, ro, part, qty)  # a lending store gets its part back on the count
+    for ro, job in done["jobs"].items():
+        a = job["assignment"]
+        if a:
+            conn.execute("UPDATE assignments SET start_min = ?, end_min = ?, tech_id = ?, bay_id = ? WHERE ro_id = ?",
+                         (a["start_min"], a["end_min"], a["tech_id"], a["bay_id"], ro))
+        conn.execute("DELETE FROM segments WHERE ro_id = ?", (ro,))
+        for r in job["segments"]:
+            conn.execute("INSERT INTO segments (ro_id, kind, start_min, end_min, tech_id, bay_id) VALUES (?, ?, ?, ?, ?, ?)",
+                         (r["ro_id"], r["kind"], r["start_min"], r["end_min"], r["tech_id"], r["bay_id"]))
+        conn.execute("DELETE FROM reported_shortages WHERE ro_id = ?", (ro,))
+        for r in job["reported"]:
+            conn.execute("INSERT INTO reported_shortages (ro_id, part_id, review_reason) VALUES (?, ?, ?)", (r["ro_id"], r["part_id"], r["review_reason"]))
+    span = (done["log_from"], done["log_to"])
+    conn.execute("DELETE FROM notices WHERE log_id > ? AND log_id <= ?", span)  # what it asked of people
+    conn.execute("DELETE FROM audit_log WHERE id > ? AND id <= ?", span)  # its log lines go, so nothing reads it as done
     conn.execute("UPDATE agent_actions SET undone_min = ? WHERE id = ?", (now, action_id))
     conn.execute("INSERT INTO audit_log (at_min, kind, detail) VALUES (?, 'agent_undone', ?)",
                  (now, json.dumps({"what": row["what"], "by": by})))
-    left = sorted(left_alone(conn) | {tuple(k) for k in before.get("keys", [])})
+    left = sorted(left_alone(conn) | {tuple(k) for k in done["keys"]})
     db.set_meta(conn, "agent_left", [list(k) for k in left], commit=False)  # the person has these now (rule 7)
     db.bump_plan_version(conn)
 
@@ -145,8 +167,8 @@ def ran_over(conn, notice):
 
 
 def _decision_needed(conn, p):
-    """Whether the recommended plan trades something off, so a person must choose (rule 5)."""
-    return bool(p["options"][0].get("needs_you"))
+    """Whether a person must choose (rule 5): the recommended plan trades something off, or it answers a source's news."""
+    return p.get("kind") == "late_part" or bool(p["options"][0].get("needs_you"))
 
 
 def _incidents(conn):
@@ -216,7 +238,7 @@ def step(conn):
             continue
         _mark(conn, tried)
         wrote = True
-        before = _snapshot(conn)
+        before = _snapshot(conn, ro)
         try:
             p = plan_it(conn)
         except stalls.StallError:

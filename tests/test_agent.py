@@ -80,16 +80,30 @@ def test_undo_puts_it_back(real):
     assert not log("parts_ordered_ahead"), "what the manager took back is not done again"
 
 
-def test_undo_is_refused_once_somebody_else_did_something(real):
+def test_undo_takes_back_only_its_own_orders(real):
     fresh()
     tick()
+    tick()  # StallBreaker goes on to draw up plans for RO-1013: that does not hide the undo
     action = next(i for i in manager_todo() if i["kind"] == "agent_did")
     job = next(o for o in get("/api/day")["orders"] if o["status"] == "in_progress" and not o["short_of_parts"])
     post("/api/notes/flag", tech(job["technician"]), {"ro_id": job["id"], "what": "help"})
-    assert not any(i["kind"] == "agent_did" for i in manager_todo())
-    r = client.post(f"/api/agent/actions/{action['action_id']}/undo", headers=MANAGER)
-    assert r.status_code == 409
+    plans = get("/api/day")["open_proposal_id"]
+    post(f"/api/agent/actions/{action['action_id']}/undo", MANAGER)
     assert any(i["kind"] == "flag" for i in manager_todo()), "the technician's update is still there"
+    assert get("/api/proposals/" + plans)["ro_id"] == "RO-1013" if plans else True
+    assert not any(p.get("request") for o in get("/api/day")["orders"] for p in o["parts"])
+
+
+def test_undo_is_refused_once_its_order_has_moved_on(real):
+    day = fresh()
+    tick()
+    action = next(i for i in manager_todo() if i["kind"] == "agent_did")
+    asked = [(o["id"], p["part_id"], p["request"]) for o in get("/api/day")["orders"] for p in o["parts"] if p.get("request")]
+    ro, part, r = asked[0]
+    post("/api/requests/receive", PARTS, {"items": [{"ro_id": ro, "part_id": part, "request_id": r["request_id"], "request_revision": r["revision"]}]})
+    assert not any(i["kind"] == "agent_did" for i in manager_todo())
+    assert client.post(f"/api/agent/actions/{action['action_id']}/undo", headers=MANAGER).status_code == 409
+    assert day
 
 
 def test_undo_is_refused_once_the_moment_has_passed(real):
