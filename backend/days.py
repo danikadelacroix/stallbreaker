@@ -7,6 +7,7 @@ seconds. A browser that does not share its day already knows its newest version.
 """
 import contextvars
 import gzip
+import json
 import os
 import re
 import shutil
@@ -85,6 +86,12 @@ def connection(day):
         return _conns[day]
 
 
+def person_version_of(day):
+    """The version of the last change a person made, or None for a day saved before this was kept (spec 154 rule 5)."""
+    with lock:
+        return db.get_meta(connection(day), "person_version")
+
+
 def version_of(day):
     with lock:  # the connection is shared with requests running in other threads
         return db.get_meta(connection(day), "day_version", 0)
@@ -139,11 +146,14 @@ def catch_up(day, known, look=False):
         return version
 
 
-def saved(day, previous):
-    """Publish the next revision with a create-only write."""
+def saved(day, previous, by_person=True):
+    """Publish the next revision with a create-only write. `by_person` is False when only the clock moved the day
+    on (spec 154 rule 5): a screen that has not seen that change is not out of date for it."""
     with lock:
         version = previous + 1
         db.set_meta(connection(day), "day_version", version)
+        if by_person:
+            db.set_meta(connection(day), "person_version", version)
         if store is not None:
             try:
                 store.put(_key(day, version), gzip.compress(snapshot(day)))
@@ -153,11 +163,55 @@ def saved(day, previous):
         return version
 
 
+_links = {}  # token -> (slot, shop), as this server copy has seen them
+
+
+def _link_key(token):
+    return f"links/{token}.json"
+
+
+def save_link(token, slot, shop):
+    """Remember which day and shop a customer's private link belongs to (spec 156 rule 1), so the link alone opens it.
+    `slot` is None for the shared day. Kept in storage when there is one, else beside the local days."""
+    data = json.dumps({"slot": slot, "shop": shop}).encode()
+    with lock:
+        if token in _links:
+            return
+        if store is not None:
+            try:
+                store.put(_link_key(token), data)
+            except StoreConflict:
+                pass  # already kept by another server copy: tokens are random, so it is this one
+        else:
+            os.makedirs(os.path.join(DIR, "links"), exist_ok=True)
+            with open(os.path.join(DIR, "links", f"{token}.json"), "wb") as file:
+                file.write(data)
+        _links[token] = (slot, shop)
+
+
+def find_link(token):
+    """(slot, shop) for a customer's link, or None when no day has it."""
+    with lock:
+        if token in _links:
+            return _links[token]
+        if store is not None:
+            data = store.get(_link_key(token))
+        else:
+            path = os.path.join(DIR, "links", f"{token}.json")
+            data = open(path, "rb").read() if os.path.exists(path) else None
+        if data is None:
+            return None
+        found = json.loads(data)
+        _links[token] = (found["slot"], found["shop"])
+        return _links[token]
+
+
 def forget_local():
     """Close and delete every local day, as a fresh server copy would start. Used by the tests."""
     with lock:
         _looked.clear()
         _behind.clear()
+        _links.clear()
         for day in list(_conns):
             _close(day)
         if os.path.isdir(DIR):

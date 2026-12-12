@@ -56,11 +56,17 @@ CREATE TABLE IF NOT EXISTS added_orders (ro_id TEXT PRIMARY KEY, added_min INTEG
 CREATE TABLE IF NOT EXISTS early_offers (ro_id TEXT PRIMARY KEY, part TEXT NOT NULL, came_min INTEGER NOT NULL, plan_version INTEGER NOT NULL, payload TEXT NOT NULL);
 -- What the source of an ordered part said that the plan cannot absorb (spec 147): why is 'new_time', 'cannot_supply' or 'no_answer'.
 -- It is kept apart from the plans drawn up for it, so it outlives them until the service manager decides or the part is here.
+-- What StallBreaker did on its own that can be undone (spec 155 rule 7): the day's tables as they were before, and the
+-- plan version after, so an undo is refused once anything else has changed the plan.
+CREATE TABLE IF NOT EXISTS agent_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, at_min INTEGER NOT NULL, log_id INTEGER, what TEXT NOT NULL,
+  before TEXT NOT NULL, plan_version INTEGER NOT NULL, undone_min INTEGER);
+-- A customer's private link to their own car's page (spec 156): whoever holds the token sees that repair order only.
+CREATE TABLE IF NOT EXISTS customer_links (token TEXT PRIMARY KEY, ro_id TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS source_said (ro_id TEXT NOT NULL, part_id TEXT NOT NULL, request_id TEXT NOT NULL, why TEXT NOT NULL,
   arrives_min INTEGER, at_min INTEGER NOT NULL, PRIMARY KEY (ro_id, part_id));
 """
 TABLES = ["stores", "suppliers", "technicians", "staff", "bays", "parts", "stock", "job_types", "job_type_parts",
-          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders", "early_offers", "source_said"]
+          "repair_orders", "ro_parts", "assignments", "meta", "audit_log", "proposals", "segments", "sourced", "reported_shortages", "notices", "job_marks", "photos", "added_orders", "early_offers", "source_said", "agent_actions", "customer_links"]
 
 
 def connect(path=None):

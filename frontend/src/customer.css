@@ -1,0 +1,30 @@
+/* The customer's own page (spec 156): one car, on a phone. */
+.cp { max-width: 480px; margin: 0 auto; padding: 18px 16px 40px; display: grid; gap: 14px; }
+.cp-top { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+.cp-ro { margin-left: auto; font-size: 13px; color: var(--slate); }
+.cp-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 10px; }
+.cp-card h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
+.cp-card h2 { font-size: 16px; font-weight: 800; }
+.cp-hi { color: var(--slate); font-weight: 600; }
+.cp-car { font-size: 15px; }
+.cp-promise { font-size: 14px; color: var(--ok-ink); font-weight: 600; }
+.cp-promise.late { color: var(--accent-ink); }
+.cp-steps { list-style: none; display: grid; gap: 0; margin-top: 6px; padding: 0; }
+.cp-steps li { position: relative; display: block; width: auto; padding: 6px 0 6px 26px; font-size: 14px; color: var(--slate); border: none; outline: none; white-space: normal; }
+.cp-steps li[aria-current] { border: none; }
+.cp-steps li::before { content: ''; position: absolute; left: 4px; top: 11px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); background: var(--paper); }
+.cp-steps li.cp-done { color: var(--ink); }
+.cp-steps li.cp-done::before { background: var(--ok-ink); border-color: var(--ok-ink); }
+.cp-steps li.cp-now { color: var(--ink); font-weight: 700; }
+.cp-steps li.cp-now::before { background: var(--accent); border-color: var(--accent); }
+.cp-ask { border-color: var(--accent); }
+.cp-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-acts button { padding: 10px 14px; border-radius: 10px; font-weight: 700; }
+.cp-acts .primary { background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
+.cp-msgs { list-style: none; padding: 0; display: grid; gap: 10px; }
+.cp-msgs li { display: grid; gap: 2px; font-size: 14.5px; line-height: 1.45; border-top: 1px solid var(--tint); padding-top: 10px; }
+.cp-msgs li:first-child { border-top: none; padding-top: 0; }
+.cp-msgs time { font-size: 12px; color: var(--slate); }
+.cp-said { font-weight: 700; }
+.cp-muted { color: var(--slate); }
+.cp-error { color: var(--accent-ink); font-weight: 600; }

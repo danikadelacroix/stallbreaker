@@ -17,6 +17,7 @@ OPTIONS = [
     ("fewest_moves", "Fewest jobs moved", ("moves", "late", "tard", "cost", "shift", "hold")),
 ]
 SOLVE_SECONDS = 4.0
+PLAN_FRESH_MIN = 15  # a plan can be approved this long after it was made on the shop's clock (spec 154 rule 6)
 VENDOR_REFUSAL = "The local vendor cannot supply the part."
 MARGIN_STEP, MARGIN_STEPS = 15, 16  # the lateness margin is searched in 15-minute steps, up to 4 hours
 
@@ -592,7 +593,8 @@ def answer(conn, ro_id, part_id, what, request_id, revision, by=None):
           and conn.execute("SELECT 1 FROM audit_log WHERE kind IN ('stall_resolved', 'part_late_replanned', 'source_switched') AND detail LIKE ?",
                            (f'%"ro_id": "{ro_id}"%',)).fetchone()):  # a part ordered ahead of its job was never a stall: no notice
         notices.part_here(conn, logged.lastrowid, now, ro_id, part)  # the job kept its time: its technician hears the part is in (spec 151)
-    db.bump_plan_version(conn)
+    if what == "received":  # a confirmation leaves the schedule as it was: plans made before it can still be approved (spec 154 rule 6)
+        db.bump_plan_version(conn)
     if what == "received" and not moved:  # in before its job was due: the job may be able to go sooner (spec 146 rule 7)
         conn.execute("INSERT OR REPLACE INTO early_offers (ro_id, part, came_min, plan_version, payload) VALUES (?, ?, ?, 0, '{}')", (ro_id, part, now))
     refresh_early(conn)
@@ -778,6 +780,34 @@ def words_for(conn, proposal_id, option_key):
     return written
 
 
+def still_ahead(opt, ro_id, now):
+    """Whether a plan made earlier can still be carried out as drawn at `now`: every other job it moves has not reached
+    its old start or its new one, and the job it plans for has not reached its new start (spec 154 rule 6)."""
+    return (opt["stalled_job"]["start_min"] >= now
+            and all(c["before"]["start_min"] >= now and c["after"]["start_min"] >= now for c in opt["changes"] if c["ro_id"] != ro_id))
+
+
+def _approve_now(conn, p, opt, now, by, decided_by):
+    """Approve a plan made at an earlier shop time (spec 154 rule 6). It is worked out again from now with the source it
+    chose, so the order is placed now and the part arrives when it really can. It is carried out if it still keeps as many
+    promises at no more cost; otherwise the person is asked to look again."""
+    moved_on = "The day moved on and this plan no longer holds as shown. See the plans again."
+    try:
+        if p["kind"] == "late_part":
+            new_time = p.get("new_arrives_min")
+            fresh = replan_late(conn, p["ro_id"], p["part_id"], p["request"]["request_id"], p["request"]["revision"],
+                                arrives_min=new_time if new_time is not None and new_time > now else None,
+                                cannot_supply=p.get("why") == "cannot_supply", force_source=opt["source_id"])
+        else:
+            fresh = propose(conn, p["ro_id"], p["part_id"], force_source=opt["source_id"], force_bay=p.get("forced_bay"))
+    except StallError as error:
+        raise StallError(409, moved_on) from error
+    new = next((o for o in fresh["options"] if o["key"] == opt["key"]), fresh["options"][0])
+    if new["source_id"] != opt["source_id"] or new["missed_promises"] > opt["missed_promises"] or new["cost"] > opt["cost"]:
+        raise StallError(409, moved_on)
+    return approve(conn, fresh["id"], new["key"], fresh["plan_version"], p["ro_id"], by, decided_by=decided_by)
+
+
 def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, by=None, *, decided_by="manager"):
     """Make one option the live plan, and record what was decided, and by whom."""
     try:
@@ -796,6 +826,9 @@ def approve(conn, proposal_id, option_key, expected_version, expected_ro=None, b
     opt = next((o for o in p["options"] if o["key"] == option_key), None)
     if opt is None:
         raise StallError(422, "That plan option does not exist.")
+    live_now = db.get_meta(conn, "now_min", 0)
+    if live_now > p["now_min"]:  # the clock ran on since the plans were made (spec 154 rule 6)
+        return _approve_now(conn, p, opt, live_now, by, decided_by)
     now, ro_id, late = p["now_min"], p["ro_id"], p["kind"] == "late_part"
     if late:
         src = _supplier_request(conn, ro_id, p["part_id"], p["request"]["request_id"])

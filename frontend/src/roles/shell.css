@@ -215,3 +215,13 @@ dialog.share .small { font-size: 12.5px; margin-top: 6px; }
 .pop-demo .clock .clock-ask button.danger { background: var(--bad-ink, #b3261e); color: #fff; border-color: transparent; }
 
 [data-feed-job]:focus, #waiting-on-you:focus, #role-work:focus, .act [id]:focus { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* The shop's clock runs by itself (spec 154). */
+.clock-live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-ink); animation: clock-live 2s ease-in-out infinite; }
+@keyframes clock-live { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .clock-live { animation: none; } }
+.clock-run { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+.pop-demo .clock .clock-run button { color: inherit; border: 1px solid var(--line); padding: 5px 11px; font-size: 12.5px; font-weight: 600; }
+.pop-demo .clock .clock-run button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pop-demo .clock .clock-run .clock-speed.on { border-color: currentColor; }
+.pop-demo .clock .clock-h { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: var(--slate); }

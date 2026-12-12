@@ -48,10 +48,17 @@ export interface Photo { id: string; at_min: number; by: string | null }
 /** Extra pieces of a stalled job: work done before the stall, and the time its bay is blocked. */
 export interface Segment { ro_id: string; kind: 'done' | 'hold'; start_min: number; end_min: number; technician: string | null; bay: string }
 
+/** Nothing on its own, draw up plans, or also carry out what trades nothing off (spec 155 rule 1). */
+export type Autonomy = 'off' | 'plan' | 'act'
+
 export interface Day {
   store: { id: string; name: string }
   sister_stores: { id: string; name: string; shuttle_minutes: number }[]
   now_min: number; day_start_clock: string; horizon_min: number; plan_version: number
+  /** Whether the shop's clock runs by itself, and how many shop minutes pass in a real one (spec 154). */
+  clock?: { running: boolean; speed: number }
+  /** How much StallBreaker does on its own (spec 155 rule 1). */
+  autonomy?: Autonomy
   /** The service manager and the parts counter lead (spec 129). */
   staff: { id: string; name: string; role: 'manager' | 'parts' }[]
   /** `id` is the first name, which every sentence uses; `name` is the full name. */
@@ -195,11 +202,13 @@ export type FlagKind = 'help' | 'over' | 'more_work' | 'customer_ok'
 
 export interface TodoItem {
   lead_minutes?: number | null
-  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage' | 'part_here' | 'restock' | 'waiting'
+  kind: 'report' | 'decide' | 'reported' | 'redecide' | 'plan_ahead' | 'chase' | 'order_ahead' | 'confirm' | 'plan_changed' | 'tell_customer' | 'note' | 'cancel_order' | 'approve_spend' | 'flag' | 'move_up' | 'late_part' | 'with_manager' | 'review_shortage' | 'part_here' | 'restock' | 'waiting' | 'agent_did' | 'customer_reply' | 'customer_answer'
   ro_id: string | null; part_id: string | null; part_name: string | null; technician: string | null
   /** One sentence on what it is. */
   text: string
   proposal_id?: number; count?: number; cost?: number; start_min?: number
+  /** Something StallBreaker did on its own that can still be undone (spec 155 rule 7), and when it did it. */
+  action_id?: number; at_min?: number
   /** For what an approved plan asks of a person (spec 125): the notice, a short title, and who wrote a customer message. */
   notice_id?: number; title?: string; written_by?: string
   /** Which of the four one-tap items a flag is (spec 145). */
@@ -338,6 +347,6 @@ export interface OrderQuote {
 }
 
 /** One thing that happened today, as the person signed in is told it (spec 134). */
-export interface FeedItem { id: string; at_min: number; kind: string; ro_id: string | null; text: string; page: 'today' | 'schedule' | 'activity' | 'jobs' | 'parts' }
+export interface FeedItem { id: string; at_min: number; kind: string; ro_id: string | null; text: string; page: 'today' | 'schedule' | 'activity' | 'jobs' | 'parts' | 'customers' }
 /** `epoch` changes when the day is reset, so what was seen starts again. */
 export interface Feed { epoch: number; items: FeedItem[] }

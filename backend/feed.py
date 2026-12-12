@@ -40,6 +40,8 @@ def _morning(role, d, my_jobs):
 
 def _decision(role, kind, d):
     ro, part, source, due = d["ro_id"], _lower(d["part"]), d["source"], clock(d["arrives_min"])
+    if kind == "stall_resolved" and d.get("decided_by") == "agent":  # nothing was traded off, so StallBreaker went ahead (spec 155 rule 5)
+        return "agent_acted", ro, f"StallBreaker ordered the {part} for {ro} from {source}, due {due}. Nothing else changed.", "activity" if role == "manager" else "parts"
     if kind == "stall_resolved" and d.get("decided_by") == "parts":
         return "order_placed", ro, f"The parts counter confirmed the {part} for {ro} with {source}, due {due}.", "activity" if role == "manager" else "parts"
     if role == "manager":
@@ -87,7 +89,10 @@ def _line(role, technician, kind, d, owner, my_jobs, me=None):
         ros = sorted({o["ro_id"] for o in orders})
         cost = f", ${d['total_cost']:.0f} in all" if role == "manager" and d.get("total_cost") is not None else ""
         were = "part was" if len(orders) == 1 else "parts were"
-        return kind, ros[0] if len(ros) == 1 else None, f"{len(orders)} {were} ordered ahead for {_listed(ros)}{cost}.", "activity" if role == "manager" else "parts"
+        who = "StallBreaker ordered " if d.get("by") == "StallBreaker" else ""  # spec 155 rule 5
+        said = (f"{who}{_many(len(orders), 'part')} ahead for {_listed(ros)}{cost}." if who
+                else f"{len(orders)} {were} ordered ahead for {_listed(ros)}{cost}.")
+        return kind, ros[0] if len(ros) == 1 else None, said, "activity" if role == "manager" else "parts"
     if kind in DECISIONS and role != "technician":  # a technician hears of a plan through their own notice
         return _decision(role, kind, d)
     if kind == "request_answered":
@@ -101,6 +106,21 @@ def _line(role, technician, kind, d, owner, my_jobs, me=None):
     if kind == "moved_up" and role == "manager":  # a part came early and its job was moved up (spec 146)
         ro = d["ro_id"]
         return kind, ro, f"{ro} moved up to {clock(d['start_min'])} in {d['bay']}: the {_lower(d['part'])} came in early. Ready {clock(d['end_min'])}.", "schedule"
+    if kind == "source_news" and role != "technician":  # a source said, by itself, what the plan cannot absorb (spec 154 rule 7)
+        ro, part = d["ro_id"], _lower(d["part"])
+        said = f"cannot supply the {part}" if d["why"] == "cannot_supply" else f"now says {clock(d['arrives_min'])} for the {part}"
+        return "part_late", ro, f"{d['source']} {said} for {ro}.", "today" if role == "manager" else "parts"
+    if kind == "ran_over_retimed" and role == "manager":  # spec 155 rule 3
+        ro, moved = d["ro_id"], len(d.get("jobs_moved") or [])
+        return "ran_over", ro, (f"{ro} runs {d['minutes']} minutes over, now ready {clock(d['ends_min'])}. "
+                                + (f"StallBreaker moved {_many(moved, 'job')} behind it." if moved else "Nothing behind it had to move.")), "schedule"
+    if kind == "customer_replied" and role == "manager":  # spec 156 rule 4
+        said = {"fine": "is fine with the new time", "tomorrow": "will collect it tomorrow", "call": "would like a call"}[d["answer"]]
+        return "customer", d["ro_id"], f"{d['by']} {said} ({d['ro_id']}).", "customers"
+    if kind == "customer_answered" and (role == "manager" or (role == "technician" and d.get("technician") == technician)):
+        return "customer", d["ro_id"], f"{d['by']} said {d['answer']} on {d['ro_id']}.", "jobs" if role == "technician" else "customers"
+    if kind == "agent_undone" and role == "manager":
+        return kind, None, f"{d['by']} undid: {d['what']}", "activity"
     if kind == "part_late_plan_holds" and role == "manager":
         ro = d["ro_id"]
         return "part_late", ro, f"The {_lower(d['part'])} for {ro} is now due {clock(d['arrives_min'])}, not {clock(d['old_arrives_min'])}. The plan holds.", "today"

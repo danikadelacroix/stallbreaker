@@ -69,6 +69,10 @@ then the code. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the full loop.
 | [151 Lending risk over the restock day, and "your part is here"](151-lending-risk-and-part-here.md) | Built | `tests/test_lending.py` |
 | [152 The clock does not do the work](152-the-clock-does-not-do-the-work.md) | Built | `tests/test_clock.py` |
 | [153 Late jobs, screens that agree, less to read](153-late-jobs-and-screens-that-agree.md) | Built | `tests/test_loose_ends.py` |
+| [154 The day runs by itself](154-the-day-runs-by-itself.md) | Built | `tests/test_clockwork.py` |
+| [155 StallBreaker acts within limits](155-stallbreaker-acts-within-limits.md) | Built | `tests/test_agent.py` |
+| [156 The customer's own page](156-the-customers-own-page.md) | Built | `tests/test_customer_page.py` |
+| [157 Ask StallBreaker](157-ask-stallbreaker.md) | Built | `tests/test_ask.py` |
 
 Status moves Proposed → Agreed (both of us have read it) → In progress (owner named) → Built
 (every acceptance check has a passing test, or a manual check written down in the spec).

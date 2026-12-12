@@ -195,8 +195,8 @@ export function TechnicianView() {
     <>
       <p className="panel-h"><span>Waiting on you</span><b>{waiting.length}</b></p>
       <ul className="todos">
-        {waiting.map((i, n) => i.kind === 'plan_changed' || i.kind === 'part_here' ? (
-          <TodoCard key={`notice-${i.notice_id}`} first={n === 0} tag={i.kind === 'part_here' ? 'Your part is here' : 'Your plan changed'} tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
+        {waiting.map((i, n) => i.kind === 'plan_changed' || i.kind === 'part_here' || i.kind === 'customer_answer' ? (
+          <TodoCard key={`notice-${i.notice_id}`} first={n === 0} tag={i.kind === 'part_here' ? 'Your part is here' : i.kind === 'customer_answer' ? 'The customer answered' : 'Your plan changed'} tone="ok" title={i.title ?? i.ro_id ?? ''} text={i.text}>
             <button type="button" className="primary" disabled={busy} onClick={() => void seen(i.notice_id!)}>Got it</button>
           </TodoCard>
         ) : (

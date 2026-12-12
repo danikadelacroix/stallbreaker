@@ -176,6 +176,10 @@ def day(conn):
         "store": {"id": home["id"], "name": home["name"]},
         "sister_stores": [{"id": r["id"], "name": r["name"], "shuttle_minutes": r["shuttle_minutes"]} for r in conn.execute("SELECT * FROM stores WHERE is_home = 0 ORDER BY shuttle_minutes")],
         "now_min": now, "day_start_clock": "08:00", "horizon_min": 600,
+        # Whether the shop's clock runs by itself, and how fast (spec 154 rule 3).
+        "clock": {"running": bool(db.get_meta(conn, "clock_run")),
+                  "speed": (db.get_meta(conn, "clock_run") or {}).get("speed") or db.get_meta(conn, "clock_speed", 1)},
+        "autonomy": db.get_meta(conn, "autonomy", "act"),  # how much StallBreaker does on its own (spec 155 rule 1)
         "plan_version": db.get_meta(conn, "plan_version", 1),
         "staff": [{"id": r["id"], "name": r["name"], "role": r["role"]} for r in conn.execute("SELECT * FROM staff ORDER BY rowid")],
         "technicians": [{"id": r["id"], "name": r["name"], "skills": json.loads(r["skills"])} for r in conn.execute("SELECT * FROM technicians ORDER BY rowid")],

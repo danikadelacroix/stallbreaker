@@ -179,6 +179,13 @@ def build(conn, seed=None, n_orders=None, shop=shops.MAIN):
     db.set_meta(conn, "separate_readiness", True)
     db.set_meta(conn, "seed", seed)
     db.set_meta(conn, "now_min", START_CLOCK)
+    # The day runs at real time from 10:30, from the first time anyone looks at it (spec 154 rule 2).
+    db.set_meta(conn, "clock_run", {"from_min": START_CLOCK, "at": None, "speed": 1})
+    db.set_meta(conn, "clock_speed", 1)
+    db.set_meta(conn, "news_given", [])
+    db.set_meta(conn, "world_skipped", [])
+    db.set_meta(conn, "autonomy", "act")  # StallBreaker acts when nothing is traded off (spec 155 rule 1)
+    db.set_meta(conn, "agent_done", [])
     db.set_meta(conn, "stock_counted_min", START_CLOCK)  # the shelf holds what jobs open at this time still need
     db.set_meta(conn, "plan_version", plan_version)
     db.set_meta(conn, "epoch", epoch)

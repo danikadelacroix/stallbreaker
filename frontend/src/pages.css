@@ -303,3 +303,15 @@
 .undo-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .undo-line button { flex: none; }
 @media (max-width: 640px) { .jf > button { flex: 1 1 calc(50% - 8px); min-height: 44px; } .jf-pick button { min-height: 44px; } }
+
+/* Ask StallBreaker (spec 157) */
+.ask { display: grid; gap: 10px; }
+.ask-row { display: flex; gap: 8px; }
+.ask-row input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.ask-row .primary { padding: 8px 16px; border-radius: 8px; }
+.ask-mic { display: inline-grid; place-items: center; width: 40px; padding: 0; }
+.ask-mic.on { border-color: var(--accent); color: var(--accent-ink); }
+.ask-answer { display: grid; gap: 4px; font-size: 14.5px; line-height: 1.5; }
+.ask-answer .badge { justify-self: start; }
+.ask-q { font-size: 13px; font-weight: 600; color: var(--slate); }
+.ask-try { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }

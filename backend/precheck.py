@@ -49,20 +49,20 @@ def run(conn):
             "ordered_today": today["n"], "spent_today": today["cost"]}
 
 
-def order_fixes(conn, by=None, above_limit=False):
+def order_fixes(conn, by=None, above_limit=False, skip=frozenset()):
     """Order every part that a safe source can deliver before its job starts and that costs no more than the spending
     limit; with `above_limit`, the ones that cost more instead (the service manager's to order, spec 141 rule 7). The
     schedule is not touched. Each order is re-checked against live stock, because one order can use up what another relied on."""
     now = db.get_meta(conn, "now_min", 0)
     placed, lent = [], []
     for f in run(conn)["flagged"]:
-        if not f["fix"] or f["fix"]["over_limit"] != above_limit:
+        if not f["fix"] or f["fix"]["over_limit"] != above_limit or (f["ro_id"], f["part_id"]) in skip:
             continue
         best = _best_in_time(conn, f["part_id"], f["qty"], now, f["start_min"])
         if best is None or (best["cost"] > policy.SPEND_LIMIT) != above_limit:
             continue
         claims.place(conn, f["ro_id"], f["part_id"], f["qty"], best["id"], best["name"], now + best["eta_min"], best["cost"], now)
-        placed.append({"ro_id": f["ro_id"], "part": f["part_name"], "source": best["name"], "arrives_min": now + best["eta_min"],
+        placed.append({"ro_id": f["ro_id"], "part_id": f["part_id"], "part": f["part_name"], "source": best["name"], "arrives_min": now + best["eta_min"],
                        "job_starts_min": f["start_min"], "cost": best["cost"]})
         if best["kind"] == "sister_store":
             lent.append(placed[-1])

@@ -3,6 +3,7 @@ import asyncio
 import functools
 import logging
 import os
+import re
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -11,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import customers, days, db, feed, guard, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, shops, stalls, stock, technicians, today, who
+from . import agent, ask, clockwork, customer_page, customers, days, db, feed, guard, intake, llm, marks, new_order, notices, photos, precheck, repo, roles, seed, shops, stalls, stock, technicians, today, who
 
 app = FastAPI(title="StallBreaker", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Day-Version"])
@@ -26,6 +27,8 @@ REQUEST_BOUND_POSTS = {"/api/requests/answer", "/api/requests/receive", "/api/la
 STAND_ALONE = ("/api/jobs/", "/api/notes", "/api/photos")
 PHOTO_READ = "/read"  # reading a photo answers a question and changes nothing
 SHORTAGE_PATH = "/api/shortages"
+CUSTOMER_LINK = re.compile(r"^/api/c/([A-Za-z0-9_-]{8,64})(?:/|$)")  # a customer's own page (spec 156)
+CLOCK_POSTS = {"/api/clock/tick"}  # time passing, and what happens by itself as it does (spec 154)
 SAVE_ATTEMPTS = 3
 DAY_CONFLICT = "The day changed while you were doing that. Look again, then repeat it if it still applies."
 DAY_UNAVAILABLE = "The day could not be saved or loaded just now. Nothing was changed. Try again."
@@ -60,23 +63,35 @@ async def demo_day(request: Request, call_next):
     """Pick the visitor's day from the X-Demo-Day header, bring it up to date, and save it after a change."""
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
-    shop = request.headers.get("x-shop") or shops.MAIN
+    slot = None
+    link = CUSTOMER_LINK.match(request.url.path)
+    if link:  # a customer's private link names its own day and shop on the server, never in the address (spec 156 rule 2)
+        found = await run_in_threadpool(days.find_link, link.group(1))
+        if found is None:
+            return JSONResponse({"detail": "This link does not open a car. Ask the service desk for a new one."}, status_code=404)
+        slot, shop = found
+    else:
+        shop = request.headers.get("x-shop") or shops.MAIN
     if shops.get(shop) is None:
         return JSONResponse({"detail": "There is no such shop."}, status_code=400)
     in_shop = shops.current.set(shop)
     try:
-        return await _in_shop(request, call_next, shop)
+        if link and slot is None:
+            return await call_next(request)  # the shared day
+        return await _in_shop(request, call_next, shop, slot)
     finally:
         shops.current.reset(in_shop)
 
 
-async def _in_shop(request, call_next, shop):
-    day = request.headers.get("x-demo-day")
+async def _in_shop(request, call_next, shop, slot=None):
+    day = slot
     if day is None:
-        return await call_next(request)
-    if not days.ID.fullmatch(day):
-        return JSONResponse({"detail": "That demo day id is not valid."}, status_code=400)
-    day = days.slot(day, shop)  # each shop's part of the visitor's day is kept on its own (spec 144 rule 9)
+        day = request.headers.get("x-demo-day")
+        if day is None:
+            return await call_next(request)
+        if not days.ID.fullmatch(day):
+            return JSONResponse({"detail": "That demo day id is not valid."}, status_code=400)
+        day = days.slot(day, shop)  # each shop's part of the visitor's day is kept on its own (spec 144 rule 9)
     try:
         known = max(0, int(request.headers.get("x-day-version", "0")))
     except ValueError:
@@ -113,7 +128,11 @@ async def _serve_day(request, call_next, day, known):
         # Storage is searched for newer versions only for a shared day, or a caller that keeps no version (spec 123 rule 1).
         look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
         version = await run_in_threadpool(days.catch_up, day, known, look)
-        if (changed and known != version and request.headers.get("x-day-version") is not None
+        # A screen is out of date only for what a person did since it last looked, not for time passing (spec 154 rule 5).
+        by_person = path not in CLOCK_POSTS
+        last_person = await run_in_threadpool(days.person_version_of, day)
+        stale = known < (last_person or 0)  # a day no person has changed yet has nothing to be out of date about
+        if (changed and by_person and stale and request.headers.get("x-day-version") is not None
                 and path not in REQUEST_BOUND_POSTS and not path.startswith(STAND_ALONE)):
             raise days.StoreConflict(day)
         if changed:
@@ -121,7 +140,7 @@ async def _serve_day(request, call_next, day, known):
         response = await call_next(request)
         if changed and response.status_code < 400:
             if not getattr(request.state, "unchanged", False):
-                version = await run_in_threadpool(days.saved, day, version)
+                version = await run_in_threadpool(days.saved, day, version, by_person)
         elif before is not None:
             await run_in_threadpool(days.restore, day, before)
     except days.StoreConflict:
@@ -140,6 +159,30 @@ async def _serve_day(request, call_next, day, known):
 
 class Clock(BaseModel):
     now_min: int = Field(ge=0, le=600, description="Minutes after 08:00")
+
+
+class Autonomy(BaseModel):
+    level: str = Field(pattern=r"^(off|plan|act)$", description="off: nothing on its own; plan: draws up plans; act: also carries out what trades nothing off")
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=300, description="What the service manager typed or said")
+
+
+class CustomerReply(BaseModel):
+    answer: Literal["fine", "tomorrow", "call"]
+
+
+class CustomerDecision(BaseModel):
+    yes: bool
+
+
+TOKEN = Path(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+
+
+class ClockRun(BaseModel):
+    running: bool
+    speed: int | None = Field(default=None, description="Shop minutes for each real minute: 1, 10 or 30")
 
 
 class ShortageReport(BaseModel):
@@ -270,10 +313,143 @@ def set_clock(body: Clock):
     """Move the demo clock. The plan does not change; only what counts as done, running or still to come."""
     if db.get_meta(conn(), "now_min", 0) != body.now_min:
         db.set_meta(conn(), "now_min", body.now_min, commit=False)
+        clockwork.moved_by_hand(conn())  # a running clock carries on from the new time (spec 154 rule 3)
         db.bump_plan_version(conn())  # a plan drafted at another time of day must not be approved
         stalls.refresh_early(conn())  # a job offered an earlier slot is offered the one that fits this time (spec 146 rule 10)
         conn().commit()
     return repo.day(conn())
+
+
+@app.post("/api/clock/run", dependencies=[who.MANAGER])
+@one_at_a_time
+def run_clock(body: ClockRun):
+    """Let the shop's clock run by itself at a speed, or hold it where it is (spec 154 rule 3)."""
+    if body.speed is not None and body.speed not in clockwork.SPEEDS:
+        raise HTTPException(status_code=422, detail="The clock runs at real time, 10 times or 30 times as fast.")
+    with conn() as day_conn:
+        clockwork.tick(day_conn)  # what happened up to this moment happens first
+        if body.running:
+            clockwork.start(day_conn, body.speed)
+        else:
+            clockwork.stop(day_conn)
+    return repo.day(conn())
+
+
+@app.post("/api/agent", dependencies=[who.MANAGER])
+@one_at_a_time
+def set_autonomy(body: Autonomy):
+    """How much StallBreaker does on its own (spec 155 rule 1). Only the service manager sets it."""
+    with conn() as day_conn:
+        agent.set_level(day_conn, body.level)
+    return repo.day(conn())
+
+
+@app.post("/api/agent/actions/{action_id}/undo")
+@one_at_a_time
+def undo_agent(action_id: int = Path(ge=1, le=2**53), c: who.Caller = who.MANAGER):
+    """Put back what StallBreaker did, within a few shop minutes and while nothing else has changed (spec 155 rule 7)."""
+    with conn() as day_conn:
+        try:
+            agent.undo(day_conn, action_id, who.name(day_conn, c))
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    return repo.day(conn())
+
+
+@app.post("/api/ask", dependencies=[who.MANAGER])
+@one_at_a_time
+def ask_stallbreaker(body: Question, request: Request):
+    """Ask StallBreaker about the day in plain words (spec 157). It reads the day; one tool draws up plans to compare,
+    and nothing it does approves or changes the schedule."""
+    with conn() as day_conn:
+        try:
+            said = ask.answer(day_conn, " ".join(body.question.split()))
+        except ask.Refused as e:
+            raise HTTPException(status_code=422, detail=str(e))
+    if not said["proposal_id"]:
+        request.state.unchanged = True  # only drawing up plans changes the day
+    return said
+
+
+@app.post("/api/customers/{ro_id}/link", dependencies=[who.MANAGER])
+@one_at_a_time
+def customer_link(ro_id: str = Path(pattern=r"^RO-\d{1,6}$")):
+    """The private link to one customer's page (spec 156 rule 1). Only the service manager gives it out."""
+    with conn() as day_conn:
+        try:
+            token = customer_page.link(day_conn, ro_id)
+        except LookupError:
+            raise HTTPException(status_code=404, detail=f"There is no repair order {ro_id}.")
+    days.save_link(token, days.current.get(), shops.current.get())
+    return {"token": token}
+
+
+@app.post("/api/notices/{notice_id}/ask-customer")
+@one_at_a_time
+def ask_customer(notice_id: int = Path(ge=1, le=2**53), c: who.Caller = who.MANAGER):
+    """Pass a technician's extra work or question on to the customer's page (spec 156 rule 5)."""
+    with conn() as day_conn:
+        try:
+            customer_page.ask(day_conn, notice_id, who.name(day_conn, c))
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    return {"ok": True}
+
+
+@app.get("/api/c/{token}")
+@one_at_a_time
+def customer_view(token: str = TOKEN):
+    """A customer's own car, by their private link (spec 156 rules 2 and 3). No sign-in; nothing else is shown."""
+    try:
+        return customer_page.view(conn(), token)
+    except customer_page.NotFound:
+        raise HTTPException(status_code=404, detail="This link does not open a car. Ask the service desk for a new one.")
+
+
+@app.post("/api/c/{token}/reply")
+@one_at_a_time
+def customer_reply(body: CustomerReply, token: str = TOKEN):
+    """The customer answers a delay (spec 156 rule 4)."""
+    with conn() as day_conn:
+        try:
+            customer_page.reply(day_conn, token, body.answer)
+        except customer_page.NotFound:
+            raise HTTPException(status_code=404, detail="This link does not open a car. Ask the service desk for a new one.")
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    return customer_page.view(conn(), token)
+
+
+@app.post("/api/c/{token}/asks/{ask_id}")
+@one_at_a_time
+def customer_decides(body: CustomerDecision, token: str = TOKEN, ask_id: int = Path(ge=1, le=2**53)):
+    """The customer says yes or no to extra work (spec 156 rule 5)."""
+    with conn() as day_conn:
+        try:
+            customer_page.decide(day_conn, token, ask_id, body.yes)
+        except customer_page.NotFound:
+            raise HTTPException(status_code=404, detail="This link does not open a car. Ask the service desk for a new one.")
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    return customer_page.view(conn(), token)
+
+
+@app.post("/api/clock/tick")
+@one_at_a_time
+def clock_tick(request: Request, c: who.Caller = who.ANYONE):
+    """Bring the day up to the time the clock has reached, with what happened by itself meanwhile (spec 154 rule 4).
+    Every screen asks this as it refreshes; when nothing is due, nothing is saved."""
+    with conn() as day_conn:
+        changed = clockwork.tick(day_conn)
+    try:
+        with conn() as day_conn:  # what StallBreaker does about it (spec 155); its own transaction, so a failure leaves the clock moving
+            changed = agent.step(day_conn) or changed
+    except Exception:
+        logger.exception("StallBreaker could not act on this tick")
+        conn().rollback()
+    if not changed:
+        request.state.unchanged = True
+    return {"changed": changed, "now_min": db.get_meta(conn(), "now_min", 0), "clock": clockwork.state(conn())}
 
 
 @app.post("/api/reset", dependencies=[who.MANAGER])

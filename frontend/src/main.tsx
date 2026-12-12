@@ -10,6 +10,7 @@ import { CustomersPage } from './CustomersPage.tsx'
 import { TechniciansPage } from './TechniciansPage.tsx'
 import { TechnicianView } from './roles/TechnicianView.tsx'
 import { PartsView } from './roles/PartsView.tsx'
+import { CustomerPage } from './CustomerPage.tsx'
 import { joinFromAddress } from './api.ts'
 import { currentPath, go, usePath } from './router.tsx'
 import { HOME, signIn, useSession } from './session.ts'
@@ -30,12 +31,15 @@ if (old) {
 function Root() {
   const path = usePath()
   const session = useSession()
-  const pageRole = roleOfPage(path)
-  const to = path === '/' ? (session && !joined ? HOME[session.role] : null)
+  // A customer's own page opens from its private link, with no sign-in (spec 156 rule 2).
+  const customer = /^\/c\/([A-Za-z0-9_-]{8,64})$/.exec(path)
+  const pageRole = customer ? null : roleOfPage(path)
+  const to = customer ? null : path === '/' ? (session && !joined ? HOME[session.role] : null)
     : !pageRole || !session ? '/'
     : pageRole !== session.role ? HOME[session.role] : null
   useEffect(() => { if (to) go(to, true) }, [to])
   if (to) return null
+  if (customer) return <CustomerPage token={customer[1]} />
   if (path === '/' || !session) return <SignIn joined={joined} />
   if (session.role === 'technician') return <TechnicianView />
   if (session.role === 'parts') return path === '/app/stock' ? <StockPage /> : <PartsView page={path === '/app/parts-check' ? 'check' : 'orders'} />

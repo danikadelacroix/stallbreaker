@@ -1,4 +1,4 @@
-import type { Customers, Day, Feed, FlagKind, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, ShopInfo, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
+import type { Autonomy, Customers, Day, Feed, FlagKind, IntakeInfo, JobType, LateCheck, LogEntry, NoteReading, OrderQuote, People, PlanWords, Precheck, Proposal, RoleId, RolesNow, ShopInfo, Stock, SupplierRef, Technicians, Today, WayBack } from './types'
 import { go } from './router'
 import { getSession, signOut } from './session'
 
@@ -161,6 +161,24 @@ export const getPeople = () => call<People>('/api/people')
 /** The shops to sign in to (spec 144). */
 export const getShops = () => call<ShopInfo[]>('/api/shops')
 export const setClock = (now_min: number) => call<Day>('/api/clock', post({ now_min }))
+/** Bring the day up to the time its clock has reached (spec 154 rule 4). Every screen asks this as it refreshes. */
+export const tick = () => call<{ changed: boolean; now_min: number }>('/api/clock/tick', post())
+/** Let the clock run at a speed, or hold it (spec 154 rule 3). */
+export const runClock = (running: boolean, speed?: number) => call<Day>('/api/clock/run', post(speed ? { running, speed } : { running }))
+/** How much StallBreaker does on its own (spec 155 rule 1). */
+export const setAutonomy = (level: Autonomy) => call<Day>('/api/agent', post({ level }))
+/** Put back what StallBreaker did on its own, while it still can be (spec 155 rule 7). */
+export const undoAgent = (id: number) => call<Day>(`/api/agent/actions/${id}/undo`, post())
+/** The private link to one customer's own page (spec 156 rule 1). It opens on any phone, and opens nothing but that car. */
+export async function customerLink(ro_id: string): Promise<string> {
+  const { token } = await call<{ token: string }>(`/api/customers/${ro_id}/link`, post())
+  return `${window.location.origin}/c/${token}`  // the server knows the day and shop from the token alone (spec 156 rule 2)
+}
+/** Pass a technician's extra work or question on to the customer's page (spec 156 rule 5). */
+export const askCustomer = (noticeId: number) => call<{ ok: boolean }>(`/api/notices/${noticeId}/ask-customer`, post())
+/** What StallBreaker answered (spec 157): which tool it used, who picked it and worded it, and the plans it drew up, if it did. */
+export interface AskAnswer { answer: string; tool: string; ro_id: string | null; by: string; worded_by?: string; proposal_id: string | null }
+export const askStallBreaker = (question: string) => call<AskAnswer>('/api/ask', post({ question }))
 export const resetDay = () => call<{ day: Day }>('/api/reset', post()).then((r) => r.day)
 export const getLog = () => call<LogEntry[]>('/api/log')
 /** The service manager's first page: today's numbers (spec 132). */

@@ -7,7 +7,7 @@ only: nothing here changes the day.
 """
 import json
 
-from . import db, notices, precheck, repo, sourcing
+from . import agent, db, notices, precheck, repo, sourcing
 from .repo import clock
 
 NEAR_MIN = 30  # a job that has started or starts this soon has its car with the technician
@@ -120,6 +120,7 @@ def now(conn, role="manager", me=None):
         why = {"cannot_supply": f"{old} cannot supply its {name}.", "no_answer": f"{old} has not answered about its {name}.",
                "new_time": f"{old} now says {clock(p.get('new_arrives_min') or 0)} for its {name}."}.get(p.get("why"), f"Its {name} is late.") \
             if p.get("kind") == "late_part" else f"Its {name} was reported missing at {clock(p['reported_min'])}." if p.get("reported_min") is not None \
+            else f"StallBreaker saw it would be short of its {name} at {clock(p['spotted_min'])}." if p.get("prepared_by") \
             else f"It will be short of its {name}. Nobody has reported it yet: you are planning ahead."
         manager.append(_item("decide", o, proposal["part_id"], p["part_name"], f"{proposal['ro_id']}: {why} Plans are ready to compare.",
                              proposal_id=proposal["public_id"]))
@@ -139,11 +140,16 @@ def now(conn, role="manager", me=None):
                                  request={"request_id": r["request_id"], "revision": r["revision"]}, why=news["why"],
                                  arrives_min=news["arrives_min"] if ahead else None))
     # What approved plans still ask of people (spec 125): technicians to see a moved job, the manager to tell a customer.
-    seen_first, to_tell, said, cancels, flagged, restocks = [], [], [], [], [], []
+    seen_first, to_tell, said, cancels, flagged, restocks, replies = [], [], [], [], [], [], []
     for n in notices.waiting(conn):
         item = {"kind": n["kind"], "ro_id": n["ro_id"], "part_id": None, "part_name": None, "technician": n["who"],
                 "title": n["title"], "text": n["text"], "notice_id": n["id"]}
-        if n["kind"] in (notices.TECHNICIAN, notices.PART_HERE):
+        if n["kind"] == notices.CUSTOMER_ASK:  # the customer's to answer on their own page (spec 156)
+            continue
+        if n["kind"] == notices.CUSTOMER_REPLY:  # what a customer said (spec 156 rule 6)
+            replies.append({**item, "what": n["written_by"]})
+            continue
+        if n["kind"] in (notices.TECHNICIAN, notices.PART_HERE, notices.CUSTOMER_ANSWER):
             seen_first.append(item)
         elif n["kind"] == notices.NOTE:  # a technician's own words, for the manager to see (spec 140)
             said.append({**item, "ro_id": n["ro_id"] or None})
@@ -156,7 +162,10 @@ def now(conn, role="manager", me=None):
         else:
             to_tell.append({**item, "written_by": n["written_by"]})
     to_plan = redecide + plan_ahead
-    manager += _came_early(conn, orders) + to_tell + fresh + stuck + to_plan
+    # What StallBreaker did on its own, while it can still be undone (spec 155 rule 7).
+    manager += [_item("agent_did", None, None, None, a["what"], action_id=a["id"], at_min=a["at_min"], title=f"At {clock(a['at_min'])}")
+                for a in agent.undoable(conn)]
+    manager += _came_early(conn, orders) + replies + to_tell + fresh + stuck + to_plan
     if check["over_limit"]:  # parts that can arrive in time but cost more than the parts counter may spend (spec 141 rule 7)
         n, cost, limit = check["over_limit"], check["over_limit_cost"], check["spend_limit"]
         manager.append(_item("approve_spend", None, None, None,

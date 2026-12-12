@@ -6,6 +6,7 @@ import type { CustomerRow, Customers, Day } from './types'
 import { clock, getCustomers, getDay, noticeDone, resetDay, seen, setClock, span } from './api'
 import { DemoClock } from './DemoClock'
 import { Icon } from './roles/Icon'
+import { CustomerLink } from './roles/CustomerLink'
 import { Shell } from './roles/Shell'
 import { useRoles } from './roles/roleInfo'
 import { usePoll } from './usePoll'
@@ -96,7 +97,7 @@ export function CustomersPage() {
           <div className="table-scroll cu-scroll">
             <table className="orders-table cu-table">
               <thead>
-                <tr><th scope="col">Customer</th><th scope="col">Order</th><th scope="col">Promised</th><th scope="col">Ready</th><th scope="col">Car</th><th scope="col">Told</th></tr>
+                <tr><th scope="col">Customer</th><th scope="col">Order</th><th scope="col">Promised</th><th scope="col">Ready</th><th scope="col">Car</th><th scope="col">Message</th></tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
@@ -124,7 +125,7 @@ export function CustomersPage() {
                         <td><span className={`badge ${CAR[c.car].tone}`}>{CAR[c.car].label}</span></td>
                         <td>
                           {c.tell === 'to_tell' ? <span className="badge warn">To tell</span>
-                            : c.tell === 'told' ? <span className="badge ok">Told <span className="mono">{clock(m!.told_min!)}</span></span>
+                            : c.tell === 'told' ? <span className="badge ok">Sent <span className="mono">{clock(m!.told_min!)}</span></span>
                             : <span className="stk-none">-</span>}
                         </td>
                       </tr>
@@ -139,11 +140,12 @@ export function CustomersPage() {
                                   {m.told_min === null ? (
                                     <p className="cu-acts">
                                       <button type="button" className="ghost" onClick={() => void copy(m.notice_id, m.text)}>{copied === m.notice_id ? 'Copied' : 'Copy the message'}</button>
-                                      <button type="button" className="primary" disabled={busy} onClick={() => change(() => noticeDone(m.notice_id))}>Told</button>
+                                      <button type="button" className="primary" disabled={busy} onClick={() => change(() => noticeDone(m.notice_id))}>Send</button>
                                     </p>
-                                  ) : <p className="cu-told"><Icon name="check" size={16} />Told at <span className="mono">{clock(m.told_min)}</span></p>}
+                                  ) : <p className="cu-told"><Icon name="check" size={16} />Sent at <span className="mono">{clock(m.told_min)}</span></p>}
                                 </div>
                               ) : <p className="cu-plain">{standing(c)}</p>}
+                              <p className="cu-acts"><CustomerLink ro={c.ro_id} customer={c.customer.split(' ')[0]} /></p>
                               <dl className="cu-facts">
                                 <div><dt>Job</dt><dd>{c.description}</dd></div>
                                 <div><dt>Technician</dt><dd>{fullName(c.technician)}</dd></div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import './shell.css'
 import type { Day, Feed, FeedItem, Journey, RolesNow, ShopInfo, TodoItem } from '../types'
-import { clock, dayKey, getFeed, getShops, lastFeed, setShop, shopId } from '../api'
+import { clock, dayKey, getFeed, getShops, lastFeed, setShop, shopId, tick } from '../api'
 import { usePoll } from '../usePoll'
 import { Logo } from '../Logo'
 import { ThemeToggle } from '../theme'
@@ -50,6 +50,8 @@ interface Props {
 export function Shell({ role, day, now, title, me, demo, panel, tracker = false, saving = false, children }: Props) {
   const path = usePath()
   useEffect(() => focusFeedTarget(path), [path])
+  // The shop does not wait for anyone: each screen brings the day up to its clock as it refreshes (spec 154 rule 4).
+  usePoll(() => tick().then(() => undefined).catch(() => { /* the next round will try again */ }))
   const session = useSession()
   const [wide, setWide] = useState(() => { try { return localStorage.getItem(SIDE) !== 'narrow' } catch { return true } })
   const toggle = () => { const next = !wide; setWide(next); try { localStorage.setItem(SIDE, next ? 'wide' : 'narrow') } catch { /* this visit only */ } }
@@ -166,6 +168,7 @@ function DemoMenu({ day, who, saving, children }: { day: Day; who: Person; savin
     <div className="pop-wrap" ref={pop.ref}>
       <button type="button" className="demo-tag" aria-expanded={pop.open} aria-label={`Shop time ${clock(day.now_min)}`}
         onClick={() => pop.setOpen(!pop.open)}>
+        {day.clock?.running && <span className="clock-live" aria-hidden="true" />}
         <span className="mono">{clock(day.now_min)}</span><Icon name="chevron" size={14} />
       </button>
       {/* Kept in the page while closed, so the "Use another device" box stays open on its own. */}
@@ -185,10 +188,11 @@ function DemoMenu({ day, who, saving, children }: { day: Day; who: Person; savin
   )
 }
 
-const FEED_PAGE: Record<FeedItem['page'], string> = { today: '/app/today', schedule: '/app/schedule', activity: '/app/activity', jobs: '/app/jobs', parts: '/app/parts' }
+const FEED_PAGE: Record<FeedItem['page'], string> = { today: '/app/today', schedule: '/app/schedule', activity: '/app/activity', jobs: '/app/jobs', parts: '/app/parts', customers: '/app/customers' }
 const NEWS: Record<string, string> = {
   morning_plan: 'Plan ready', shortage_reported: 'Reported missing', parts_ordered_ahead: 'Ordered ahead', plan_approved: 'Plan approved',
   order_placed: 'New order', order_moved: 'Order changed', plan_changed: 'Your plan changed', part_confirmed: 'Confirmed', part_received: 'Part is here', part_late: 'New time', order_added: 'New repair order', flag: 'From a technician', flag_withdrawn: 'Update withdrawn', note: 'Note',
+  agent_acted: 'StallBreaker', ran_over: 'Running over', agent_undone: 'Undone', customer: 'Customer',
 }
 
 /** What a person did themself is in their list, and is not counted as news to them. */

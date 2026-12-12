@@ -5,7 +5,8 @@ import './pages.css'
 import type { BayNow, Day, PromiseState, Today } from './types'
 import { clock, getDay, getToday, resetDay, seen, setClock } from './api'
 import { DemoClock } from './DemoClock'
-import { Link } from './router'
+import { AskBox } from './AskBox'
+import { Link, go } from './router'
 import { Icon } from './roles/Icon'
 import { Shell } from './roles/Shell'
 import { TODO_TAGS, todoHeading, todoPage, useRoles } from './roles/roleInfo'
@@ -59,6 +60,8 @@ export function TodayPage() {
           <h2>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}{manager ? `, ${manager}` : ''}</h2>
           <p>{plural(p.total, 'repair order')} today · {clock(today.now_min)}</p>
         </header>
+
+        <AskBox onPlans={() => go('/app/schedule')} />
 
         <ul className="td-kpis" aria-label="Today in numbers">
           <li className="td-kpi">

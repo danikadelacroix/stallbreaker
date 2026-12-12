@@ -18,19 +18,45 @@ a technician or the parts counter; there is no account to make) and the app open
 each with their own view of the same day. Light and dark themes. Each visitor gets their own demo
 day, kept in private storage; a redeploy was shown to read a saved day back intact (spec 117).
 
-**Try it in four steps** (about two minutes, on the live site):
+**Try it in five steps** (about three minutes, on the live site):
 
-1. Sign in as Pooja Rao, a technician, and press **Report it now**: her 10:30 job has no gasket kit.
-2. Open the clock chip in the top bar, pick Jaya Bose under "See the day as", and press
-   **Confirm quote and order**: the vendor's price is over her limit, so it goes to the service manager.
-3. Switch to Leela Nair, open **Schedule** and press **See the plans**: the day is planned again
-   around the part, with each source compared.
-4. Press **Approve this plan**, then look at Pooja's and Jaya's pages again: each has what the
-   plan now asks of them.
+1. Sign in as Leela Nair, the service manager. The shop's clock is already running from 10:30.
+   On **Today**, under "Needs you", StallBreaker has ordered three parts ahead on its own (with
+   an Undo) and drawn up plans for RO-1013, whose gasket kit is not in the building.
+2. Open **Schedule** and compare the plans: where the part comes from, which jobs move, which
+   promise is missed, and why the plan needs a person. Press **Approve this plan**.
+3. Open **Customers**, open Sofia Lopez's row, press **Send** on her message, then **Sofia's
+   page**: scan the code with a phone. She sees her car's progress and the new time, and can
+   answer.
+4. Back on **Today**, ask StallBreaker something in the box at the top, typed or spoken:
+   "Which promises are at risk?" or "Where else could RO-1007 get its belt tensioner?"
+5. Open the clock chip in the top bar and pick **30x**: sources confirm, parts arrive, and
+   StallBreaker keeps planning as the day runs. "See the day as" in the same menu shows the
+   technician's and the parts counter's pages.
 
 ![The service manager's screen: what needs a decision, the recommended plan next to what happens if nobody re-plans, and its preview on the board](docs/stall-flow.jpg)
 
 ![The technician's view after the manager approved a plan: the new time, the bay, and when the part arrives](docs/technician.jpg)
+
+## What StallBreaker does on its own
+
+- **The day runs by itself** (spec 154). The shop's clock runs at real time from 10:30, or 10 or
+  30 times as fast, or paused. Sources confirm orders and parts arrive at their time without
+  anyone typing it in; an outside supplier sometimes says it will be later, or cannot supply.
+- **It watches the day and acts within limits** (spec 155). It re-times the work behind a job
+  that runs over, orders ahead what a safe source can bring in time within the spending limit,
+  and draws up plans for a missing part before anyone asks: news from a source, a part reported
+  missing, a job waiting past its start, a job about to start without its part. A plan that
+  trades nothing off it carries out; anything else waits for the service manager, with the
+  reasons. What it did on its own can be undone for five shop minutes. The service manager sets
+  how far it goes: wait to be asked, prepare plans, or act within limits.
+- **Customers have their own page** (spec 156). A private link per repair order, given as a QR
+  code: the car's progress, the promised and the honest ready time, the shop's messages, and
+  answers back (the new time is fine, collect tomorrow, call me, yes or no to extra work).
+- **Ask StallBreaker** (spec 157). The service manager asks about the day in plain words, typed
+  or spoken. A language model may only pick one of a fixed set of tools; code checks the pick,
+  runs the tool on the live day, and keeps the model's wording only if every time, amount and
+  repair order in it came from the tool. No tool approves anything.
 
 ## What the app does
 
@@ -255,13 +281,13 @@ Wording a plan (spec 103):
 | `backend/` | FastAPI app and SQLite database: seed data, stock lookup, shortage risk, parts check, stall flow |
 | `frontend/` | React app (Vite, TypeScript): schedule board, parts check, stall card, decision log |
 | `experiments/` | Sample day, 200-stall benchmark, scale check, forecasting baseline, with outputs in `out/` |
-| `tests/` | 312 checks, among them: 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day, 11 on new times in plain words and a part that comes early, 5 on what one person records reaching the next |
+| `tests/` | 352 checks, among them: 13 on the day running by itself, 11 on what StallBreaker does on its own, 7 on the customer's own page, 9 on asking StallBreaker, 16 on the engine, 39 on the API, 30 on reading notes, 14 on ordered parts, 15 on visitors' own days, 10 on the handoffs between roles, 8 on what waits on each role, 9 on the words for a plan, 7 on who a plan has reached, 5 on each screen saying what is true, 4 on the people of the shop, 9 on the Today page, 7 on parts stock, 8 on the bell, 6 on customers, 6 on technicians, 6 on what re-planning saved, 11 on who may see and do what, 7 on starting and finishing a job, 9 on notes and photos, 7 on the parts counter's day, 8 on a new repair order, 8 on notes written to mislead the reader, 9 on two shops, 8 on the technician's day, 11 on new times in plain words and a part that comes early, 5 on what one person records reaching the next |
 | `data/` | Monash Car Parts dataset (CC BY 4.0) |
 
 ## Tests and experiments
 
 ```bash
-.venv/bin/python -m pytest -q                      # 312 checks
+.venv/bin/python -m pytest -q                      # 352 checks
 .venv/bin/python experiments/toy.py                # 8 jobs, 3 bays, one missing part
 .venv/bin/python experiments/eval.py 200           # 200 seeded stalls, six methods
 .venv/bin/python experiments/scale.py 20           # re-plan time on 12 to 60-job days

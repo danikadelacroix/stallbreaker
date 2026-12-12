@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Proposal, RolesNow, TodoItem } from './types'
 import { TodoCard } from './roles/Shell'
+import { askCustomer, clock, undoAgent } from './api'
 import { Link } from './router'
 
 interface Props {
@@ -44,10 +45,12 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
         ? <p className="panel-empty">Nothing waits on you right now. {later.length ? 'The technicians have parts to report first.' : 'The day is on plan.'}</p>
         : (
           <ul className="todos">
-            {items.map((i, n) => i.kind === 'tell_customer' ? (
+            {items.map((i, n) => i.kind === 'agent_did' ? (
+              <AgentDid key={`agent-${i.action_id}`} first={n === 0} item={i} busy={busy} />
+            ) : i.kind === 'tell_customer' ? (
               <TodoCard key={`tell-${i.notice_id}`} first={n === 0} tag={TAG.tell_customer} title={i.title ?? i.ro_id ?? ''} text={i.text}>
                 <button type="button" className="ghost" onClick={() => void copy(i.notice_id!, i.text)}>{copied === i.notice_id ? 'Copied' : 'Copy the message'}</button>
-                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Told</button>
+                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Send</button>
                 {i.written_by?.startsWith('model: ') && <span className="badge plain">AI draft</span>}
               </TodoCard>
             ) : i.kind === 'move_up' ? (
@@ -64,6 +67,11 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
               </TodoCard>
             ) : i.kind === 'flag' ? (
               <TodoCard key={`flag-${i.notice_id}`} first={n === 0} tag={FLAG[i.what ?? 'help']} tone={i.what === 'help' ? 'warn' : 'calm'} title={i.title ?? i.ro_id ?? ''} text={i.text}>
+                {(i.what === 'more_work' || i.what === 'customer_ok') && <AskCustomer noticeId={i.notice_id!} busy={busy} />}
+                <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Seen</button>
+              </TodoCard>
+            ) : i.kind === 'customer_reply' ? (
+              <TodoCard key={`reply-${i.notice_id}`} first={n === 0} tag="From a customer" tone={i.text.includes('would like a call') ? 'warn' : 'calm'} title={i.title ?? i.ro_id ?? ''} text={i.text}>
                 <button type="button" className="primary" disabled={busy} onClick={() => onTold(i.notice_id!)}>Seen</button>
               </TodoCard>
             ) : i.kind === 'note' ? (
@@ -112,6 +120,39 @@ export function Inbox({ now, proposal, busy, decided, onDecision, onPlan, onTold
       <footer className="panel-foot">
         <Link to="/app/activity">{decided === 0 ? 'Nothing decided yet today' : `${plural(decided, 'plan')} decided today`} · see the activity</Link>
       </footer>
+    </>
+  )
+}
+
+/** What StallBreaker did on its own, with a way to put it back for a few minutes (spec 155 rule 7). */
+function AgentDid({ item, first, busy }: { item: TodoItem; first: boolean; busy: boolean }) {
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const [undone, setUndone] = useState(false)
+  const undo = () => {
+    setWorking(true); setError('')
+    undoAgent(item.action_id!).then(() => setUndone(true)).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setWorking(false))
+  }
+  return (
+    <TodoCard first={first} tag="Done by StallBreaker" tone="ok" title={`At ${clock(item.at_min ?? 0)}`} text={undone ? 'Undone.' : item.text}>
+      {!undone && <button type="button" className="ghost" disabled={busy || working} onClick={undo}>{working ? 'Undoing…' : 'Undo'}</button>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </TodoCard>
+  )
+}
+
+/** Pass the technician's extra work or question on to the customer's own page (spec 156 rule 5). */
+function AskCustomer({ noticeId, busy }: { noticeId: number; busy: boolean }) {
+  const [state, setState] = useState<'idle' | 'working' | 'sent'>('idle')
+  const [error, setError] = useState('')
+  const ask = () => {
+    setState('working'); setError('')
+    askCustomer(noticeId).then(() => setState('sent')).catch((e: unknown) => { setState('idle'); setError(e instanceof Error ? e.message : String(e)) })
+  }
+  return (
+    <>
+      <button type="button" className="ghost" disabled={busy || state !== 'idle'} onClick={ask}>{state === 'sent' ? 'Sent to the customer' : 'Ask the customer'}</button>
+      {error && <p className="error" role="alert">{error}</p>}
     </>
   )
 }
