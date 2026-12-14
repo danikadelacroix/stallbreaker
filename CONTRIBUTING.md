@@ -10,7 +10,7 @@ git clone https://github.com/danikadelacroix/stallbreaker.git && cd stallbreaker
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 cd frontend && npm install && cd ..
-.venv/bin/python -m pytest -q          # expect: 140 passed
+.venv/bin/python -m pytest -q          # expect: every check passes (about 20 minutes)
 ```
 
 Run the app: see "Run the app" in the [README](README.md).
@@ -49,8 +49,8 @@ obvious. One feature per pull request.
 | Path | What |
 |---|---|
 | `shopcore.py` | The engine (spec 001) |
-| `backend/` | API and database (specs 002 to 005) |
-| `frontend/src/` | The web app (spec 006) |
-| `tests/` | Engine and API tests |
+| `backend/` | API, storage, the clock and the agent |
+| `frontend/src/` | The web app: a view for each role, and the customer's page |
+| `tests/` | The automated checks, one file per spec area |
 | `experiments/` | Benchmarks behind the README results |
 | `docs/specs/` | Specs |

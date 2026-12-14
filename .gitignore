@@ -10,3 +10,5 @@ frontend/dist/
 .env.*
 !.env.example
 backend/days/
+backend/*.db.*
+backend/*.sqlite.tmp*
