@@ -19,8 +19,12 @@ without a person starting it.
 3. The service manager can hold the clock, let it run again, and pick its speed: real time, 10
    times or 30 times as fast. Any other speed is refused. Setting the clock by hand while it runs
    carries on from the new time. Only the service manager does any of this.
-4. Nothing runs in the background. Each screen, as it refreshes, asks the shop to catch up with its
-   clock (`POST /api/clock/tick`). When nothing is due, nothing changes and nothing is saved.
+4. Nothing runs in the background, and time passing alone is never saved. The shop's time is
+   worked out from the clock the day was saved with, on every request and by whichever server
+   copy answers, so all of them show the same time. Each screen, as it refreshes, also asks the
+   shop to catch up (`POST /api/clock/tick`): that applies what the sources were due to do and
+   lets StallBreaker act (spec 155), and only those are saved. Time does not run past something a
+   source is due to do until a tick has applied it. The clock stopping at 18:00 is saved.
 5. Time passing does not make a screen out of date. A change is refused as made on an old screen
    only when a person changed the day after that screen last looked. What the clock and the sources
    did meanwhile is checked where it matters, as before (a request's revision, a plan's version).

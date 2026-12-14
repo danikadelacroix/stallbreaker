@@ -51,23 +51,42 @@ def reached(run, real):
     return min(CLOSING_MIN, run["from_min"] + int((real - run["at"]) * run["speed"] / 60))
 
 
+def pass_time(conn):
+    """Let the shop's time run on to where its clock is (rule 4): up to the clock's time, but not past the next thing a
+    source is due to do, which a tick applies and saves. Any server copy can do this from the clock the day was saved
+    with, so time alone is never saved. Returns whether the time moved. Does not commit."""
+    run = db.get_meta(conn, "clock_run")
+    if not run or run.get("at") is None:
+        return False
+    now, target = db.get_meta(conn, "now_min", 0), reached(run, _now())
+    due = _pending(conn, target)
+    if due:
+        target = min(target, max(now, due[0][0]))
+    if target <= now:
+        return False
+    db.set_meta(conn, "now_min", target, commit=False)
+    return True
+
+
 def tick(conn):
-    """Bring the day up to the time the clock has reached. Returns whether anything changed. Does not commit."""
+    """Bring the day up to the time the clock has reached. Returns two things: whether anything changed, and whether it
+    is worth saving, which time passing alone is not (rule 4). Does not commit."""
     run = db.get_meta(conn, "clock_run")
     if not run:
-        return False
+        return False, False
     real, now = _now(), db.get_meta(conn, "now_min", 0)
     if run.get("at") is None:  # a new day runs from the first time anyone looks at it (rule 2)
         db.set_meta(conn, "clock_run", {**run, "from_min": now, "at": real}, commit=False)
-        return True
+        return True, True
     target = reached(run, real)
-    if target <= now:
-        return False
-    if happen(conn, target):
+    happened, all_of_it = happen(conn, target)
+    if all_of_it and target > db.get_meta(conn, "now_min", 0):
         db.set_meta(conn, "now_min", target, commit=False)
-        if target >= CLOSING_MIN:
-            stop(conn)
-    return True  # with more to happen than one look takes, the clock stays at the last of it and the next look goes on
+    closed = all_of_it and target >= CLOSING_MIN
+    if closed:
+        stop(conn)
+    # With more to happen than one look takes, the clock stays at the last of it and the next look goes on.
+    return bool(happened or closed or db.get_meta(conn, "now_min", 0) != now), bool(happened or closed)
 
 
 def _draw(conn, row):
@@ -127,19 +146,29 @@ def _apply(conn, event):
                                    "old_arrives_min": r["arrives_min"], "arrives_min": r["arrives_min"] + later if later else None, "by": name})
 
 
-def happen(conn, until):
-    """Apply, in time order, what the sources would have done by `until` (rules 7 to 11). Returns whether all of it happened.
-    Does not commit."""
+def _mark(event):
+    return f"{event[2]}:{event[3]['request_id']}:{event[3]['revision']}"
+
+
+def _pending(conn, until):
+    """What is due by `until`, earliest first, without what the day could not take."""
     skipped = set(db.get_meta(conn, "world_skipped", []))
+    return [e for e in _due(conn, until) if _mark(e) not in skipped]
+
+
+def happen(conn, until):
+    """Apply, in time order, what the sources would have done by `until` (rules 7 to 11). Returns how many things
+    happened, and whether that was all of it. Does not commit."""
+    happened = 0
     for _ in range(MAX_EVENTS):
-        events = [e for e in _due(conn, until) if f"{e[2]}:{e[3]['request_id']}:{e[3]['revision']}" not in skipped]
+        events = _pending(conn, until)
         if not events:
-            return True
+            return happened, True
         event = events[0]
         db.set_meta(conn, "now_min", max(db.get_meta(conn, "now_min", 0), event[0]), commit=False)
+        happened += 1
         try:
             _apply(conn, event)
         except stalls.StallError:  # a person got there first or the day cannot take it: it is not tried again
-            skipped.add(f"{event[2]}:{event[3]['request_id']}:{event[3]['revision']}")
-            db.set_meta(conn, "world_skipped", sorted(skipped), commit=False)
-    return False
+            db.set_meta(conn, "world_skipped", sorted(set(db.get_meta(conn, "world_skipped", [])) | {_mark(event)}), commit=False)
+    return happened, False

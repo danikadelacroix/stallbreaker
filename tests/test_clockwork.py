@@ -213,3 +213,99 @@ def test_time_passing_does_not_make_a_screen_out_of_date(real):
     again = client.post("/api/clock/run", headers={**h, "X-Day-Version": str(seen)}, json={"running": False})
     assert again.status_code == 409, "a person changed it since"
     days.forget_local()
+
+
+class Kept:
+    """Takes the place of the private storage: versions can be read back, never overwritten (as in tests/test_days.py)."""
+
+    def __init__(self):
+        self.blobs, self.puts = {}, 0
+
+    def put(self, key, data):
+        if key in self.blobs:
+            raise days.StoreConflict(key)
+        self.blobs[key] = bytes(data)
+        self.puts += 1
+
+    def get(self, key):
+        return self.blobs.get(key)
+
+
+@pytest.fixture
+def store():
+    """Storage is set up, and this process starts as a fresh server copy."""
+    kept = Kept()
+    days.forget_local()
+    days.store = kept
+    yield kept
+    days.store = None
+    days.forget_local()
+
+
+def visit(day_id, path, seen, body=None, who=MANAGER):
+    """One request from a browser on its own day. Returns (answer, the version it now knows)."""
+    h = {**who, "X-Demo-Day": day_id, "X-Day-Version": str(seen)}
+    r = client.get(path, headers=h) if body is None else client.post(path, headers=h, json=body)
+    assert r.status_code == 200, f"{path}: {r.status_code} {r.text}"
+    return r.json(), int(r.headers["X-Day-Version"])
+
+
+def test_time_passing_alone_is_never_saved(real, store):
+    day = "a6" * 16
+    _, v = visit(day, "/api/reset", 0, {})
+    _, v = visit(day, "/api/clock/tick", v, {})  # the first look starts the clock: that is saved
+    saved = store.puts
+    for _ in range(5):
+        real["t"] += 120
+        _, v2 = visit(day, "/api/clock/tick", v, {})
+        assert v2 == v, "time alone makes no new version"
+    assert store.puts == saved
+    shown, _ = visit(day, "/api/day", v)
+    assert shown["now_min"] == 160
+
+
+def test_a_fresh_server_copy_shows_the_same_time(real, store):
+    day = "b7" * 16
+    _, v = visit(day, "/api/reset", 0, {})
+    _, v = visit(day, "/api/clock/tick", v, {})
+    real["t"] += 600
+    here, _ = visit(day, "/api/day", v)
+    days.forget_local()  # another server copy: it has only what was saved
+    there, _ = visit(day, "/api/day", v)
+    assert here["now_min"] == there["now_min"] == 160
+
+
+def test_what_a_source_does_is_saved_at_its_own_minute(real, store, on_time):
+    day = "c8" * 16
+    _, v = visit(day, "/api/reset", 0, {})
+    _, v = visit(day, "/api/clock/tick", v, {})
+    _, v = visit(day, "/api/precheck/order", v, {}, PARTS)  # three parts ordered at 10:30
+    saved = store.puts
+    real["t"] += 240  # 10:34: nothing is due yet
+    _, v = visit(day, "/api/clock/tick", v, {})
+    assert store.puts == saved
+    real["t"] += 480  # 10:42: the sources confirmed at 10:35
+    shown, _ = visit(day, "/api/day", v)
+    assert shown["now_min"] == 155, "time waits at what is due until a tick applies it"
+    _, v = visit(day, "/api/clock/tick", v, {})
+    assert store.puts == saved + 1, "one save for what happened"
+    log, _ = visit(day, "/api/log", v)
+    confirmed = [e for e in log if e["kind"] == "request_answered"]
+    assert confirmed and all(e["at_min"] == 155 for e in confirmed)
+    shown, _ = visit(day, "/api/day", v)
+    assert shown["now_min"] == 162
+
+
+def test_the_clock_stopping_at_closing_is_saved(real, store):
+    day = "d9" * 16
+    _, v = visit(day, "/api/reset", 0, {})
+    _, v = visit(day, "/api/clock/tick", v, {})
+    _, v = visit(day, "/api/clock/run", v, {"running": True, "speed": 30})
+    saved = store.puts
+    real["t"] += 3600
+    shown, _ = visit(day, "/api/day", v)
+    assert shown["now_min"] == 600 and shown["clock"]["running"]
+    _, v = visit(day, "/api/clock/tick", v, {})
+    assert store.puts == saved + 1
+    shown, _ = visit(day, "/api/day", v)
+    assert shown["clock"]["running"] is False

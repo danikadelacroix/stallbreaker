@@ -46,6 +46,7 @@ def test_without_a_model_the_rules_pick_and_the_answer_comes_from_the_day():
     assert asked("What parts are coming in?")["tool"] == "parts"
     s = asked("Where else could RO-1013 get its part from?")
     assert s["tool"] == "sources" and "Sister store" in s["answer"]
+    assert asked("Where else could RO-1007 get its belt tensioner?")["tool"] == "sources"
 
 
 def test_asking_changes_nothing_unless_plans_are_drawn_up():

@@ -109,6 +109,14 @@ async def _in_shop(request, call_next, shop, slot=None):
         days.current.reset(token)
 
 
+def _time_passes(day):
+    """Time runs on in every server copy from the clock the day was saved with, so time alone is never saved (spec 154 rule 4)."""
+    with days.lock:
+        day_conn = days.connection(day)
+        if clockwork.pass_time(day_conn):
+            day_conn.commit()
+
+
 async def _serve_day(request, call_next, day, known):
     if os.environ.get("VERCEL") == "1" and days.store is None:
         return JSONResponse({"detail": "Hosted demo storage is unavailable."}, status_code=503)
@@ -128,6 +136,7 @@ async def _serve_day(request, call_next, day, known):
         # Storage is searched for newer versions only for a shared day, or a caller that keeps no version (spec 123 rule 1).
         look = request.headers.get("x-day-shared") == "1" or request.headers.get("x-day-version") is None
         version = await run_in_threadpool(days.catch_up, day, known, look)
+        await run_in_threadpool(_time_passes, day)
         # A screen is out of date only for what a person did since it last looked, not for time passing (spec 154 rule 5).
         by_person = path not in CLOCK_POSTS
         last_person = await run_in_threadpool(days.person_version_of, day)
@@ -440,14 +449,16 @@ def clock_tick(request: Request, c: who.Caller = who.ANYONE):
     """Bring the day up to the time the clock has reached, with what happened by itself meanwhile (spec 154 rule 4).
     Every screen asks this as it refreshes; when nothing is due, nothing is saved."""
     with conn() as day_conn:
-        changed = clockwork.tick(day_conn)
+        changed, to_save = clockwork.tick(day_conn)
     try:
         with conn() as day_conn:  # what StallBreaker does about it (spec 155); its own transaction, so a failure leaves the clock moving
-            changed = agent.step(day_conn) or changed
+            acted = agent.step(day_conn)
     except Exception:
         logger.exception("StallBreaker could not act on this tick")
         conn().rollback()
-    if not changed:
+        acted = False
+    changed = changed or acted
+    if not (to_save or acted):  # time passing alone is not saved: every server copy works it out from the clock (spec 154 rule 4)
         request.state.unchanged = True
     return {"changed": changed, "now_min": db.get_meta(conn(), "now_min", 0), "clock": clockwork.state(conn())}
 
@@ -489,6 +500,7 @@ def _save_observation(request, apply):
     try:
         for _ in range(SAVE_ATTEMPTS):
             version = days.catch_up(day, request.state.known_day_version, request.state.look)
+            _time_passes(day)  # what is recorded next carries the shop's time as it is now (spec 154 rule 4)
             current_epoch = db.get_meta(conn(), "epoch", 0)
             if epoch is not None and epoch != current_epoch:
                 break  # the old observation does not belong to the reset day

@@ -59,7 +59,7 @@ def _rules(question, day):
     part = _part_in(q, ro_id, day)
     if ro_id and re.search(r"\b(plan|re-?plan|fix it|sort it)\b", q):
         tool = "plans"
-    elif ro_id and re.search(r"\b(source|sources|lend|borrow|north|east|vendor|oem|depot|where .* from|instead)\b", q):
+    elif ro_id and re.search(r"\b(source|sources|lend|borrow|north|east|vendor|oem|depot|where else|where .* from|get (?:its|the|a)|instead)\b", q):
         tool = "sources"
     elif ro_id:
         tool = "job"
@@ -160,8 +160,10 @@ def _facts(conn, pick, day):
     qty = next(p["qty"] for p in order["parts"] if p["part_id"] == part) if any("qty" in p for p in order["parts"]) else 1
     name = next(p["name"] for p in order["parts"] if p["part_id"] == part)
     if tool == "sources":
+        # The risk is a lending store's own; an outside supplier has none to speak of.
         cands = [{"source": c["name"], "arrives": clock(now + c["eta_min"]), "cost": f"${c['cost']:.0f}", "has_it": c["available"],
-                  "risk": None if c["risk"] is None else f"{round(c['risk'] * 100)}%", "safe": c["safe"]} for c in sourcing.candidates(conn, part, qty)]
+                  "risk": f"{round(c['risk'] * 100)}%" if c["kind"] == "sister_store" and c["risk"] and round(c["risk"] * 100) else None,
+                  "safe": c["safe"]} for c in sourcing.candidates(conn, part, qty)]
         usable = [c for c in cands if c["has_it"]]
         return {"ro_id": ro, "part": name, "starts": clock(order["start_min"]), "sources": cands}, (
             f"For the {name.lower()} on {ro}: " + " ".join(f"{c['source']} could have it here at {c['arrives']} for {c['cost']}"
